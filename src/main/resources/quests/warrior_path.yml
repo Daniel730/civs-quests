@@ -22,4 +22,4 @@ rewards:
   skill-xp:
     fighting: 150
   permission: rpg.quest.warrior_path
-unlocks-perk: warrior_berserk
+unlocks-perk: warrior_furia

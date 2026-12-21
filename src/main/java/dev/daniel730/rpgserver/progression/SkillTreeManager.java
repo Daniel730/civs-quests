@@ -5,8 +5,15 @@ import dev.daniel730.rpgserver.perk.PerkDefinition;
 import dev.daniel730.rpgserver.perk.TerritorialPerk;
 import dev.daniel730.rpgserver.profile.PlayerProfile;
 import dev.daniel730.rpgserver.quest.Quest;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -70,19 +77,11 @@ public final class SkillTreeManager {
 
     private void saveDefaultPerks() {
         String[] defaults = {
-                "warrior_berserk.yml", "builder_discount.yml", "builder_fortress.yml",
-                "warrior_veteran.yml", "merchant_bazaar.yml", "merchant_golden_touch.yml",
-                "builder_master.yml", "warrior_duelist.yml", "merchant_trader.yml",
-                "warrior_siege_heart.yml", "warrior_frost_walker.yml", "warrior_duel_master.yml",
-                "warrior_battle_cry.yml", "builder_stoneheart.yml", "builder_skybridge.yml",
-                "builder_quarry_sense.yml", "builder_architect.yml", "merchant_guild_seal.yml",
-                "merchant_silk_route.yml", "merchant_ledger_master.yml", "merchant_smuggler.yml",
-                "warrior_bulwark.yml", "warrior_tracker.yml", "merchant_broker.yml",
-                "merchant_haggler.yml", "merchant_auctioneer.yml", "builder_planner.yml",
-                "builder_deep_delver.yml", "warrior_berserker_lord.yml", "warrior_siege_breaker.yml",
-                "warrior_beast_slayer.yml", "merchant_monopoly.yml", "merchant_guildmaster.yml",
-                "merchant_tycoon.yml", "builder_citadel.yml", "builder_mine_baron.yml",
-                "builder_metropolis.yml"
+                "warrior_furia.yml", "warrior_pele_de_aco.yml", "warrior_passo_cacador.yml",
+                "warrior_senhor_da_guerra.yml",
+                "builder_maos_de_pedreiro.yml", "builder_braco_longo.yml", "builder_pes_leves.yml",
+                "builder_cidadela.yml",
+                "merchant_heroi_da_aldeia.yml", "merchant_selo_da_guilda.yml", "merchant_labia.yml"
         };
         for (String resource : defaults) {
             try {
@@ -107,7 +106,8 @@ public final class SkillTreeManager {
         List<String> requires = config.getStringList("requires");
         PerkDefinition.PerkType type = PerkDefinition.PerkType.fromYaml(config.getString("type"));
         if (type == null) {
-            throw new IllegalArgumentException("Perk '" + id + "' requer type: auraskills-stat ou civs-territorial");
+            throw new IllegalArgumentException("Perk '" + id
+                    + "' requer type: attribute, effect, quest-money, auraskills-stat ou civs-territorial");
         }
         String statKey = config.getString("stat");
         if (statKey == null || statKey.isBlank()) {
@@ -116,7 +116,7 @@ public final class SkillTreeManager {
         double value = config.getDouble("value", 0);
         String operation = config.getString("operation", "add");
         return new PerkDefinition(id, name, archetype, branch, tier, exclusiveGroup, essenceCost,
-                requires, type, statKey, value, operation);
+                requires, type, statKey, value, operation, config.getString("description", ""));
     }
 
     public PerkDefinition getPerk(String id) {
@@ -277,8 +277,23 @@ public final class SkillTreeManager {
             PerkDefinition perk = perks.get(perkId);
             if (perk != null) {
                 applyPerk(player, perk);
+            } else {
+                // perk cortado: limpa o bónus antigo que o AuraSkills guarda no jogador
+                plugin.getAuraSkillsHook().removeStatModifier(player, perkId);
             }
         }
+    }
+
+    /** Soma dos perks quest-money desbloqueados (0.25 = +25% de dinheiro nas recompensas). */
+    public double getQuestMoneyBonus(PlayerProfile profile) {
+        double bonus = 0;
+        for (String perkId : profile.getUnlockedPerkIds()) {
+            PerkDefinition perk = perks.get(perkId);
+            if (perk != null && perk.getType() == PerkDefinition.PerkType.QUEST_MONEY) {
+                bonus += perk.getValue();
+            }
+        }
+        return bonus;
     }
 
     public void applyPerk(Player player, PerkDefinition perk) {
@@ -292,6 +307,29 @@ public final class SkillTreeManager {
                 plugin.getCivsHook().addTerritorialModifier(player,
                         new TerritorialPerk(perk.getId(), perk.getStatKey(), perk.getValue(), operation));
             }
+            case ATTRIBUTE -> {
+                AttributeInstance instance = attributeInstance(player, perk);
+                if (instance == null) {
+                    return;
+                }
+                NamespacedKey key = new NamespacedKey(plugin, perk.getId());
+                instance.removeModifier(key);
+                AttributeModifier.Operation operation = "multiply".equalsIgnoreCase(perk.getOperation())
+                        ? AttributeModifier.Operation.ADD_SCALAR
+                        : AttributeModifier.Operation.ADD_NUMBER;
+                instance.addModifier(new AttributeModifier(key, perk.getValue(), operation));
+            }
+            case EFFECT -> {
+                PotionEffectType effect = effectType(perk);
+                if (effect != null) {
+                    int amplifier = Math.max(0, (int) perk.getValue() - 1);
+                    player.addPotionEffect(new PotionEffect(effect, PotionEffect.INFINITE_DURATION,
+                            amplifier, true, false, true));
+                }
+            }
+            case QUEST_MONEY -> {
+                // lido em RewardExecutor via getQuestMoneyBonus
+            }
         }
     }
 
@@ -303,7 +341,38 @@ public final class SkillTreeManager {
         switch (perk.getType()) {
             case AURASKILLS_STAT -> plugin.getAuraSkillsHook().removeStatModifier(player, perkId);
             case CIVS_TERRITORIAL -> plugin.getCivsHook().removeTerritorialModifier(player, perkId);
+            case ATTRIBUTE -> {
+                AttributeInstance instance = attributeInstance(player, perk);
+                if (instance != null) {
+                    instance.removeModifier(new NamespacedKey(plugin, perkId));
+                }
+            }
+            case EFFECT -> {
+                PotionEffectType effect = effectType(perk);
+                if (effect != null) {
+                    player.removePotionEffect(effect);
+                }
+            }
+            case QUEST_MONEY -> {
+            }
         }
+    }
+
+    private AttributeInstance attributeInstance(Player player, PerkDefinition perk) {
+        Attribute attribute = Registry.ATTRIBUTE.get(NamespacedKey.minecraft(perk.getStatKey().toLowerCase(Locale.ROOT)));
+        if (attribute == null) {
+            plugin.getLogger().warning("Atributo desconhecido no perk " + perk.getId() + ": " + perk.getStatKey());
+            return null;
+        }
+        return player.getAttribute(attribute);
+    }
+
+    private PotionEffectType effectType(PerkDefinition perk) {
+        PotionEffectType effect = Registry.EFFECT.get(NamespacedKey.minecraft(perk.getStatKey().toLowerCase(Locale.ROOT)));
+        if (effect == null) {
+            plugin.getLogger().warning("Efeito desconhecido no perk " + perk.getId() + ": " + perk.getStatKey());
+        }
+        return effect;
     }
 
     public void checkAutoUnlocks(Player player) {

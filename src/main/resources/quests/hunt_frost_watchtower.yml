@@ -28,3 +28,4 @@ rewards:
   loot-table: warrior_rare
   permission: rpg.quest.hunt_frost_watchtower
   lp-group: rpg-warrior
+unlocks-perk: warrior_senhor_da_guerra

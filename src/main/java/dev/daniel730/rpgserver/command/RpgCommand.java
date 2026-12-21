@@ -39,6 +39,9 @@ public final class RpgCommand implements CommandExecutor, TabCompleter {
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
                              @NotNull String label, @NotNull String[] args) {
         if (args.length == 0) {
+            if (sender instanceof Player) {
+                return handleHub(sender, args);
+            }
             sendHelp(sender);
             return true;
         }

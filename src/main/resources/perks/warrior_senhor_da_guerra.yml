@@ -1,0 +1,11 @@
+id: warrior_senhor_da_guerra
+name: "Senhor da Guerra"
+description: "+2 de dano em cada golpe (graduação)"
+archetype: warrior
+tier: 4
+requires:
+  - hunt_frost_watchtower
+type: attribute
+stat: attack_damage
+value: 2.0
+operation: add

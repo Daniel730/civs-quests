@@ -1,0 +1,11 @@
+id: builder_braco_longo
+name: "Braço Longo"
+description: "+2 blocos de alcance para construir"
+archetype: builder
+tier: 2
+requires:
+  - construtor_armazem
+type: attribute
+stat: block_interaction_range
+value: 2.0
+operation: add

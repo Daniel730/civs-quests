@@ -1,0 +1,11 @@
+id: builder_pes_leves
+name: "Pés Leves"
+description: "Cai mais 4 blocos sem levar dano"
+archetype: builder
+tier: 3
+requires:
+  - builder_aqueduct
+type: attribute
+stat: safe_fall_distance
+value: 4.0
+operation: add

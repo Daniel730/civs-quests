@@ -1,0 +1,11 @@
+id: builder_maos_de_pedreiro
+name: "Mãos de Pedreiro"
+description: "+25% de velocidade a partir blocos"
+archetype: builder
+tier: 1
+requires:
+  - builder_path
+type: attribute
+stat: block_break_speed
+value: 0.25
+operation: multiply

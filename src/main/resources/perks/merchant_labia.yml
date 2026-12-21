@@ -1,0 +1,10 @@
+id: merchant_labia
+name: "Lábia"
+description: "+25% de dinheiro nas recompensas de quests"
+archetype: merchant
+tier: 2
+requires:
+  - merchant_feira_guilda
+type: quest-money
+stat: money
+value: 0.25

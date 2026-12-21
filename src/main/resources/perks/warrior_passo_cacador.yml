@@ -1,0 +1,11 @@
+id: warrior_passo_cacador
+name: "Passo de Caçador"
+description: "+10% de velocidade a andar"
+archetype: warrior
+tier: 3
+requires:
+  - bandit_chief_slayer
+type: attribute
+stat: movement_speed
+value: 0.10
+operation: multiply

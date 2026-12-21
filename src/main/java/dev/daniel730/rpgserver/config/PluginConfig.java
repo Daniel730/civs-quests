@@ -320,8 +320,8 @@ public final class PluginConfig {
         this.hubAlreadyHave = config.getString("messages.player-hub.already-have",
                 "<gray>Você já possui a Central do Reino.</gray> <yellow>/rpg hub</yellow> <gray>para abrir.</gray>");
         this.hubTabInicio = config.getString("messages.player-hub.tabs.inicio", "Início");
-        this.hubTabCivs = config.getString("messages.player-hub.tabs.civs", "Civs");
-        this.hubTabRpg = config.getString("messages.player-hub.tabs.rpg", "RPG");
+        this.hubTabCivs = config.getString("messages.player-hub.tabs.civs", "Vila");
+        this.hubTabRpg = config.getString("messages.player-hub.tabs.rpg", "Caminho");
         this.hubTabConfig = config.getString("messages.player-hub.tabs.config", "Config");
         this.hubTabQuests = config.getString("messages.player-hub.tabs.quests", "Quests");
         this.hubFooterRefresh = config.getString("messages.player-hub.footer.refresh",

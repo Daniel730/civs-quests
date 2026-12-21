@@ -1,9 +1,0 @@
-id: merchant_golden_touch
-name: "Toque Dourado"
-archetype: merchant
-requires:
-  - hunt_sunken_caravan
-type: auraskills-stat
-stat: luck
-value: 2.0
-operation: add

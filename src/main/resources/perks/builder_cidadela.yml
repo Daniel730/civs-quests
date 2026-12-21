@@ -1,0 +1,11 @@
+id: builder_cidadela
+name: "Cidadela"
+description: "-2 de dano recebido dentro do território da tua vila (graduação)"
+archetype: builder
+tier: 4
+requires:
+  - hunt_quarry_depths
+type: civs-territorial
+stat: damage_reduction
+value: 2.0
+operation: add
