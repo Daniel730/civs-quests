@@ -17,6 +17,7 @@ softdepend:
   - PlaceholderAPI
   - LuckPerms
   - VeinMiner
+  - AuthMe
 
 commands:
   rpg:

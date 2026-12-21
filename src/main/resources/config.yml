@@ -7,6 +7,18 @@ settings:
 
 # Reporte automático de erros do servidor → GitHub Issues / webhook
 # NÃO commite tokens reais. Configure no servidor em plugins/RPGServer/config.yml
+# Chegada: quem tem poucas horas de jogo aparece uma única vez ao lado dos guias, com kit e proteção.
+# Config nova: no servidor, copie este bloco para plugins/RPGServer/config.yml (o jar não atualiza o config).
+newcomers:
+  enabled: false        # ligue depois de definir location
+  location: ""          # "mundo,x,y,z,yaw"
+  max-play-hours: 5     # quem jogou menos do que isto chega aqui na próxima entrada
+  protection-hours: 2   # horas de jogo em que monstros ignoram o jogador; acaba se ele atacar um monstro
+  kit: ["STONE_SWORD:1", "STONE_PICKAXE:1", "STONE_AXE:1", "STONE_SHOVEL:1", "LEATHER_BOOTS:1", "WHITE_BED:1", "BREAD:16", "TORCH:16"]
+  welcome:
+    - "&6Bem-vindo a Kingdomshow! &fFale com o guia ao seu lado para começar."
+    - "&7Os monstros vão te ignorar nas primeiras 2 horas, até você atacar um deles."
+
 # Mundo vivo: natureza e regras que funcionam mesmo sem jogadores online.
 # Config nova: no servidor, copie este bloco para plugins/RPGServer/config.yml (o jar não atualiza o config).
 world-life:
