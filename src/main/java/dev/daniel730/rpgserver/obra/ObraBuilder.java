@@ -57,6 +57,36 @@ final class ObraBuilder {
         return cached;
     }
 
+    private File instanceFile(String work) {
+        return new File(plugin.getDataFolder(), "obras-modelos/" + work + ".obra.gz");
+    }
+
+    /** Blocks of a placed building in world coordinates, or null when it was not settled yet. */
+    ObraModel instance(String work) throws IOException {
+        ObraModel cached = models.get("#" + work);
+        if (cached == null && instanceFile(work).isFile()) {
+            cached = ObraModel.read(new FileInputStream(instanceFile(work)));
+            models.put("#" + work, cached);
+        }
+        return cached;
+    }
+
+    void saveInstance(String work, ObraModel model) throws IOException {
+        File file = instanceFile(work);
+        if (!file.getParentFile().isDirectory() && !file.getParentFile().mkdirs()) {
+            throw new IOException("pasta " + file.getParentFile());
+        }
+        model.write(new FileOutputStream(file));
+        models.put("#" + work, model);
+    }
+
+    void dropInstance(String work) {
+        models.remove("#" + work);
+        if (instanceFile(work).isFile() && !instanceFile(work).delete()) {
+            plugin.getLogger().warning("Não foi possível apagar " + instanceFile(work));
+        }
+    }
+
     static long key(int x, int y, int z) {
         return Block.getBlockKey(x, y, z);
     }
@@ -75,7 +105,8 @@ final class ObraBuilder {
         List<ObraModel.Entry> entries = model.stages().get(stage);
         Set<Long> ours = new HashSet<>();
         for (int i = 0; i < stage; i++) {
-            model.stages().get(i).forEach(e -> ours.add(key(e.x(), e.y(), e.z())));
+            model.stages().get(i).stream().filter(e -> !model.palette().get(e.state()).equals("minecraft:air"))
+                    .forEach(e -> ours.add(key(e.x(), e.y(), e.z())));
         }
         withChunks(world, entries, release -> {
             File backup = backupFile(obra, stage);

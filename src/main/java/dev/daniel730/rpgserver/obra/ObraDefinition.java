@@ -10,13 +10,19 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** One building from obras.yml. {@code follows} names the building whose chosen shape this one copies. */
-public record ObraDefinition(String id, String name, int ring, Material icon, String description, boolean sphere,
-                             Map<String, String> models, String follows, Npc npc, Label label, List<Stage> stages) {
+/**
+ * One building from the catalogue in obras.yml. Its model faces north with y 0 right above the ground,
+ * except {@code fixedTown} ones, which only exist in that town and are already in world coordinates.
+ * Walls have no model: they are generated around the town.
+ */
+public record ObraDefinition(String id, String name, String category, int ring, Material icon, String description,
+                             boolean sphere, String model, boolean wall, String fixedTown, int tolerance,
+                             boolean steps, Npc npc, Label label, List<Stage> stages) {
 
     static final String COINS = "coins";
     static final String HUNT = "hunt";
 
+    /** {@code at} is "x,y,z,yaw" in model coordinates. */
     public record Npc(String role, String name, String profession, String at) {
     }
 
@@ -41,8 +47,8 @@ public record ObraDefinition(String id, String name, int ring, Material icon, St
         }
     }
 
-    boolean choosable() {
-        return models.size() > 1 && follows == null;
+    boolean availableIn(String town) {
+        return fixedTown == null || fixedTown.equalsIgnoreCase(town);
     }
 
     static List<ObraDefinition> parse(ConfigurationSection root) {
@@ -55,9 +61,6 @@ public record ObraDefinition(String id, String name, int ring, Material icon, St
             if (s == null) {
                 continue;
             }
-            Map<String, String> models = new LinkedHashMap<>();
-            ConfigurationSection m = section(s, "models");
-            m.getKeys(false).forEach(k -> models.put(k, m.getString(k)));
             ConfigurationSection n = s.getConfigurationSection("npc");
             Npc npc = n == null ? null : new Npc(n.getString("role", id), n.getString("name", id),
                     n.getString("profession", "none"), n.getString("at", ""));
@@ -66,24 +69,29 @@ public record ObraDefinition(String id, String name, int ring, Material icon, St
                     (float) l.getDouble("scale", 1));
             List<Stage> stages = new ArrayList<>();
             for (Map<?, ?> raw : s.getMapList("stages")) {
-                ConfigurationSection c = new MemoryConfiguration().createSection("s", raw);
-                Map<String, Integer> needs = new LinkedHashMap<>();
-                ConfigurationSection items = section(c, "items");
-                items.getKeys(false).forEach(k -> needs.put(k.toUpperCase(Locale.ROOT), items.getInt(k)));
-                needs.put(COINS, c.getInt(COINS));
-                needs.put(HUNT, c.getInt(HUNT));
-                needs.values().removeIf(v -> v <= 0);
-                Map<String, Double> xp = new LinkedHashMap<>();
-                ConfigurationSection x = section(c, "skill-xp");
-                x.getKeys(false).forEach(k -> xp.put(k, x.getDouble(k)));
-                stages.add(new Stage(c.getString("name", "Etapa " + (stages.size() + 1)), needs, xp));
+                stages.add(stage(new MemoryConfiguration().createSection("s", raw), stages.size() + 1));
             }
             Material icon = Material.matchMaterial(s.getString("icon", "BRICKS"));
-            out.add(new ObraDefinition(id, s.getString("name", id), s.getInt("ring", 1),
-                    icon == null ? Material.BRICKS : icon, s.getString("description", ""),
-                    s.getBoolean("sphere"), models, s.getString("follows"), npc, label, stages));
+            out.add(new ObraDefinition(id, s.getString("name", id), s.getString("category", "outros"),
+                    s.getInt("ring", 1), icon == null ? Material.BRICKS : icon, s.getString("description", ""),
+                    s.getBoolean("sphere"), s.getString("model", id), s.getBoolean("wall"),
+                    s.getString("fixed-town"), s.getInt("tolerance", 6), s.getBoolean("steps"),
+                    npc, label, stages));
         }
         return out;
+    }
+
+    private static Stage stage(ConfigurationSection c, int number) {
+        Map<String, Integer> needs = new LinkedHashMap<>();
+        ConfigurationSection items = section(c, "items");
+        items.getKeys(false).forEach(k -> needs.put(k.toUpperCase(Locale.ROOT), items.getInt(k)));
+        needs.put(COINS, c.getInt(COINS));
+        needs.put(HUNT, c.getInt(HUNT));
+        needs.values().removeIf(v -> v <= 0);
+        Map<String, Double> xp = new LinkedHashMap<>();
+        ConfigurationSection x = section(c, "skill-xp");
+        x.getKeys(false).forEach(k -> xp.put(k, x.getDouble(k)));
+        return new Stage(c.getString("name", "Etapa " + number), needs, xp);
     }
 
     private static ConfigurationSection section(ConfigurationSection parent, String key) {

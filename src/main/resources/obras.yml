@@ -1,26 +1,104 @@
-# Obra do Reino: construções prontas que aparecem por etapas conforme os jogadores entregam material.
-# Os modelos ficam em plugins/RPGServer/obras/ (ou dentro do jar) e já têm coordenadas do mundo.
+# Construções prontas que aparecem por etapas conforme os jogadores entregam material.
+# Cada vila tem um Mestre de Obras; o dono dela escolhe a obra, o lugar, o giro e a paleta de blocos.
+# Os modelos ficam em plugins/RPGServer/obras/ (ou dentro do jar).
 enabled: false
 world: world
+# Vila que só cresce depois de terminar as obras do anel (ver expansion-gate).
 town: Kingdomshow
 
-# "x,y,z,yaw" — troque no jogo com /obra admin mestre
-mestre: "2050.5,66,-2005.5,90"
+# Ajustes por vila, todos opcionais:
+#   master: onde fica o mestre ("x,y,z,yaw"). Sem isto ele escolhe um canto livre; o dono muda com /obra mestre.
+#   keep: caixas "x1,y1,z1,x2,y2,z2" em que a muralha não mexe.
+#   gates: portão de um lado da muralha, deslocado ao longo do muro (shift) e com meia largura (half-width).
+towns:
+  Kingdomshow:
+    master: "2050.5,66,-2005.5,90"
+    keep: ["2038,0,-1931,2042,71,-1922"]
+    gates:
+      muralha2: {south: {shift: 2, half-width: 5}}
 
 blocks-per-tick: 25
 
-# Para evoluir a vila para o tipo indicado, todas as obras do anel precisam estar prontas.
+# Para "town" evoluir para o tipo indicado, este anel precisa de uma obra pronta de cada categoria.
 # Anel sem obras cadastradas também tranca, até as obras dele serem lançadas.
+# O tipo atual de qualquer vila também diz quais anéis ela já tem abertos. Obras de anéis antigos nunca fecham.
 expansion-gate:
   village: 1
   town: 2
   city: 3
   metropolis: 4
 
+# Paletas: trocam os blocos do modelo pelo nome (expressão regular: bloco novo). A primeira regra que serve vence.
+palettes:
+  cinza: {name: "Pedra cinza", icon: STONE_BRICKS, blocks: []}
+  branca:
+    name: "Branco e vermelho"
+    icon: QUARTZ_BRICKS
+    blocks:
+      - {'(cracked_|mossy_|chiseled_)?stone_bricks': 'quartz_bricks'}
+      - {'stone_brick_(stairs|slab)': 'smooth_quartz_$1'}
+      - {'stone_brick_wall': 'diorite_wall'}
+      - {'andesite': 'smooth_quartz'}
+      - {'polished_andesite': 'quartz_pillar'}
+      - {'polished_andesite_stairs': 'smooth_quartz_stairs'}
+      - {'(cracked_)?deepslate_bricks': 'polished_andesite'}
+      - {'deepslate_brick_(stairs)': 'polished_andesite_$1'}
+      - {'dark_oak_(log|planks|stairs|fence)': 'mangrove_$1'}
+      - {'spruce_(planks|stairs)': 'birch_$1'}
+      - {'deepslate_tiles?(_stairs|_slab|)': 'dark_prismarine$1'}
+      - {'blue_wool': 'red_wool'}
+      - {'yellow_wool': 'white_wool'}
+  deserto:
+    name: "Deserto"
+    icon: CUT_SANDSTONE
+    blocks:
+      - {'(cracked_|mossy_)?stone_bricks': 'cut_sandstone'}
+      - {'chiseled_stone_bricks': 'chiseled_sandstone'}
+      - {'stone_brick_(stairs|slab|wall)': 'sandstone_$1'}
+      - {'andesite': 'smooth_sandstone'}
+      - {'polished_andesite': 'smooth_sandstone'}
+      - {'polished_andesite_stairs': 'smooth_sandstone_stairs'}
+      - {'(cracked_)?deepslate_bricks': 'cut_red_sandstone'}
+      - {'deepslate_brick_(stairs)': 'red_sandstone_$1'}
+      - {'dark_oak_(log|planks|stairs|fence)': 'acacia_$1'}
+      - {'deepslate_tiles': 'bricks'}
+      - {'deepslate_tile_(stairs|slab)': 'brick_$1'}
+      - {'blue_wool': 'orange_wool'}
+  sombria:
+    name: "Sombria"
+    icon: POLISHED_BLACKSTONE_BRICKS
+    blocks:
+      - {'(mossy_)?stone_bricks': 'polished_blackstone_bricks'}
+      - {'cracked_stone_bricks': 'cracked_polished_blackstone_bricks'}
+      - {'chiseled_stone_bricks': 'gilded_blackstone'}
+      - {'stone_brick_(stairs|slab|wall)': 'polished_blackstone_brick_$1'}
+      - {'andesite': 'blackstone'}
+      - {'polished_andesite': 'polished_blackstone'}
+      - {'polished_andesite_stairs': 'polished_blackstone_stairs'}
+      - {'(cracked_)?deepslate_bricks': 'polished_basalt'}
+      - {'deepslate_brick_(stairs)': 'blackstone_$1'}
+      - {'dark_oak_(log)': 'crimson_stem'}
+      - {'dark_oak_(planks|stairs|fence)': 'crimson_$1'}
+      - {'deepslate_tiles': 'red_nether_bricks'}
+      - {'deepslate_tile_(stairs|slab)': 'red_nether_brick_$1'}
+      - {'blue_wool': 'red_wool'}
+      - {'yellow_wool': 'black_wool'}
+
+categories:
+  cozinha: "Cozinhas"
+  loja: "Lojas"
+  treino: "Casas de treino"
+  castelo: "Castelos"
+  muralha: "Muralhas"
+  monumento: "Monumentos"
+
 # Cada etapa pede: items (MATERIAL ou GRUPO: quantidade), coins (moedas) e hunt (monstros).
 # Grupos: LOGS, PLANKS, STONE, GLASS, WOOL, FLOWERS, FOOD
 # Obras dos anéis 2 em diante só abrem quando a vila cresce até o anel (ver expansion-gate).
-# follows: usa o mesmo formato (redonda/quadrada) escolhido na obra indicada.
+# category: tipo de obra; vários modelos da mesma categoria aparecem juntos para escolher.
+# model: ficheiro .obra.gz virado para norte, com y 0 logo acima do chão. npc.at e label.at usam essas coordenadas.
+# tolerance: desnível máximo do terreno. wall/radius: muralha gerada à volta da vila.
+# fixed-town: obra que só existe nessa vila, com modelo já em coordenadas do mundo.
 # Quem ajuda numa etapa divide skill-xp quando ela fica pronta.
 obras:
   ichiraku:
@@ -28,9 +106,10 @@ obras:
     ring: 1
     icon: MUSHROOM_STEW
     description: "Comida quente com bônus antes da aventura."
-    models: {padrao: ichiraku}
-    npc: {role: ichiraku, name: "Teuchi", profession: BUTCHER, at: "2079.5,64,-1991.5,180"}
-    label: {text: "§4§l一楽", at: "2079.5,71.2,-1995.05,180", scale: 7}
+    category: cozinha
+    model: ichiraku
+    npc: {role: ichiraku, name: "Teuchi", profession: BUTCHER, at: "6.5,0,5.5,180"}
+    label: {text: "§4§l一楽", at: "6.5,7.2,1.95,180", scale: 7}
     stages:
       - {name: "Balcão e paredes", items: {LOGS: 48, WOOL: 12}, coins: 150, hunt: 0, skill-xp: {building: 200}}
       - {name: "Telhado e letreiro", items: {PLANKS: 96, FOOD: 24}, coins: 150, hunt: 0, skill-xp: {building: 250}}
@@ -39,9 +118,10 @@ obras:
     ring: 1
     icon: BARREL
     description: "Vende blocos de construção por moedas."
-    models: {padrao: urahara}
-    npc: {role: urahara, name: "Urahara", profession: MASON, at: "2074.5,64,-2014.5,0"}
-    label: {text: "§0浦原商店", at: "2074.5,70.25,-2009.95,0", scale: 6.5}
+    category: loja
+    model: urahara
+    npc: {role: urahara, name: "Urahara", profession: MASON, at: "8.5,0,5.5,180"}
+    label: {text: "§0浦原商店", at: "8.5,6.25,0.95,180", scale: 6.5}
     stages:
       - {name: "Loja", items: {LOGS: 64, STONE: 128}, coins: 250, hunt: 0, skill-xp: {building: 250}}
       - {name: "Telhados", items: {STONE: 192, GLASS: 16}, coins: 350, hunt: 15, skill-xp: {building: 300}}
@@ -50,19 +130,22 @@ obras:
     ring: 1
     icon: TURTLE_SCUTE
     description: "Um treino por dia com o Mestre Kame."
-    models: {padrao: kame}
-    npc: {role: kame, name: "Mestre Kame", profession: FISHERMAN, at: "2068.5,64,-2030.5,90"}
-    label: {text: "§4§lKAME HOUSE", at: "2070.95,71.05,-2031.5,90", scale: 3.8}
+    category: treino
+    model: kame
+    npc: {role: kame, name: "Mestre Kame", profession: FISHERMAN, at: "10.5,0,4.5,180"}
+    label: {text: "§4§lKAME HOUSE", at: "11.5,7.05,6.95,180", scale: 3.8}
     stages:
       - {name: "Ilha", items: {SAND: 128, LOGS: 32}, coins: 150, hunt: 20, skill-xp: {building: 250}}
       - {name: "Casa", items: {PLANKS: 96, WOOL: 16}, coins: 250, hunt: 20, skill-xp: {building: 300}}
   castelo:
-    name: "Castelo de Kingdomshow"
+    name: "Castelo do Reino"
     ring: 1
     icon: NETHER_STAR
     description: "O coração do reino. Dá uma esfera do dragão."
     sphere: true
-    models: {padrao: castelo}
+    category: castelo
+    model: castelo
+    tolerance: 14
     stages:
       - {name: "Fundação e muralha", items: {STONE: 512, LOGS: 64}, coins: 500, hunt: 25, skill-xp: {building: 500}}
       - {name: "Torres e portão", items: {STONE: 512, IRON_INGOT: 32}, coins: 750, hunt: 40, skill-xp: {building: 600}}
@@ -73,9 +156,11 @@ obras:
     name: "Muralha do primeiro anel"
     ring: 1
     icon: STONE_BRICK_WALL
-    description: "Escolha redonda ou quadrada antes da primeira entrega. Dá uma esfera do dragão."
+    description: "Redonda ou quadrada, acompanha o terreno. Dá uma esfera do dragão."
     sphere: true
-    models: {redonda: muralha-redonda, quadrada: muralha-quadrada}
+    category: muralha
+    wall: true
+    radius: 58
     stages:
       - {name: "Muro norte", items: {STONE: 512}, coins: 400, hunt: 40, skill-xp: {building: 500}}
       - {name: "Muro leste", items: {STONE: 512}, coins: 400, hunt: 40, skill-xp: {building: 500}}
@@ -87,7 +172,9 @@ obras:
     icon: CHISELED_STONE_BRICKS
     description: "Os quatro primeiros Hokages vigiam o reino. Dá uma esfera do dragão."
     sphere: true
-    models: {padrao: monte-hokage}
+    category: monumento
+    fixed-town: Kingdomshow
+    model: monte-hokage
     stages:
       - {name: "Montanha e túnel", items: {STONE: 1024, DIRT: 128}, coins: 1000, hunt: 60, skill-xp: {building: 900}}
       - {name: "Hashirama e Tobirama", items: {STONE: 512, IRON_INGOT: 48}, coins: 1000, hunt: 40, skill-xp: {building: 700}}
@@ -97,10 +184,11 @@ obras:
     name: "Muralha do segundo anel"
     ring: 2
     icon: DEEPSLATE_BRICK_WALL
-    description: "Tem o mesmo formato da primeira muralha. Dá uma esfera do dragão."
+    description: "Redonda ou quadrada, para a vila maior. Dá uma esfera do dragão."
     sphere: true
-    follows: muralha
-    models: {redonda: muralha2-redonda, quadrada: muralha2-quadrada}
+    category: muralha
+    wall: true
+    radius: 78
     stages:
       - {name: "Muro norte", items: {STONE: 768}, coins: 600, hunt: 60, skill-xp: {building: 700}}
       - {name: "Muro leste", items: {STONE: 768}, coins: 600, hunt: 60, skill-xp: {building: 700}}

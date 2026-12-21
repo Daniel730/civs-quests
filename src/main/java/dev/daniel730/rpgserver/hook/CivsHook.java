@@ -383,6 +383,24 @@ public final class CivsHook {
         return withCivs(() -> RegionManager.getInstance().getRegionAt(location) != null, false);
     }
 
+    /** Ground covered by every Civs region of the world, as {minX, minZ, maxX, maxZ}. */
+    public List<int[]> regionRects(org.bukkit.World world) {
+        if (!ensureCivsReady() || world == null) {
+            return List.of();
+        }
+        return withCivs(() -> {
+            List<int[]> out = new java.util.ArrayList<>();
+            for (Region region : RegionManager.getInstance().getAllRegions()) {
+                org.bukkit.Location at = region.getLocation();
+                if (at != null && world.equals(at.getWorld())) {
+                    out.add(new int[]{at.getBlockX() - region.getRadiusXN(), at.getBlockZ() - region.getRadiusZN(),
+                        at.getBlockX() + region.getRadiusXP(), at.getBlockZ() + region.getRadiusZP()});
+                }
+            }
+            return out;
+        }, List.of());
+    }
+
     /** Town type of the Civs blueprint in the item that upgrades an existing town, or null. */
     public String townUpgradeType(ItemStack item) {
         if (!ensureCivsReady() || item == null || item.isEmpty()) {

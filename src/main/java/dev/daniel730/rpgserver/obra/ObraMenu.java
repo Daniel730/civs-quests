@@ -2,7 +2,7 @@ package dev.daniel730.rpgserver.obra;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.obra.ObraDefinition.Stage;
-import dev.daniel730.rpgserver.obra.ObraState.Progress;
+import dev.daniel730.rpgserver.obra.ObraState.Work;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
@@ -18,6 +18,7 @@ import org.bukkit.persistence.PersistentDataType;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -78,116 +79,214 @@ final class ObraMenu {
 
     // ---- buildings ----------------------------------------------------------
 
-    void openList(Player player) {
-        int rings = service.obras().stream().mapToInt(ObraDefinition::ring).max().orElse(1);
-        int size = Math.min(54, (Math.max(rings, 1) + 2) * 9);
-        Holder holder = create("Obras de " + service.config().getString("town"), size);
-        for (int ring = 1; ring <= rings; ring++) {
-            int r = ring;
-            List<ObraDefinition> row = service.obras().stream().filter(o -> o.ring() == r).limit(5).toList();
-            boolean open = service.ringOpen(ring);
-            int slot = (ring - 1) * 9 + 5 - row.size();
-            for (ObraDefinition obra : row) {
-                button(holder, slot, item(obra.icon(), (open ? "§6" : "§7") + obra.name(), listLore(obra, open)),
-                        shift -> openObra(player, obra));
-                slot += 2;
+    /** Kinds of building of a town, one row per ring. */
+    void openList(Player player, String town) {
+        List<ObraDefinition> obras = service.obras(town);
+        int rings = obras.stream().mapToInt(ObraDefinition::ring).max().orElse(1);
+        int size = Math.min(54, (rings + 2) * 9);
+        Holder holder = create("Obras de " + town, size);
+        for (int ring = 1; ring <= Math.min(rings, 4); ring++) {
+            Map<String, List<ObraDefinition>> kinds = new LinkedHashMap<>();
+            for (ObraDefinition obra : obras) {
+                if (obra.ring() == ring) {
+                    kinds.computeIfAbsent(obra.category(), k -> new ArrayList<>()).add(obra);
+                }
+            }
+            int slot = (ring - 1) * 9 + Math.max(0, 5 - kinds.size());
+            for (Map.Entry<String, List<ObraDefinition>> kind : kinds.entrySet()) {
+                List<ObraDefinition> designs = kind.getValue();
+                ObraDefinition first = designs.get(0);
+                if (designs.size() == 1) {
+                    button(holder, slot, item(first.icon(), "§6" + first.name(), listLore(town, first)),
+                            shift -> openObra(player, town, first));
+                } else {
+                    button(holder, slot, item(first.icon(), "§6" + categoryName(kind.getKey()),
+                            List.of("§7" + designs.size() + " modelos para escolher", "§8Clique para ver")),
+                            shift -> openDesigns(player, town, kind.getKey(), designs));
+                }
+                slot += kinds.size() > 5 ? 1 : 2;
             }
         }
-        long spheres = service.obras().stream().filter(o -> o.sphere() && service.finished(o)).count();
-        holder.inventory.setItem(size - 5, item(Material.ORANGE_DYE, "§6Esferas do dragão: " + spheres + "/7",
-                List.of("§7Algumas obras guardam uma esfera.", "§7Com as sete, o Shenlong abre o End.")));
+        holder.inventory.setItem(size - 5, item(Material.ORANGE_DYE, "§6Esferas do dragão: " + service.spheres()
+                + "/7", List.of("§7Algumas obras guardam uma esfera.", "§7Com as sete, o Shenlong abre o End.")));
         player.openInventory(holder.inventory);
     }
 
-    private List<String> listLore(ObraDefinition obra, boolean open) {
-        Progress p = service.progress(obra);
+    private String categoryName(String category) {
+        return service.config().getString("categories." + category, category);
+    }
+
+    private void openDesigns(Player player, String town, String category, List<ObraDefinition> designs) {
+        Holder holder = create(categoryName(category), 27);
+        int slot = 9;
+        for (ObraDefinition obra : designs.stream().limit(9).toList()) {
+            button(holder, slot++, item(obra.icon(), "§6" + obra.name(), listLore(town, obra)),
+                    shift -> openObra(player, town, obra));
+        }
+        button(holder, 18, item(Material.ARROW, "§7Voltar", List.of()), shift -> openList(player, town));
+        player.openInventory(holder.inventory);
+    }
+
+    private List<String> listLore(String town, ObraDefinition obra) {
+        Work work = service.work(town, obra);
+        boolean open = service.ringOpen(town, obra.ring());
         return List.of("§7" + obra.description(),
-                "§7Anel " + obra.ring() + " • §f" + p.done + "/" + obra.stages().size() + " etapas",
-                service.finished(obra) ? "§a✔ Pronta" : p.building ? "§6⚒ Em construção"
+                "§7Anel " + obra.ring() + " • §f" + work.done + "/" + obra.stages().size() + " etapas",
+                service.finished(town, obra) ? "§a✔ Pronta" : work.building ? "§6⚒ Em construção"
                         : !open ? "§c✖ Abre quando a vila crescer até este anel"
-                        : "§eEtapa atual: §f" + obra.stages().get(p.done).name(),
+                        : !work.placed ? "§bEscolha o visual e o lugar"
+                        : "§eEtapa atual: §f" + obra.stages().get(work.done).name(),
                 "§8Clique para abrir");
     }
 
-    void openObra(Player player, ObraDefinition obra) {
-        Holder holder = create(obra.name(), 45);
-        renderObra(player, obra, holder);
+    void openObra(Player player, String town, ObraDefinition obra) {
+        Holder holder = create(obra.name(), 54);
+        Work work = service.work(town, obra);
+        List<String> info = new ArrayList<>(List.of("§7" + obra.description()));
+        for (int i = 0; i < obra.stages().size(); i++) {
+            info.add((i < work.done ? "§a✔ " : i == work.done ? "§e➤ " : "§8• ") + obra.stages().get(i).name());
+        }
+        holder.inventory.setItem(4, item(obra.icon(), "§6" + obra.name(), info));
+        boolean open = service.ringOpen(town, obra.ring());
+        if (open && work.untouched() && obra.fixedTown() == null) {
+            renderChoices(player, town, obra, work, holder);
+        }
+        if (!open && !service.finished(town, obra)) {
+            holder.inventory.setItem(31, item(Material.BARRIER, "§cAinda fechada",
+                    List.of("§7Abre quando a vila crescer até o anel " + obra.ring() + ".")));
+        } else if (service.finished(town, obra) || work.building) {
+            holder.inventory.setItem(31, item(work.building ? Material.SCAFFOLDING : Material.LIME_DYE,
+                    work.building ? "§6Em construção, vá ver!" : "§aObra concluída",
+                    List.of("§7Fica em " + work.x + ", " + work.z)));
+        } else if (work.placed) {
+            renderNeeds(player, town, obra, work, holder);
+        } else {
+            holder.inventory.setItem(40, item(Material.PAPER, "§eAs entregas abrem depois de escolher o "
+                    + (obra.wall() ? "formato" : "lugar"), List.of()));
+        }
+        button(holder, 45, item(Material.ARROW, "§7Voltar", List.of()), shift -> openList(player, town));
+        if (work.placed && !service.finished(town, obra)) {
+            button(holder, 49, item(Material.SPYGLASS, "§bVer prévia no mundo",
+                    List.of("§7Mostra a obra pronta por 20 segundos, só para você.")),
+                    shift -> service.preview(player, work, obra));
+        }
         player.openInventory(holder.inventory);
     }
 
-    private void renderObra(Player player, ObraDefinition obra, Holder holder) {
-        Progress p = service.progress(obra);
-        Stage stage = service.openStage(obra);
-        List<String> info = new ArrayList<>(List.of("§7" + obra.description()));
-        for (int i = 0; i < obra.stages().size(); i++) {
-            info.add((i < p.done ? "§a✔ " : i == p.done ? "§e➤ " : "§8• ") + obra.stages().get(i).name());
+    /** Blocks, shape and place: only until the first delivery. */
+    private void renderChoices(Player player, String town, ObraDefinition obra, Work work, Holder holder) {
+        int slot = 9;
+        for (Palette palette : service.palettes().values()) {
+            if (slot > 17) {
+                break;
+            }
+            boolean chosen = palette.id().equals(work.palette);
+            button(holder, slot++, item(chosen ? Material.LIME_DYE : palette.icon(), "§e" + palette.name()
+                    + (chosen ? " §a(escolhida)" : ""), List.of("§7Blocos usados na obra")), shift -> {
+                        service.choosePalette(player, work, obra, palette.id());
+                        openObra(player, town, obra);
+                    });
         }
-        holder.inventory.setItem(4, item(obra.icon(), "§6" + obra.name(), info));
-
-        if (service.canChooseVariant(obra)) {
-            int slot = 20;
-            for (String variant : obra.models().keySet()) {
-                boolean chosen = variant.equals(p.variant);
-                button(holder, slot, item(chosen ? Material.LIME_CONCRETE : Material.STONE_BRICKS,
-                        "§eMuralha " + variant + (chosen ? " §a(escolhida)" : ""),
-                        List.of("§7Clique para escolher.", "§7Shift + clique para ver a prévia.")), shift -> {
-                    if (shift) {
-                        service.preview(player, obra, variant);
-                    } else {
-                        service.chooseVariant(player, obra, variant);
-                        openObra(player, obra);
-                    }
-                });
+        if (obra.wall()) {
+            slot = 20;
+            for (String shape : List.of(ObraWalls.ROUND, ObraWalls.SQUARE)) {
+                boolean chosen = shape.equals(work.shape);
+                button(holder, slot, item(chosen ? Material.LIME_CONCRETE : Material.STONE_BRICK_WALL,
+                        "§eMuralha " + shape + (chosen ? " §a(escolhida)" : ""),
+                        List.of("§7Acompanha o terreno à volta da vila", "§7e contorna o que já existe.")), shift -> {
+                            service.chooseShape(player, work, obra, shape);
+                            openObra(player, town, obra);
+                        });
                 slot += 4;
             }
+            return;
         }
-        if (stage != null && !service.needsVariant(obra)) {
-            int slot = 28;
-            for (Map.Entry<String, Integer> need : stage.needs().entrySet()) {
-                String key = need.getKey();
-                int paid = p.paid.getOrDefault(key, 0);
-                boolean done = paid >= need.getValue();
-                List<String> lore = new ArrayList<>(List.of((done ? "§a" : "§f") + paid + "/" + need.getValue()));
-                if (!done) {
-                    lore.add(switch (key) {
-                        case ObraDefinition.COINS -> "§7Clique: 100 • Shift + clique: tudo o que falta";
-                        case ObraDefinition.HUNT -> "§7Derrote monstros em qualquer lugar.";
-                        default -> "§7Clique para entregar o que você tem.";
-                    });
-                }
-                ItemStack icon = item(done ? Material.LIME_DYE : ObraItems.icon(key),
-                        "§e" + ObraItems.label(key), lore);
-                button(holder, slot++, icon, shift -> {
-                    if (key.equals(ObraDefinition.COINS)) {
-                        service.deliverCoins(player, obra, shift ? Integer.MAX_VALUE : 100);
-                    } else if (!key.equals(ObraDefinition.HUNT)) {
-                        service.deliverItems(player, obra, key);
+        button(holder, 20, item(Material.COMPASS, "§eEscolher o lugar com a mira", List.of(
+                work.placed ? "§7Agora está em " + work.x + ", " + work.z : "§7Um holograma acompanha a sua mira.",
+                "§7Clique esquerdo gira, F constrói.")), shift -> service.place(player, work, obra, -1));
+        button(holder, 24, item(Material.FILLED_MAP, "§bPedir sugestão ao mestre", List.of(
+                "§7O mestre mede o terreno da vila e mostra", "§7os melhores lugares para esta obra.")),
+                shift -> service.suggestions(player, work, obra, (terrain, shape, spots) -> {
+                    if (player.isOnline()) {
+                        openSuggestions(player, town, obra, work, terrain, shape, spots);
                     }
-                    if (player.getOpenInventory().getTopInventory().getHolder() == holder) {
-                        openObra(player, obra);
-                    }
+                }));
+    }
+
+    private void openSuggestions(Player player, String town, ObraDefinition obra, Work work, ObraTerrain terrain,
+                                 ObraShape shape, List<ObraShape.Spot> spots) {
+        Holder holder = create("Onde pôr: " + obra.name(), 27);
+        var center = service.town(town).center();
+        int slot = 11;
+        for (int i = 0; i < spots.size(); i++) {
+            int chosen = i;
+            ObraShape.Spot at = spots.get(i);
+            ObraShape.Rect r = shape.rect(at);
+            ObraTerrain.Fit fit = terrain.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
+            double dx = at.x() - center.getX();
+            double dz = at.z() - center.getZ();
+            List<String> lore = new ArrayList<>(List.of("§7" + (int) Math.hypot(dx, dz) + " blocos a "
+                    + direction(dx, dz) + " do centro (" + at.x() + ", " + at.z() + ")",
+                    fit.spread() <= 1 ? "§aTerreno plano" : "§eDesnível de " + fit.spread()
+                            + " blocos, a obra leva fundação"));
+            if (fit.water() > 10) {
+                lore.add("§bParte fica sobre água");
+            }
+            lore.add("§8Clique para ver o holograma lá");
+            button(holder, slot, item(List.of(Material.LIME_CONCRETE, Material.YELLOW_CONCRETE,
+                    Material.ORANGE_CONCRETE).get(Math.min(i, 2)), "§eSugestão " + (i + 1), lore),
+                    shift -> service.place(player, work, obra, chosen));
+            slot += 2;
+        }
+        if (spots.isEmpty()) {
+            holder.inventory.setItem(13, item(Material.BARRIER, "§cNenhum lugar livre desse tamanho",
+                    List.of("§7Limpe um espaço de " + (shape.maxX() - shape.minX() + 1) + "x"
+                            + (shape.maxZ() - shape.minZ() + 1) + " na vila", "§7ou espere ela crescer.")));
+        }
+        button(holder, 18, item(Material.ARROW, "§7Voltar", List.of()), shift -> openObra(player, town, obra));
+        player.openInventory(holder.inventory);
+    }
+
+    private static String direction(double dx, double dz) {
+        String[] names = {"leste", "sudeste", "sul", "sudoeste", "oeste", "noroeste", "norte", "nordeste"};
+        return names[Math.floorMod((int) Math.round(Math.atan2(dz, dx) / (Math.PI / 4)), 8)];
+    }
+
+    private void renderNeeds(Player player, String town, ObraDefinition obra, Work work, Holder holder) {
+        Stage stage = service.openStage(work, obra);
+        int slot = 37;
+        for (Map.Entry<String, Integer> need : stage.needs().entrySet()) {
+            String key = need.getKey();
+            int paid = work.paid.getOrDefault(key, 0);
+            boolean done = paid >= need.getValue();
+            List<String> lore = new ArrayList<>(List.of((done ? "§a" : "§f") + paid + "/" + need.getValue()));
+            if (!done) {
+                lore.add(switch (key) {
+                    case ObraDefinition.COINS -> "§7Clique: 100 • Shift + clique: tudo o que falta";
+                    case ObraDefinition.HUNT -> "§7Derrote monstros em qualquer lugar.";
+                    default -> "§7Clique para entregar o que você tem.";
                 });
             }
-        } else if (stage == null && !p.building && !service.finished(obra)) {
-            holder.inventory.setItem(31, item(Material.BARRIER, "§cAinda fechada",
-                    List.of("§7Abre quando a vila crescer até o anel " + obra.ring() + ".")));
-        } else if (stage == null) {
-            holder.inventory.setItem(31, item(p.building ? Material.SCAFFOLDING : Material.LIME_DYE,
-                    p.building ? "§6Em construção, vá ver!" : "§aObra concluída", List.of()));
-        }
-        button(holder, 36, item(Material.ARROW, "§7Voltar", List.of()), shift -> openList(player));
-        if (!service.finished(obra) && !service.needsVariant(obra)) {
-            button(holder, 40, item(Material.SPYGLASS, "§bVer prévia no mundo",
-                    List.of("§7Mostra a obra pronta por 20 segundos, só para você.")),
-                    shift -> service.preview(player, obra, service.variant(obra)));
+            ItemStack icon = item(done ? Material.LIME_DYE : ObraItems.icon(key),
+                    "§e" + ObraItems.label(key), lore);
+            button(holder, slot++, icon, shift -> {
+                if (key.equals(ObraDefinition.COINS)) {
+                    service.deliverCoins(player, work, obra, shift ? Integer.MAX_VALUE : 100);
+                } else if (!key.equals(ObraDefinition.HUNT)) {
+                    service.deliverItems(player, work, obra, key);
+                }
+                if (player.getOpenInventory().getTopInventory().getHolder() == holder) {
+                    openObra(player, town, obra);
+                }
+            });
         }
     }
 
     // ---- npc services -------------------------------------------------------
 
-    void openShop(Player player) {
+    void openShop(Player player, String town) {
         Holder holder = create("Loja do Urahara", 45);
-        int built = service.finishedCount();
+        int built = service.finishedCount(town);
         int slot = 9;
         for (Map<?, ?> raw : service.config().getMapList("shop")) {
             Material material = Material.matchMaterial(String.valueOf(raw.get("item")));

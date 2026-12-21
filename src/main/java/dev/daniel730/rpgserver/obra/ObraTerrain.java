@@ -1,0 +1,181 @@
+package dev.daniel730.rpgserver.obra;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.ChunkSnapshot;
+import org.bukkit.Material;
+import org.bukkit.Tag;
+import org.bukkit.World;
+import org.bukkit.plugin.Plugin;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+
+/** Ground of a square around a town: height, water, and columns somebody already built on. */
+final class ObraTerrain {
+
+    final int x0;
+    final int z0;
+    final int size;
+    private final int[] surface;   // highest ground or water block
+    private final int[] floor;     // highest ground block, under the water
+    private final boolean[] taken;
+    private int[] takenSum;
+
+    ObraTerrain(int x0, int z0, int size) {
+        this.x0 = x0;
+        this.z0 = z0;
+        this.size = size;
+        this.surface = new int[size * size];
+        this.floor = new int[size * size];
+        this.taken = new boolean[size * size];
+    }
+
+    /** Reads the world without blocking the server and hands the result over on the main thread. */
+    static void scan(Plugin plugin, World world, int centerX, int centerZ, int radius, Consumer<ObraTerrain> then) {
+        ObraTerrain t = new ObraTerrain(centerX - radius, centerZ - radius, radius * 2 + 1);
+        List<CompletableFuture<ChunkSnapshot>> parts = new ArrayList<>();
+        for (int cx = t.x0 >> 4; cx <= t.x0 + t.size - 1 >> 4; cx++) {
+            for (int cz = t.z0 >> 4; cz <= t.z0 + t.size - 1 >> 4; cz++) {
+                parts.add(world.getChunkAtAsync(cx, cz, true).thenApply(Chunk::getChunkSnapshot));
+            }
+        }
+        int bottom = world.getMinHeight();
+        CompletableFuture.allOf(parts.toArray(CompletableFuture[]::new))
+                .thenRunAsync(() -> parts.forEach(p -> t.read(p.join(), bottom)))
+                .whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (error != null) {
+                        plugin.getLogger().warning("Terreno não pôde ser lido: " + error.getMessage());
+                    }
+                    then.accept(error == null ? t : null);
+                }));
+    }
+
+    private void read(ChunkSnapshot chunk, int bottom) {
+        for (int i = 0; i < 16; i++) {
+            for (int j = 0; j < 16; j++) {
+                int x = chunk.getX() * 16 + i;
+                int z = chunk.getZ() * 16 + j;
+                if (!inside(x, z)) {
+                    continue;
+                }
+                int y = chunk.getHighestBlockYAt(i, j);
+                boolean built = false;
+                int water = Integer.MIN_VALUE;
+                while (y > bottom) {
+                    Material m = chunk.getBlockType(i, y, j);
+                    if (m == Material.WATER || m == Material.KELP_PLANT || m == Material.KELP
+                            || m == Material.SEAGRASS || m == Material.TALL_SEAGRASS || Tag.ICE.isTagged(m)) {
+                        water = Math.max(water, y);
+                    } else if (!ObraItems.natural(m)) {
+                        built = true;
+                        if (m.isOccluding()) {
+                            break;
+                        }
+                    } else if (ground(m)) {
+                        break;
+                    }
+                    y--;
+                }
+                set(x, z, y, Math.max(y, water), built);
+            }
+        }
+    }
+
+    private static boolean ground(Material m) {
+        return m.isOccluding() && !Tag.LOGS.isTagged(m) && !Tag.LEAVES.isTagged(m)
+                && m != Material.PUMPKIN && m != Material.MELON || m == Material.DIRT_PATH || m == Material.MUD;
+    }
+
+    void set(int x, int z, int floorY, int surfaceY, boolean built) {
+        floor[at(x, z)] = floorY;
+        surface[at(x, z)] = surfaceY;
+        taken[at(x, z)] = built;
+    }
+
+    boolean inside(int x, int z) {
+        return x >= x0 && z >= z0 && x < x0 + size && z < z0 + size;
+    }
+
+    private int at(int x, int z) {
+        return (x - x0) * size + z - z0;
+    }
+
+    int surface(int x, int z) {
+        return surface[at(clamp(x, x0), clamp(z, z0))];
+    }
+
+    int floor(int x, int z) {
+        return floor[at(clamp(x, x0), clamp(z, z0))];
+    }
+
+    private int clamp(int v, int from) {
+        return Math.max(from, Math.min(from + size - 1, v));
+    }
+
+    boolean water(int x, int z) {
+        return surface(x, z) > floor(x, z);
+    }
+
+    boolean taken(int x, int z) {
+        return !inside(x, z) || taken[at(x, z)];
+    }
+
+    /** Marks a rectangle as occupied (another building, a Civs region). */
+    void take(int minX, int minZ, int maxX, int maxZ) {
+        for (int x = Math.max(minX, x0); x <= Math.min(maxX, x0 + size - 1); x++) {
+            for (int z = Math.max(minZ, z0); z <= Math.min(maxZ, z0 + size - 1); z++) {
+                taken[at(x, z)] = true;
+            }
+        }
+        takenSum = null;
+    }
+
+    /** Occupied columns in the rectangle; whatever lies outside the map counts as occupied. */
+    int takenIn(int minX, int minZ, int maxX, int maxZ) {
+        if (!inside(minX, minZ) || !inside(maxX, maxZ)) {
+            return Integer.MAX_VALUE;
+        }
+        if (takenSum == null) {
+            takenSum = new int[(size + 1) * (size + 1)];
+            for (int i = 0; i < size; i++) {
+                for (int j = 0; j < size; j++) {
+                    takenSum[(i + 1) * (size + 1) + j + 1] = (taken[i * size + j] ? 1 : 0)
+                            + takenSum[i * (size + 1) + j + 1] + takenSum[(i + 1) * (size + 1) + j]
+                            - takenSum[i * (size + 1) + j];
+                }
+            }
+        }
+        int a = minX - x0;
+        int b = minZ - z0;
+        int c = maxX - x0 + 1;
+        int d = maxZ - z0 + 1;
+        return takenSum[c * (size + 1) + d] - takenSum[a * (size + 1) + d] - takenSum[c * (size + 1) + b]
+                + takenSum[a * (size + 1) + b];
+    }
+
+    /** How a rectangle would receive a building. {@code level} is the ground height it should stand on. */
+    record Fit(int level, int spread, int water, int taken) {
+    }
+
+    Fit fit(int minX, int minZ, int maxX, int maxZ) {
+        int step = Math.max(1, Math.min(maxX - minX, maxZ - minZ) / 8);
+        List<Integer> heights = new ArrayList<>();
+        int wet = 0;
+        for (int x = minX; x <= maxX; x += step) {
+            for (int z = minZ; z <= maxZ; z += step) {
+                heights.add(surface(x, z));
+                wet += water(x, z) ? 1 : 0;
+            }
+        }
+        int[] sorted = heights.stream().mapToInt(Integer::intValue).toArray();
+        Arrays.sort(sorted);
+        int n = sorted.length;
+        // a few odd columns (a hole, a boulder) do not make the place uneven
+        return new Fit(sorted[n / 2], sorted[n - 1 - n / 20] - sorted[n / 20], wet * 100 / n,
+                takenIn(minX, minZ, maxX, maxZ));
+    }
+}
