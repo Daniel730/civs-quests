@@ -197,7 +197,10 @@ public final class ReforestationService implements Listener {
     // ---- shared -----------------------------------------------------------
 
     private boolean canPlant(Block spot, Material sapling) {
-        if (!spot.getType().isAir()) {
+        // air, or a plant you can walk through (short grass, flowers): the sapling takes its place
+        boolean free = spot.getType().isAir()
+                || (spot.isReplaceable() && !spot.isLiquid() && !Tag.SAPLINGS.isTagged(spot.getType()));
+        if (!free) {
             return false;
         }
         if (!sapling.createBlockData().isSupported(spot)) {

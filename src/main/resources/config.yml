@@ -28,6 +28,98 @@ world-life:
   pvp-toggle:
     enabled: true
     default-on: false     # todos começam cooperativos; /pvp on para lutar
+  # Estações em tempo real: continuam passando com o servidor vazio.
+  seasons:
+    enabled: true
+    days-per-season: 7
+    terrain-changes-per-player: 6   # gelo/neve que aparece (inverno) ou derrete (primavera) a cada 10 s
+    spring:
+      extra-growth-chance: 0.5
+      storm-chance: 0.25
+    summer:
+      storm-chance: 0.08
+      gust-chance: 0.5     # chance de ventania a cada 5 min
+      gust-strength: 0.18
+    autumn:
+      storm-chance: 0.45
+      gust-chance: 0.2
+      harvest-bonus-chance: 0.5
+    winter:
+      storm-chance: 0.5    # nevasca
+      crop-skip-chance: 0.6
+      tree-skip-chance: 0.5
+      blizzard-slowness: true   # lentidão na nevasca ao ar livre, exceto com alguma peça de couro
+  # Eventos aleatórios: ficam no mundo até alguém resolver; recompensas de quem estava offline
+  # chegam no próximo login. reward aceita money, town-bank, skill-xp {skill: xp} e items ["MATERIAL:qtd"].
+  events:
+    enabled: true
+    check-minutes: 20
+    chance-per-check: 0.35
+    max-active: 3
+    meteor:
+      enabled: true
+      hours: 72
+      min-distance: 150
+      max-distance: 400
+      core-block: ANCIENT_DEBRIS
+      reward: {money: 100, skill-xp: {mining: 400}}
+    treasure:
+      enabled: true
+      hours: 72
+      min-distance: 150
+      max-distance: 500
+      hint-fuzz: 40
+      reward: {skill-xp: {exploration: 400}}
+    merchant:
+      enabled: true
+      hours: 24
+      trades-per-visit: 5
+      max-uses: 2
+      # "MATERIAL[@encantamento]:quantidade=esmeraldas"
+      trades:
+        - "ENCHANTED_BOOK@mending:1=24"
+        - "ENCHANTED_BOOK@unbreaking:1=12"
+        - "TOTEM_OF_UNDYING:1=20"
+        - "ENCHANTED_GOLDEN_APPLE:1=32"
+        - "HEART_OF_THE_SEA:1=16"
+        - "TRIDENT:1=28"
+        - "NETHERITE_UPGRADE_SMITHING_TEMPLATE:1=30"
+        - "MUSIC_DISC_PIGSTEP:1=10"
+        - "NAME_TAG:2=4"
+        - "SADDLE:1=6"
+        - "SHULKER_SHELL:2=18"
+        - "ELYTRA:1=64"
+    horde:
+      enabled: true
+      minutes: 15
+      town-cooldown-hours: 24
+      base-size: 5
+      per-defender: 3
+      mobs: [ZOMBIE, ZOMBIE, SKELETON, PILLAGER, VINDICATOR, SPIDER]
+      reward: {money: 120, town-bank: 250, skill-xp: {sword: 300}}
+    boss:
+      enabled: true
+      entity: WITHER_SKELETON
+      name: "§4☠ Rei Ossudo"
+      health: 800
+      scale: 2.0
+      damage: 14
+      location: ""         # "mundo,x,y,z" para arena fixa; vazio = sorteia 250-600 blocos do spawn
+      min-distance: 250
+      max-distance: 600
+      # dividido pelo dano: quem mais bateu leva 100%, os outros proporcional (mínimo 25%)
+      reward: {money: 600, skill-xp: {sword: 1000}, items: ["NETHERITE_INGOT:2", "DIAMOND:6"]}
+  # Vilas sem visita de membros: natureza avança e depois bandidos ocupam.
+  abandonment:
+    enabled: true
+    overgrowth-after-days: 4
+    bandits-after-days: 8
+    decay-interval-minutes: 10
+    changes-per-run: 10
+    mossify: true
+    bandit-count: 6
+    bandit-mobs: [bandit_scout]
+    reclaim-reward: {money: 150, town-bank: 300, skill-xp: {sword: 400}}
 
 error-reporting:
   enabled: true

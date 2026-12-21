@@ -27,6 +27,10 @@ commands:
     description: Liga ou desliga o seu PvP pessoal
     usage: /pvp [on|off|status]
     aliases: [rpgpvp]
+  mundo:
+    description: Estação, eventos ativos e vilas abandonadas
+    usage: /mundo [evento <tipo>|estacao <nome>]
+    aliases: [world, eventos]
 
 permissions:
   rpg.admin:
