@@ -2,7 +2,7 @@ id: merchant_golden_touch
 name: "Toque Dourado"
 archetype: merchant
 requires:
-  - mercador_mestre
+  - hunt_sunken_caravan
 type: auraskills-stat
 stat: luck
 value: 2.0

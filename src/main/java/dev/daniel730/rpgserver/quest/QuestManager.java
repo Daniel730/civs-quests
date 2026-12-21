@@ -126,18 +126,23 @@ public final class QuestManager {
     }
 
     private static final List<String> FALLBACK_BUNDLED_QUESTS = List.of(
-            "quests/builder_path.yml", "quests/builder_town_hall.yml", "quests/construtor_armazem.yml",
-            "quests/construtor_mestre.yml", "quests/daily_boar_hunt.yml", "quests/daily_duel.yml",
-            "quests/daily_farm.yml", "quests/daily_mercado.yml", "quests/daily_miner.yml",
-            "quests/daily_pillager.yml", "quests/daily_quarry.yml", "quests/daily_scout.yml",
-            "quests/daily_vendas.yml", "quests/first_steps.yml", "quests/hunt_frost_watchtower.yml",
-            "quests/hunt_quarry_depths.yml", "quests/hunt_sunken_caravan.yml", "quests/mercador_fortuna.yml",
-            "quests/mercador_mestre.yml", "quests/merchant_path.yml", "quests/merchant_shop_front.yml",
-            "quests/sprint2_auction.yml", "quests/sprint2_civs_skills.yml", "quests/sprint2_spells.yml",
-            "quests/sprint3_boss.yml", "quests/sprint3_daily.yml", "quests/warrior_champion.yml",
-            "quests/warrior_path.yml", "quests/warrior_siege_prep.yml", "quests/weekly_boss_hunter.yml",
-            "quests/weekly_builder.yml", "quests/weekly_deep_delve.yml", "quests/weekly_explorer.yml",
-            "quests/weekly_guild_bounty.yml", "quests/weekly_merchant.yml", "quests/weekly_warrior.yml",
+            "quests/bandit_chief_slayer.yml",
+            "quests/builder_aqueduct.yml",
+            "quests/builder_path.yml",
+            "quests/builder_town_hall.yml",
+            "quests/construtor_armazem.yml",
+            "quests/explorer_vila_conselho.yml",
+            "quests/first_steps.yml",
+            "quests/hunt_frost_watchtower.yml",
+            "quests/hunt_quarry_depths.yml",
+            "quests/hunt_sunken_caravan.yml",
+            "quests/mercador_fortuna.yml",
+            "quests/merchant_feira_guilda.yml",
+            "quests/merchant_path.yml",
+            "quests/merchant_shop_front.yml",
+            "quests/warrior_defesa_vila.yml",
+            "quests/warrior_path.yml",
+            "quests/warrior_siege_prep.yml",
             "quests/welcome.yml");
 
     private void rebuildObjectiveTypeIndex() {

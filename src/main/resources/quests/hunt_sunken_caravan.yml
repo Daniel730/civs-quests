@@ -25,3 +25,4 @@ rewards:
   skill-xp:
     farming: 400
   permission: rpg.quest.hunt_sunken_caravan
+  lp-group: rpg-merchant

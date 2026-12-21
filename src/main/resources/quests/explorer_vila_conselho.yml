@@ -5,7 +5,7 @@ tier: 1
 category: story
 description: "Descubra a vila onde os conselhos se reúnem e o mercado da guilda pulsa com vida."
 requires:
-  - welcome
+  - first_steps
 objectives:
   - id: find_council
     type: discover_poi

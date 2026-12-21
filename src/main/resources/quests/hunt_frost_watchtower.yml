@@ -27,3 +27,4 @@ rewards:
     fighting: 500
   loot-table: warrior_rare
   permission: rpg.quest.hunt_frost_watchtower
+  lp-group: rpg-warrior

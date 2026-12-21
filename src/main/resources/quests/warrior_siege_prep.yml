@@ -3,7 +3,7 @@ name: "Preparação de Cerco"
 archetype: warrior
 description: "Erga um posto de comando e elimine saqueadores antes de enfrentar o Chefe Bandido."
 requires:
-  - sprint2_spells
+  - warrior_defesa_vila
 objectives:
   - id: build_command_tent
     type: build_region

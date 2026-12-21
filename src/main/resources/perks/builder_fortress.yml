@@ -4,7 +4,7 @@ archetype: builder
 branch: fortaleza
 tier: 1
 requires:
-  - weekly_builder
+  - construtor_armazem
 type: civs-territorial
 stat: build_speed
 value: 0.10

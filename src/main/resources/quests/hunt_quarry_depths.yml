@@ -8,7 +8,7 @@ lore:
   - "Operários abandonaram a pedreira quando um golem despertou nas profundezas."
   - "Aceite a caçada e limpe o local para retomar a extração."
 requires:
-  - construtor_armazem
+  - builder_aqueduct
 objectives:
   - id: discover_quarry_depths
     type: discover_poi
@@ -27,3 +27,4 @@ rewards:
   skill-xp:
     foraging: 400
   permission: rpg.quest.hunt_quarry_depths
+  lp-group: rpg-builder

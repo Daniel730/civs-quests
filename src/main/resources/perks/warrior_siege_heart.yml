@@ -7,7 +7,7 @@ tier: 2
 exclusive-group: warrior_capstone
 essence-cost: 15
 requires:
-  - warrior_champion
+  - hunt_frost_watchtower
 type: auraskills-stat
 stat: health
 value: 4.0

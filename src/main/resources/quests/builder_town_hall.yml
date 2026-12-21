@@ -3,7 +3,7 @@ name: "Salão da Comunidade"
 archetype: builder
 description: "Junte-se a uma cidade e erga a sala do conselho — alicerce do poder territorial."
 requires:
-  - sprint2_civs_skills
+  - builder_path
 objectives:
   - id: join_community
     type: join_town

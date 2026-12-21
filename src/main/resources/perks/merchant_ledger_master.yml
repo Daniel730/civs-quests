@@ -7,7 +7,7 @@ tier: 2
 exclusive-group: merchant_capstone
 essence-cost: 15
 requires:
-  - mercador_mestre
+  - hunt_sunken_caravan
 type: civs-territorial
 stat: shop_discount
 value: 0.05
