@@ -7,7 +7,7 @@ tier: 2
 exclusive-group: builder_capstone
 essence-cost: 15
 requires:
-  - construtor_mestre
+  - hunt_quarry_depths
 type: auraskills-stat
 stat: mining_luck
 value: 2.0

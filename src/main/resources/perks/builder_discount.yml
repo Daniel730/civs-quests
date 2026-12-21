@@ -2,7 +2,7 @@ id: builder_discount
 name: "Desconto do Construtor"
 archetype: builder
 requires:
-  - sprint2_civs_skills
+  - builder_town_hall
 type: civs-territorial
 stat: shop_discount
 value: 0.05

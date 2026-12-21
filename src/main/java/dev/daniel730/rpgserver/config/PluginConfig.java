@@ -525,7 +525,7 @@ public final class PluginConfig {
         this.rebirthEnabled = config.getBoolean("progression.rebirth.enabled", true);
         java.util.List<String> capstones = config.getStringList("progression.rebirth.capstone-quests");
         this.rebirthCapstoneIds = capstones.isEmpty()
-                ? java.util.List.of("warrior_champion", "construtor_mestre", "mercador_mestre")
+                ? java.util.List.of("hunt_frost_watchtower", "hunt_quarry_depths", "hunt_sunken_caravan")
                 : java.util.List.copyOf(capstones);
         this.rebirthEssenceRefundPercent = config.getDouble("progression.rebirth.essence-refund-percent", 0.6);
         this.pathEssencePerTier = config.getInt("progression.path-essence-per-tier", 10);

@@ -4,7 +4,7 @@ archetype: merchant
 branch: fortuna
 tier: 1
 requires:
-  - mercador_mestre
+  - hunt_sunken_caravan
 type: civs-territorial
 stat: shop_discount
 value: 0.05

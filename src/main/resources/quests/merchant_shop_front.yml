@@ -3,7 +3,7 @@ name: "Fachada do Mercado"
 archetype: merchant
 description: "Decore seu território com uma floricultura e abasteça-se nas lojas do reino."
 requires:
-  - sprint2_auction
+  - merchant_feira_guilda
 objectives:
   - id: build_flower_shop
     type: build_region
