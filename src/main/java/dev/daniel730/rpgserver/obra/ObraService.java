@@ -429,7 +429,8 @@ public final class ObraService {
             }
             Spot previous = work.placed ? spot(work) : null;
             placement.start(player, new ObraPlacement.Request(obra.name(), shape, s -> paint(work, s), terrain,
-                    town.center().getBlockX(), town.center().getBlockZ(), town.radius(), obra.tolerance(), spots,
+                    town.center().getBlockX(), town.center().getBlockZ(), town.radius() + obra.beyond(),
+                    obra.tolerance(), spots,
                     suggestion, previous, at -> placed(player, work, obra, at)));
         });
     }
@@ -445,7 +446,7 @@ public final class ObraService {
             return;
         }
         player.sendActionBar(Component.text("§6O mestre está medindo o terreno..."));
-        survey(town, town.radius() + 4, work, terrain -> {
+        survey(town, town.radius() + obra.beyond() + 4, work, terrain -> {
             if (terrain == null) {
                 return;
             }
@@ -458,7 +459,7 @@ public final class ObraService {
             }
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 List<Spot> spots = shape.suggest(terrain, town.center().getBlockX(), town.center().getBlockZ(),
-                        town.radius(), obra.tolerance(), SUGGESTIONS);
+                        town.radius() + obra.beyond(), obra.tolerance(), SUGGESTIONS);
                 Bukkit.getScheduler().runTask(plugin, () -> then.accept(terrain, shape, spots));
             });
         });

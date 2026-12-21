@@ -157,7 +157,8 @@ final class ObraMenu {
         } else if (service.finished(town, obra) || work.building) {
             holder.inventory.setItem(31, item(work.building ? Material.SCAFFOLDING : Material.LIME_DYE,
                     work.building ? "§6Em construção, vá ver!" : "§aObra concluída",
-                    List.of("§7Fica em " + work.x + ", " + work.z)));
+                    obra.fixedTown() != null ? List.of()
+                            : List.of("§7Fica em " + work.x + ", " + work.z)));
         } else if (work.placed) {
             renderNeeds(player, town, obra, work, holder);
         } else {

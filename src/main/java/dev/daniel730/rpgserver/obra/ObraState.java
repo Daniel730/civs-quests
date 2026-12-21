@@ -150,6 +150,9 @@ final class ObraState {
         YamlConfiguration y = yaml();
         masters.forEach((town, at) -> y.set("towns/" + town + "/master", at));
         for (Work w : all()) {
+            if (!w.placed && w.palette.equals(Palette.DEFAULT)) {
+                continue; // somebody only opened the menu
+            }
             String path = "towns/" + w.town + "/works/" + w.id + "/";
             y.set(path + "palette", w.palette);
             y.set(path + "shape", w.shape);

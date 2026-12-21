@@ -15,7 +15,8 @@ towns:
     master: "2050.5,66,-2005.5,90"
     keep: ["2038,0,-1931,2042,71,-1922"]
     gates:
-      muralha2: {south: {shift: 2, half-width: 5}}
+      muralha: {west: {shift: 1}}
+      muralha2: {south: {shift: 2, half-width: 5}, west: {shift: 1}}
 
 blocks-per-tick: 25
 
@@ -97,7 +98,8 @@ categories:
 # Obras dos anéis 2 em diante só abrem quando a vila cresce até o anel (ver expansion-gate).
 # category: tipo de obra; vários modelos da mesma categoria aparecem juntos para escolher.
 # model: ficheiro .obra.gz virado para norte, com y 0 logo acima do chão. npc.at e label.at usam essas coordenadas.
-# tolerance: desnível máximo do terreno. wall/radius: muralha gerada à volta da vila.
+# tolerance: desnível máximo do terreno. beyond: quantos blocos pode sair do anel (obras grandes).
+# wall/radius: muralha gerada à volta da vila.
 # fixed-town: obra que só existe nessa vila, com modelo já em coordenadas do mundo.
 # Quem ajuda numa etapa divide skill-xp quando ela fica pronta.
 obras:
@@ -146,6 +148,7 @@ obras:
     category: castelo
     model: castelo
     tolerance: 14
+    beyond: 20
     stages:
       - {name: "Fundação e muralha", items: {STONE: 512, LOGS: 64}, coins: 500, hunt: 25, skill-xp: {building: 500}}
       - {name: "Torres e portão", items: {STONE: 512, IRON_INGOT: 32}, coins: 750, hunt: 40, skill-xp: {building: 600}}

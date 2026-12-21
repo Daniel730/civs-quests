@@ -16,8 +16,8 @@ import java.util.Map;
  * Walls have no model: they are generated around the town.
  */
 public record ObraDefinition(String id, String name, String category, int ring, Material icon, String description,
-                             boolean sphere, String model, boolean wall, String fixedTown, int tolerance,
-                             boolean steps, Npc npc, Label label, List<Stage> stages) {
+                             boolean sphere, String model, boolean wall, String fixedTown, int tolerance, int beyond,
+                             Npc npc, Label label, List<Stage> stages) {
 
     static final String COINS = "coins";
     static final String HUNT = "hunt";
@@ -75,7 +75,7 @@ public record ObraDefinition(String id, String name, String category, int ring, 
             out.add(new ObraDefinition(id, s.getString("name", id), s.getString("category", "outros"),
                     s.getInt("ring", 1), icon == null ? Material.BRICKS : icon, s.getString("description", ""),
                     s.getBoolean("sphere"), s.getString("model", id), s.getBoolean("wall"),
-                    s.getString("fixed-town"), s.getInt("tolerance", 6), s.getBoolean("steps"),
+                    s.getString("fixed-town"), s.getInt("tolerance", 6), s.getInt("beyond"),
                     npc, label, stages));
         }
         return out;

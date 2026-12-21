@@ -166,15 +166,15 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
                 int dz = cz - z;
                 int turns = Math.abs(dx) > Math.abs(dz) ? dx > 0 ? 1 : 3 : dz > 0 ? 2 : 0;
                 Rect r = rect(new Spot(x, 0, z, turns)).grow(1);
-                double far = Math.hypot(Math.max(Math.abs(r.minX - cx), Math.abs(r.maxX - cx)),
-                        Math.max(Math.abs(r.minZ - cz), Math.abs(r.maxZ - cz)));
-                if (far > radius - 6 || terrain.takenIn(r.minX, r.minZ, r.maxX, r.maxZ) > 0) {
+                int far = Math.max(Math.max(cx - r.minX, r.maxX - cx), Math.max(cz - r.minZ, r.maxZ - cz));
+                if (far > radius || terrain.takenIn(r.minX, r.minZ, r.maxX, r.maxZ) > 0) {
                     continue;
                 }
                 ObraTerrain.Fit fit = terrain.fit(r.minX, r.minZ, r.maxX, r.maxZ);
                 if (fit.spread() <= tolerance) {
                     found.add(new Candidate(new Spot(x, fit.level() + 1, z, turns),
-                            fit.spread() * 4 + fit.water() * 0.3 + Math.hypot(dx, dz) * 0.15));
+                            fit.spread() * 4 + fit.water() * 0.3 + Math.hypot(dx, dz) * 0.15
+                                    + (Math.hypot(dx, dz) + (maxX - minX) / 2.0 > radius - 6 ? 8 : 0)));
                 }
             }
         }
