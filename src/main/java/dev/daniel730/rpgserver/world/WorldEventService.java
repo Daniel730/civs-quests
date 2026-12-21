@@ -473,6 +473,7 @@ public final class WorldEventService implements Listener {
                 plugin.getLogger().warning("Troca inválida do mercador: " + raw);
             }
         }
+        out.addAll(plugin.getFoodService().merchantTrades());
         return out;
     }
 
@@ -700,7 +701,8 @@ public final class WorldEventService implements Listener {
         store.markDirty();
         if (id.startsWith("boss-")) {
             double max = attrValue(le, Attribute.MAX_HEALTH);
-            attacker.sendActionBar(Component.text("§4☠ " + (int) Math.max(0, le.getHealth() - dealt) + " / " + (int) max));
+            plugin.getHeartStackService().notice(attacker,
+                    (int) Math.max(0, le.getHealth() - dealt) + "/" + (int) max);
         }
     }
 
@@ -750,6 +752,7 @@ public final class WorldEventService implements Listener {
             Player p = Bukkit.getPlayer(uuid);
             if (p != null) {
                 rewards.grant(p, typeCfg(type).getConfigurationSection("reward"), share, playerTown);
+                plugin.getFoodService().grantEventDrops(p, key(type));
             } else {
                 queuePending(uuid, key(type), share, playerTown);
             }
@@ -871,6 +874,7 @@ public final class WorldEventService implements Listener {
                     if (t != null) {
                         rewards.grant(p, typeCfg(t).getConfigurationSection("reward"),
                                 Double.parseDouble(parts[1]), parts[2].isEmpty() ? null : parts[2]);
+                        plugin.getFoodService().grantEventDrops(p, key(t));
                     }
                 }
                 store.data().set(base, null);

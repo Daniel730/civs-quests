@@ -271,14 +271,16 @@ public final class SeasonService implements Listener {
             }
             if (s == Season.WINTER && w.hasStorm()) {
                 w.spawnParticle(Particle.SNOWFLAKE, p.getLocation().add(0, 2, 0), 40, 4, 2, 4, 0.02);
-                if (cfg().getBoolean("winter.blizzard-slowness", true) && !wearsLeather(p)) {
+                if (cfg().getBoolean("winter.blizzard-slowness", true) && !wearsLeather(p)
+                        && !plugin.getFoodService().isImmune(p, "nevasca")) {
                     p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 0, true, false, true));
                 }
             }
             if (gust) {
                 w.spawnParticle(Particle.CLOUD, p.getLocation().add(gustDirection.clone().multiply(-4)).add(0, 1.5, 0),
                         12, 2, 1, 2, 0.15);
-                if (!p.isFlying() && !p.isGliding() && !p.isSneaking()) {
+                if (!p.isFlying() && !p.isGliding() && !p.isSneaking()
+                        && !plugin.getFoodService().isImmune(p, "ventania")) {
                     p.setVelocity(p.getVelocity().add(gustDirection.clone().multiply(gustStrength)));
                 }
                 for (Entity e : p.getNearbyEntities(16, 6, 16)) {
