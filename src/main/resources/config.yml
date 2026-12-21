@@ -301,6 +301,12 @@ feedback:
 # hearts-slot = bitmap bars in vacated hearts row (UX rejected — keep disabled).
 # legacy = plain MiniMessage ActionBar (only if enabled=true).
 hud:
+  # Vida em camadas: sempre 10 corações na tela; os extra viram cores por cima, com contador.
+  # No AuraSkills use action_bar.idle: false, senão os dois disputam a linha acima da barra de itens.
+  heart-stacks:
+    enabled: true
+    # Pacote opcional com os corações coloridos. Tem de ser igual ao que vem no jar. Vazio = só o contador em texto.
+    pack-url: "https://raw.githubusercontent.com/Daniel730/civs-quests/05738c69e3d715a06324bc6d25d49ea95f6c3dd8/resource-packs/coracoes.zip"
   composed:
     enabled: false
     layout: legacy

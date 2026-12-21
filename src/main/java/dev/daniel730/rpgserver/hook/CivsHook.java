@@ -348,6 +348,17 @@ public final class CivsHook {
         }, null);
     }
 
+    /** True inside a Civs Inn, evolved ones included. */
+    public boolean isInsideInn(org.bukkit.Location location) {
+        if (!ensureCivsReady() || location == null) {
+            return false;
+        }
+        return withCivs(() -> {
+            Region region = RegionManager.getInstance().getRegionAt(location);
+            return region != null && region.getType().toLowerCase(Locale.ROOT).matches("inn\\d*");
+        }, false);
+    }
+
     /** Adds money to a town's bank (Civs). */
     public boolean depositTownBank(String townName, double amount) {
         if (!ensureCivsReady() || townName == null || amount <= 0) {
