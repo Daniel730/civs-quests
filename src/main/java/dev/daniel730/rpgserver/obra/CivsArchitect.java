@@ -34,7 +34,7 @@ final class CivsArchitect {
             CivsHouse.rug(c);
         }
         List<Need> missing = needs.missing();
-        c.set(0, c.centerY, 0, ObraGrid.AIR); // the region's own block is placed last, by Civs' rules
+        c.set(0, c.centerY, 0, CivsNeeds.dressed(spec.icon()));
         c.grid.slopeRoof(Map.of("@roof", "@roof_stairs", "@trim", "@wood_stairs"));
         Map<Pos, String> plain = new HashMap<>();
         c.grid.blocks.forEach((p, s) -> plain.put(p, look.block(s)));

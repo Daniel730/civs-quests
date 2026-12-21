@@ -1,6 +1,7 @@
 package dev.daniel730.rpgserver.obra;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
+import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
 import dev.daniel730.rpgserver.obra.ObraShape.Rect;
 import dev.daniel730.rpgserver.obra.ObraShape.Spot;
 import io.papermc.paper.math.Position;
@@ -28,11 +29,11 @@ import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.RayTraceResult;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
 /**
@@ -46,16 +47,54 @@ public final class ObraPlacement implements Listener {
     private static final int LIMIT = 20 * 60 * 4 / TICKS;
     private static final int SIGHT = 70;
 
-    /** What is being placed and the limits it has to respect. */
-    record Request(String name, ObraShape shape, UnaryOperator<String> palette, ObraTerrain terrain, int centerX,
-                   int centerZ, int radius, int tolerance, List<Spot> suggestions, int start, Spot previous,
-                   Consumer<Spot> confirm) {
+    /** What is being placed. {@code start} is the suggestion to begin with, or -1 to follow the crosshair. */
+    record Request(String name, ObraShape shape, UnaryOperator<String> palette, Area area, List<Spot> suggestions,
+                   int start, Spot previous, Controls controls) {
+    }
+
+    /** Ground where the building may stand; {@code outside} says why it cannot leave it. */
+    record Area(ObraTerrain terrain, int centerX, int centerZ, int radius, int tolerance, String outside) {
+    }
+
+    /** What happens while the player looks for the place. */
+    @FunctionalInterface
+    interface Controls {
+        void confirm(Spot at);
+
+        /** Any other reason not to build there, or null. */
+        default String check(Spot at) {
+            return null;
+        }
+
+        /** There are more drawings of the same building, one at each sneak + F. */
+        default boolean redraws() {
+            return false;
+        }
+
+        /** The next drawing. */
+        default ObraShape redraw() {
+            throw new UnsupportedOperationException();
+        }
+
+        /** The building only turns, because it takes the place of another one. */
+        default boolean fixed() {
+            return false;
+        }
+
+        /** Blocks that will be gone, so the ghost hides them. */
+        default Collection<Pos> removed() {
+            return List.of();
+        }
+
+        default void cancelled() {
+        }
     }
 
     private final class Session {
         final Player player;
         final Request request;
         final World world;
+        ObraShape shape;
         int suggestion;            // -1 while following the crosshair
         Spot spot;
         Spot shown;
@@ -65,11 +104,13 @@ public final class ObraPlacement implements Listener {
         int still;
         int age;
         long lastClick;
+        boolean usedSneak;         // sneaking was part of another control, so it does not lock
         final Map<Position, BlockData> ghost = new HashMap<>();
 
         Session(Player player, Request request) {
             this.player = player;
             this.request = request;
+            this.shape = request.shape;
             this.world = player.getWorld();
         }
     }
@@ -97,10 +138,14 @@ public final class ObraPlacement implements Listener {
         }
         sessions.put(player.getUniqueId(), s);
         player.closeInventory();
+        boolean fixed = request.controls.fixed();
         player.sendMessage("§6⚒ Posicionando: §f" + request.name + "\n"
-                + "§eClique esquerdo§7 gira  §8•  §eF§7 constrói aqui  §8•  §eAgachar§7 prende ou solta\n"
-                + "§eRoda do rato§7 mostra os lugares que o mestre sugere (" + request.suggestions.size()
-                + ")  §8•  §eAgachar + clique esquerdo§7 cancela");
+                + "§eClique esquerdo§7 gira  §8•  §eF§7 constrói aqui"
+                + (fixed ? "" : "  §8•  §eAgachar§7 prende ou solta") + "\n"
+                + (fixed ? "" : "§eRoda do rato§7 mostra os lugares que o mestre sugere ("
+                + request.suggestions.size() + ")  §8•  ")
+                + (request.controls.redraws() ? "§eAgachar + F§7 desenha outra planta  §8•  " : "")
+                + "§eAgachar + clique esquerdo§7 cancela");
         if (task == null) {
             task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, TICKS);
         }
@@ -140,11 +185,12 @@ public final class ObraPlacement implements Listener {
         for (Session s : new ArrayList<>(sessions.values())) {
             if (++s.age > LIMIT || !s.player.isOnline() || !s.player.getWorld().equals(s.world)) {
                 cancel(s.player, "§ePosicionamento cancelado.");
+                s.request.controls.cancelled();
                 continue;
             }
             Spot next = s.locked ? s.spot : aimed(s);
             if (next == null) {
-                s.player.sendActionBar(Component.text("§eAponte para o chão dentro da vila"));
+                s.player.sendActionBar(Component.text("§eAponte para o chão onde quer construir"));
                 continue;
             }
             s.still = next.equals(s.spot) ? s.still + 1 : 0;
@@ -153,7 +199,7 @@ public final class ObraPlacement implements Listener {
                 hideGhost(s);
             }
             if (s.still <= 1) {
-                s.problem = problem(s.request, next);
+                s.problem = problem(s.request, s.shape, next);
             }
             if (s.still == STILL) {
                 showGhost(s);
@@ -175,22 +221,29 @@ public final class ObraPlacement implements Listener {
         }
         int x = hit.getHitBlock().getX();
         int z = hit.getHitBlock().getZ();
-        Rect r = s.request.shape.rect(new Spot(x, 0, z, s.turns));
-        return new Spot(x, s.request.terrain.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ()).level() + 1, z, s.turns);
+        return grounded(s, x, z);
+    }
+
+    private static Spot grounded(Session s, int x, int z) {
+        Rect r = s.shape.rect(new Spot(x, 0, z, s.turns));
+        return new Spot(x, s.request.area.terrain.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ()).level() + 1, z,
+                s.turns);
     }
 
     /** Why the building cannot stand there, or null when it can. */
-    static String problem(Request q, Spot at) {
-        Rect r = q.shape.rect(at);
-        if (r.minX() < q.centerX - q.radius || r.maxX() > q.centerX + q.radius
-                || r.minZ() < q.centerZ - q.radius || r.maxZ() > q.centerZ + q.radius) {
-            return "fica fora do anel aberto da vila";
+    private static String problem(Request q, ObraShape shape, Spot at) {
+        Area a = q.area;
+        Rect r = shape.rect(at);
+        if (r.minX() < a.centerX - a.radius || r.maxX() > a.centerX + a.radius
+                || r.minZ() < a.centerZ - a.radius || r.maxZ() > a.centerZ + a.radius) {
+            return a.outside;
         }
-        ObraTerrain.Fit fit = q.terrain.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
+        ObraTerrain.Fit fit = a.terrain.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
         if (fit.taken() > 0) {
             return "já há construção neste espaço";
         }
-        return fit.spread() > q.tolerance ? "o terreno é inclinado demais (" + fit.spread() + " blocos)" : null;
+        return fit.spread() > a.tolerance ? "o terreno é inclinado demais (" + fit.spread() + " blocos)"
+                : q.controls.check(at);
     }
 
     private static void status(Session s) {
@@ -204,7 +257,7 @@ public final class ObraPlacement implements Listener {
 
     private static void outline(Session s) {
         Particle.DustOptions dust = new Particle.DustOptions(s.problem == null ? Color.LIME : Color.RED, 1.6f);
-        Rect r = s.request.shape.rect(s.spot);
+        Rect r = s.shape.rect(s.spot);
         double y = s.spot.y() + 0.2;
         double step = Math.max(1, (r.maxX() - r.minX() + r.maxZ() - r.minZ()) / 40.0);
         for (double x = r.minX(); x <= r.maxX() + 1; x += step) {
@@ -228,8 +281,12 @@ public final class ObraPlacement implements Listener {
     }
 
     private static void showGhost(Session s) {
-        s.request.shape.placed(s.spot, s.request.palette).forEach(stage -> stage.forEach((p, state) ->
-                s.ghost.put(Position.block(p.x(), p.y(), p.z()), Bukkit.createBlockData(state))));
+        Map<String, BlockData> known = new HashMap<>();
+        s.request.controls.removed().forEach(p -> s.ghost.put(Position.block(p.x(), p.y(), p.z()),
+                known.computeIfAbsent("minecraft:air", Bukkit::createBlockData)));
+        s.shape.placed(s.spot, s.request.palette).forEach(stage -> stage.forEach((p, state) ->
+                s.ghost.put(Position.block(p.x(), p.y(), p.z()),
+                        known.computeIfAbsent(state, Bukkit::createBlockData))));
         s.player.sendMultiBlockChange(s.ghost);
         s.shown = s.spot;
     }
@@ -273,14 +330,14 @@ public final class ObraPlacement implements Listener {
         s.lastClick = System.currentTimeMillis();
         if (event.getPlayer().isSneaking()) {
             cancel(event.getPlayer(), "§ePosicionamento cancelado.");
+            s.request.controls.cancelled();
             return;
         }
         s.turns = (s.turns + 1) % 4;
         if (s.spot != null) {
             hideGhost(s);
-            Rect r = s.request.shape.rect(new Spot(s.spot.x(), 0, s.spot.z(), s.turns));
-            s.spot = new Spot(s.spot.x(), s.request.terrain.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ()).level() + 1,
-                    s.spot.z(), s.turns);
+            s.spot = s.request.controls.fixed() ? new Spot(s.spot.x(), s.spot.y(), s.spot.z(), s.turns)
+                    : grounded(s, s.spot.x(), s.spot.z());
             s.still = 0;
         }
         event.getPlayer().playSound(event.getPlayer().getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 1.4f);
@@ -300,24 +357,38 @@ public final class ObraPlacement implements Listener {
             return;
         }
         event.setCancelled(true);
+        if (event.getPlayer().isSneaking()) {
+            s.usedSneak = true;
+            if (s.request.controls.redraws()) {
+                hideGhost(s);
+                s.shape = s.request.controls.redraw();
+                s.still = 0;
+                event.getPlayer().playSound(event.getPlayer().getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 1f, 1f);
+            }
+            return;
+        }
         if (s.spot == null) {
             return;
         }
-        String problem = problem(s.request, s.spot);
+        String problem = problem(s.request, s.shape, s.spot);
         if (problem != null) {
             event.getPlayer().sendMessage("§cNão dá para construir aqui: " + problem + ".");
             event.getPlayer().playSound(event.getPlayer().getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
             return;
         }
         cancel(event.getPlayer(), null);
-        s.request.confirm.accept(s.spot);
+        s.request.controls.confirm(s.spot);
     }
 
     @EventHandler
     public void onSneak(PlayerToggleSneakEvent event) {
         Session s = sessions.get(event.getPlayer().getUniqueId());
         // decided on release, so that sneaking to cancel does not also let go of the building
-        if (s == null || event.isSneaking() || s.spot == null) {
+        if (s == null || event.isSneaking() || s.spot == null || s.request.controls.fixed()) {
+            return;
+        }
+        if (s.usedSneak) {
+            s.usedSneak = false;
             return;
         }
         s.locked = !s.locked;
@@ -334,7 +405,7 @@ public final class ObraPlacement implements Listener {
         }
         event.setCancelled(true);
         int n = s.request.suggestions.size();
-        if (n == 0) {
+        if (n == 0 || s.request.controls.fixed()) {
             return;
         }
         int by = Math.floorMod(event.getNewSlot() - event.getPreviousSlot(), 9) < 5 ? 1 : -1;

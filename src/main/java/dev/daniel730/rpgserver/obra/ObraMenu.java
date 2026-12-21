@@ -49,7 +49,7 @@ final class ObraMenu {
         this.trainedKey = new NamespacedKey(plugin, "obra_trained");
     }
 
-    private static Holder create(String title, int size) {
+    static Holder create(String title, int size) {
         Holder holder = new Holder();
         holder.inventory = Bukkit.createInventory(holder, size, Component.text(title));
         ItemStack pane = item(Material.GRAY_STAINED_GLASS_PANE, " ", List.of());
@@ -59,7 +59,7 @@ final class ObraMenu {
         return holder;
     }
 
-    private static ItemStack item(Material material, String name, List<String> lore) {
+    static ItemStack item(Material material, String name, List<String> lore) {
         ItemStack item = new ItemStack(material);
         item.editMeta(meta -> {
             meta.displayName(text(name));
@@ -72,7 +72,7 @@ final class ObraMenu {
         return Component.text(legacy).decoration(TextDecoration.ITALIC, false);
     }
 
-    private static void button(Holder holder, int slot, ItemStack item, Consumer<Boolean> action) {
+    static void button(Holder holder, int slot, ItemStack item, Consumer<Boolean> action) {
         holder.inventory.setItem(slot, item);
         holder.actions.put(slot, action);
     }

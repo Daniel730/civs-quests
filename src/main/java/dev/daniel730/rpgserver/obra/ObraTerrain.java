@@ -134,6 +134,16 @@ final class ObraTerrain {
         takenSum = null;
     }
 
+    /** Level ground, free to build on: the building that stood there is coming down. */
+    void level(ObraShape.Rect r, int y) {
+        for (int x = Math.max(r.minX(), x0); x <= Math.min(r.maxX(), x0 + size - 1); x++) {
+            for (int z = Math.max(r.minZ(), z0); z <= Math.min(r.maxZ(), z0 + size - 1); z++) {
+                set(x, z, y, y, false);
+            }
+        }
+        takenSum = null;
+    }
+
     /** Occupied columns in the rectangle; whatever lies outside the map counts as occupied. */
     int takenIn(int minX, int minZ, int maxX, int maxZ) {
         if (!inside(minX, minZ) || !inside(maxX, maxZ)) {

@@ -100,6 +100,11 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
 
     /** Same, settled on the terrain: trees and slopes go away and a foundation reaches the ground. */
     ObraModel settled(Spot at, UnaryOperator<String> palette, ObraTerrain terrain) {
+        return settled(at, palette, terrain, palette.apply("minecraft:stone_bricks"));
+    }
+
+    /** {@code edge} is the block that shows on the sides of the foundation. */
+    ObraModel settled(Spot at, UnaryOperator<String> palette, ObraTerrain terrain, String edge) {
         List<Map<Pos, String>> stages = placed(at, palette);
         Map<Pos, String> all = new HashMap<>();
         stages.forEach(all::putAll);
@@ -113,7 +118,6 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
         });
         Map<Pos, String> first = new HashMap<>(stages.get(0));
         Set<Pos> filled = new HashSet<>();
-        String edge = palette.apply("minecraft:stone_bricks");
         for (int[] c : columns.values()) {
             for (int y = at.y; y <= at.y + maxY + 3; y++) {
                 Pos p = new Pos(c[1], y, c[2]);

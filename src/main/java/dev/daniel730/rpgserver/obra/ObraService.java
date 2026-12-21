@@ -387,6 +387,20 @@ public final class ObraService {
         });
     }
 
+    /** Marks what the towns built or reserved here, so that other buildings stay away. */
+    void reserve(World world, ObraTerrain terrain) {
+        if (!enabled() || !world.equals(world())) {
+            return;
+        }
+        for (TownSnapshot town : towns()) {
+            try {
+                takeWorks(town.name(), null, terrain);
+            } catch (IOException e) {
+                plugin.getLogger().warning("Obras de " + town.name() + ": " + e.getMessage());
+            }
+        }
+    }
+
     private void takeWorks(String town, Work except, ObraTerrain terrain) throws IOException {
         for (ObraDefinition obra : obras(town)) {
             Work other = state.work(town, obra.id());
@@ -428,10 +442,10 @@ public final class ObraService {
                 return;
             }
             Spot previous = work.placed ? spot(work) : null;
-            placement.start(player, new ObraPlacement.Request(obra.name(), shape, s -> paint(work, s), terrain,
-                    town.center().getBlockX(), town.center().getBlockZ(), town.radius() + obra.beyond(),
-                    obra.tolerance(), spots,
-                    suggestion, previous, at -> placed(player, work, obra, at)));
+            placement.start(player, new ObraPlacement.Request(obra.name(), shape, s -> paint(work, s),
+                    new ObraPlacement.Area(terrain, town.center().getBlockX(), town.center().getBlockZ(),
+                            town.radius() + obra.beyond(), obra.tolerance(), "fica fora do anel aberto da vila"),
+                    spots, suggestion, previous, at -> placed(player, work, obra, at)));
         });
     }
 

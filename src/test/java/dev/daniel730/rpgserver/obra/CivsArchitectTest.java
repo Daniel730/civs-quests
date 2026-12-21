@@ -88,11 +88,19 @@ public class CivsArchitectTest {
                             || s.maxZ() > spec.radius()) {
                         failures.computeIfAbsent(spec.key(), k -> new HashSet<>()).add("fora da caixa " + style);
                     }
+                    if (CivsArchitect.isHouse(spec) && !freeAboveTheMark(d)) { // Civs refuses villagers otherwise
+                        failures.computeIfAbsent(spec.key(), k -> new HashSet<>()).add("sem espaço " + style);
+                    }
                 }
             }
         }
         failures.replaceAll((k, v) -> new HashSet<>(v.stream().limit(4).toList()));
         assertEquals(failures.size() + " de " + drawn + ": " + failures, 0, failures.size());
+    }
+
+    private static boolean freeAboveTheMark(CivsArchitect.Design d) {
+        return d.model().stages().get(0).stream().filter(e -> e.x() == 0 && e.z() == 0 && e.y() > d.centerY()
+                && e.y() < d.centerY() + 3).allMatch(e -> d.model().palette().get(e.state()).equals("minecraft:air"));
     }
 
     @Test

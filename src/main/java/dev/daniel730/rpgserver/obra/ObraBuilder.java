@@ -9,8 +9,8 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
-import org.bukkit.util.BoundingBox;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -99,8 +99,14 @@ final class ObraBuilder {
         return new File(plugin.getDataFolder(), "obras-backup/" + obra + "-" + stage + ".gz");
     }
 
-    /** Builds one stage. {@code evacuation} is where a player standing in the way is moved to. */
+    /** Builds one stage. {@code evacuation} is where whoever stands in the way is moved to. */
     void build(String obra, ObraModel model, int stage, World world, int perTick, Location evacuation,
+               Runnable whenDone) {
+        build(obra, model, stage, world, perTick, evacuation, false, whenDone);
+    }
+
+    /** {@code over}: the place was cleared for it, so whatever stands there gives way. */
+    void build(String obra, ObraModel model, int stage, World world, int perTick, Location evacuation, boolean over,
                Runnable whenDone) {
         List<ObraModel.Entry> entries = model.stages().get(stage);
         Set<Long> ours = new HashSet<>();
@@ -114,7 +120,7 @@ final class ObraBuilder {
                 saveBackup(backup, world, entries);
             }
             place(world, entries, states(model), perTick, evacuation,
-                    block -> ours.contains(block.getBlockKey()) || replaceable(block), () -> {
+                    block -> over || ours.contains(block.getBlockKey()) || replaceable(block), () -> {
                         release.run();
                         whenDone.run();
                     });
@@ -218,11 +224,10 @@ final class ObraBuilder {
     }
 
     private static void evacuate(World world, Block block, Location to) {
-        BoundingBox box = BoundingBox.of(block);
-        for (Player player : world.getPlayers()) {
-            if (player.getBoundingBox().overlaps(box)) {
-                player.teleport(to);
-                player.sendMessage("§eVocê estava no meio da obra e foi levado até o Mestre de Obras.");
+        for (LivingEntity one : world.getNearbyLivingEntities(block.getLocation().add(0.5, 0.5, 0.5), 0.49)) {
+            one.teleport(to);
+            if (one instanceof Player) {
+                one.sendMessage("§eVocê estava no meio da obra e foi levado para fora.");
             }
         }
     }

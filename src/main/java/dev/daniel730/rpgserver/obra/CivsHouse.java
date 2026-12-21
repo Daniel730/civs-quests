@@ -63,12 +63,29 @@ final class CivsHouse {
         way();
         climbs();
         porches();
+        mark();
         lights();
         surroundings();
-        c.set(0, 0, 0, "@base"); // the region's block stands on it, at hand height
-        c.clear(0, 1, 0);
-        c.keep(0, 1, 0);
         furnish();
+    }
+
+    /** Place of the region's block: on a plinth where the ceiling is high, always with two free blocks above. */
+    private void mark() {
+        boolean bed = c.spec.icon().endsWith("_bed");
+        boolean high = !bed && wings.stream().filter(w -> w.base == 0 && w.has(0, 0, 0))
+                .allMatch(w -> w.ceiling(0) > 3);
+        c.centerY = high ? 1 : 0;
+        if (high) {
+            c.set(0, 0, 0, "@base");
+        }
+        for (int y = c.centerY; y <= c.centerY + 2; y++) {
+            c.set(0, y, 0, ObraGrid.AIR);
+            c.keep(0, y, 0);
+        }
+        if (bed) {
+            c.set(0, 0, 1, c.spec.icon() + "[facing=south,part=head]");
+            c.keep(0, 0, 1);
+        }
     }
 
     // ---- volumes ------------------------------------------------------------
@@ -1423,9 +1440,14 @@ final class CivsHouse {
                 if (s == w.storeys - 1 && (w.pitched() || w.round) && !w.belfry) {
                     beam(w, x, y, z);
                 }
-                if (ObraGrid.empty(c.get(x, y - 1, z)) && !ObraGrid.empty(c.get(x, y, z))) {
-                    c.set(x, y - 1, z, "lantern[hanging=true]");
-                    c.keep(x, y - 1, z);
+                for (Cell at : List.of(new Cell(x, z), new Cell(x + 1, z), new Cell(x - 1, z), new Cell(x, z + 1),
+                        new Cell(x, z - 1))) {
+                    if (!c.keep.contains(at.at(y - 1)) && ObraGrid.empty(c.get(at.x(), y - 1, at.z()))
+                            && !ObraGrid.empty(c.get(at.x(), y, at.z()))) {
+                        c.set(at.x(), y - 1, at.z(), "lantern[hanging=true]");
+                        c.keep(at.x(), y - 1, at.z());
+                        break;
+                    }
                 }
             }
         }

@@ -123,14 +123,15 @@ final class CivsNeeds {
     }
 
     /** Blocks with the state that makes them look right when standing alone. */
-    private static String dressed(String name) {
+    static String dressed(String name) {
         return switch (name) {
             case "furnace", "chest", "anvil", "carved_pumpkin", "lectern", "dispenser" -> name + "[facing=north]";
             case "bell" -> "bell[attachment=floor,facing=north]";
             case "wheat" -> "wheat[age=7]";
             case "beetroots" -> "beetroots[age=3]";
             case "potatoes", "carrots" -> name + "[age=7]";
-            default -> name.endsWith("_leaves") ? name + "[persistent=true]" : name;
+            default -> name.endsWith("_leaves") ? name + "[persistent=true]"
+                    : name.endsWith("_bed") ? name + "[facing=south,part=foot]" : name;
         };
     }
 
