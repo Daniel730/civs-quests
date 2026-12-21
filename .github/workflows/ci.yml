@@ -26,9 +26,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Daniel730/Civs
-          # master includes Paper 26.1.2 events RPG compiles against; phase0 branch
-          # still pins MythicLib 1.6.1 / nocheatplus v1.5 which do not resolve on CI
-          ref: master
+          # Production branch: no ReflexAPI dependency (its Maven repo is offline, which broke master builds)
+          ref: chore/paper-26.2-audit
           path: Civs-1.11.6
 
       # NoCheatPlus is not resolvable from public Maven (JitPack flake); seed local .m2
