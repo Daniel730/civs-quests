@@ -32,6 +32,10 @@ commands:
     description: Estação, eventos ativos e vilas abandonadas
     usage: /mundo [evento <tipo>|estacao <nome>]
     aliases: [world, eventos]
+  obra:
+    description: Obras do reino, entregas e prévias
+    usage: /obra
+    aliases: [obras]
 
 permissions:
   rpg.admin:

@@ -45,6 +45,8 @@ import dev.daniel730.rpgserver.quest.QuestFeedbackService;
 import dev.daniel730.rpgserver.quest.QuestManager;
 import dev.daniel730.rpgserver.error.ErrorReportingConfig;
 import dev.daniel730.rpgserver.error.ErrorReportingManager;
+import dev.daniel730.rpgserver.obra.ObraListener;
+import dev.daniel730.rpgserver.obra.ObraService;
 import dev.daniel730.rpgserver.util.MessageUtil;
 import dev.daniel730.rpgserver.world.AbandonmentService;
 import dev.daniel730.rpgserver.world.NewcomerService;
@@ -92,6 +94,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private ReforestationService reforestationService;
     private PvpToggleService pvpToggleService;
     private NewcomerService newcomerService;
+    private ObraService obraService;
     private WorldLifeStore worldLifeStore;
     private SeasonService seasonService;
     private WorldEventService worldEventService;
@@ -191,6 +194,14 @@ public final class RpgServerPlugin extends JavaPlugin {
         newcomerService = new NewcomerService(this);
         getServer().getPluginManager().registerEvents(newcomerService, this);
         newcomerService.start();
+        obraService = new ObraService(this);
+        ObraListener obraListener = new ObraListener(this, obraService);
+        getServer().getPluginManager().registerEvents(obraListener, this);
+        if (getCommand("obra") != null) {
+            getCommand("obra").setExecutor(obraListener);
+            getCommand("obra").setTabCompleter(obraListener);
+        }
+        obraService.start();
         worldLifeStore = new WorldLifeStore(this);
         WorldRewards worldRewards = new WorldRewards(this);
         seasonService = new SeasonService(this, worldLifeStore);
@@ -238,6 +249,9 @@ public final class RpgServerPlugin extends JavaPlugin {
     public void onDisable() {
         if (reforestationService != null) {
             reforestationService.stop();
+        }
+        if (obraService != null) {
+            obraService.stop();
         }
         if (seasonService != null) {
             seasonService.stop();
@@ -307,6 +321,7 @@ public final class RpgServerPlugin extends JavaPlugin {
             worldEventService.start();
             abandonmentService.start();
             newcomerService.start();
+            obraService.start();
         }
         if (errorReportingManager != null) {
             errorReportingManager.reload(new ErrorReportingConfig(getConfig()));
