@@ -59,20 +59,23 @@ public final class QuestJournalListener implements Listener {
             return;
         }
 
+        handleQuestClick(player, quest, event.isShiftClick(), () -> refresh(player, holder));
+    }
+
+    /** Ação de clique numa quest (aceitar / rastrear / abandonar). Partilhada com o menu dos guias. */
+    public void handleQuestClick(Player player, Quest quest, boolean shiftClick, Runnable refresh) {
         PlayerProfile profile = plugin.getProfileManager().getOrCreate(player);
         QuestManager questManager = plugin.getQuestManager();
         QuestManager.QuestStatus status = questManager.getQuestStatus(player, profile, quest);
 
-        boolean shiftClick = event.isShiftClick();
-
         if (shiftClick && status == QuestManager.QuestStatus.IN_PROGRESS) {
-            handleAbandon(player, profile, quest, questManager, holder);
+            handleAbandon(player, profile, quest, questManager, refresh);
             return;
         }
 
         switch (status) {
-            case NOT_STARTED -> handleStart(player, profile, quest, questManager, holder);
-            case IN_PROGRESS -> handleTrack(player, profile, quest, questManager, holder);
+            case NOT_STARTED -> handleStart(player, profile, quest, questManager, refresh);
+            case IN_PROGRESS -> handleTrack(player, profile, quest, questManager, refresh);
             case COMPLETED -> plugin.getMessageUtil().send(player,
                     "<aqua>" + quest.getName() + "</aqua> <gray>já foi concluída.</gray>");
             case LOCKED -> {
@@ -95,7 +98,7 @@ public final class QuestJournalListener implements Listener {
     }
 
     private void handleStart(Player player, PlayerProfile profile, Quest quest,
-                             QuestManager questManager, QuestJournalHolder holder) {
+                             QuestManager questManager, Runnable refresh) {
         QuestManager.StartResult result = questManager.startQuest(player, profile, quest);
         switch (result) {
             case STARTED -> {
@@ -103,7 +106,7 @@ public final class QuestJournalListener implements Listener {
                 plugin.getMessageUtil().send(player,
                         "<green>Quest aceita:</green> " + quest.getName()
                                 + " <dark_gray>(rastreada)</dark_gray>");
-                refresh(player, holder);
+                refresh.run();
             }
             case LIMIT_REACHED -> plugin.getMessageUtil().send(player,
                     "<red>Limite de quests ativas atingido</red> <gray>("
@@ -113,7 +116,7 @@ public final class QuestJournalListener implements Listener {
                     "<red>Você ainda não desbloqueou esta quest.</red>");
             case REQUIREMENTS -> plugin.getMessageUtil().send(player,
                     "<red>Você não cumpre os pré-requisitos desta quest.</red>");
-            case ALREADY_ACTIVE -> handleTrack(player, profile, quest, questManager, holder);
+            case ALREADY_ACTIVE -> handleTrack(player, profile, quest, questManager, refresh);
             case ALREADY_COMPLETE -> plugin.getMessageUtil().send(player,
                     "<aqua>Esta quest já foi concluída.</aqua>");
             case ARCHETYPE_LOCKED -> plugin.getMessageUtil().send(player,
@@ -124,7 +127,7 @@ public final class QuestJournalListener implements Listener {
     }
 
     private void handleTrack(Player player, PlayerProfile profile, Quest quest,
-                             QuestManager questManager, QuestJournalHolder holder) {
+                             QuestManager questManager, Runnable refresh) {
         if (quest.getId().equals(profile.getTrackedQuestId())) {
             plugin.getMessageUtil().send(player,
                     plugin.getPluginConfig().getQuestJournalAlreadyTracked()
@@ -135,12 +138,12 @@ public final class QuestJournalListener implements Listener {
             plugin.getQuestFeedbackService().playJournalTrack(player);
             plugin.getMessageUtil().send(player,
                     "<gold>Rastreando quest:</gold> " + quest.getName());
-            refresh(player, holder);
+            refresh.run();
         }
     }
 
     private void handleAbandon(Player player, PlayerProfile profile, Quest quest,
-                               QuestManager questManager, QuestJournalHolder holder) {
+                               QuestManager questManager, Runnable refresh) {
         if (!plugin.getPluginConfig().isAllowAbandon()) {
             plugin.getMessageUtil().send(player,
                     "<red>Abandonar quests está desabilitado neste servidor.</red>");
@@ -149,7 +152,7 @@ public final class QuestJournalListener implements Listener {
         if (questManager.abandonQuest(player, profile, quest)) {
             plugin.getMessageUtil().send(player,
                     "<yellow>Quest abandonada:</yellow> " + quest.getName());
-            refresh(player, holder);
+            refresh.run();
         }
     }
 

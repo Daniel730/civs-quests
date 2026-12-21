@@ -307,7 +307,7 @@ public final class QuestJournalGui {
         return item;
     }
 
-    private static ItemStack createQuestItem(RpgServerPlugin plugin, Player player, PlayerProfile profile,
+    static ItemStack createQuestItem(RpgServerPlugin plugin, Player player, PlayerProfile profile,
                                              Quest quest, QuestManager.QuestStatus status, boolean tracked) {
         MessageUtil messages = plugin.getMessageUtil();
         PluginConfig config = plugin.getPluginConfig();
@@ -351,7 +351,9 @@ public final class QuestJournalGui {
         }
 
         QuestManager.QuestProgress progress = questManager.getQuestProgress(profile, quest);
-        if (progress.total() > 0 && status != QuestManager.QuestStatus.LOCKED) {
+        // Concluída: o progresso por objetivo já foi limpo e mostraria 0/N.
+        if (progress.total() > 0 && status != QuestManager.QuestStatus.LOCKED
+                && status != QuestManager.QuestStatus.COMPLETED) {
             lore.add(messages.parse(ProgressBarUtil.miniMessageBar(progress.completed(), progress.total())));
             lore.add(messages.parse("<dark_gray>Progresso:</dark_gray> <white>"
                     + progress.completed() + "/" + progress.total() + "</white>"
