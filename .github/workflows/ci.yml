@@ -62,7 +62,8 @@ jobs:
       - name: Build Civs JAR
         working-directory: Civs-1.11.6
         run: |
-          mvn -B -q -DskipTests package
+          # Only the JAR is needed here; Civs test sources do not compile against its Paper version yet
+          mvn -B -q -Dmaven.test.skip=true package
           test -f target/civs-1.11.7.jar || test -f target/civs-1.11.6.jar
           if [ ! -f target/civs-1.11.7.jar ] && [ -f target/civs-1.11.6.jar ]; then
             cp target/civs-1.11.6.jar target/civs-1.11.7.jar
