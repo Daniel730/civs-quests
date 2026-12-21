@@ -79,26 +79,34 @@ final class ObraMenu {
     // ---- buildings ----------------------------------------------------------
 
     void openList(Player player) {
-        Holder holder = create("Obras de " + service.config().getString("town"), 27);
-        int slot = 9;
-        for (ObraDefinition obra : service.obras()) {
-            Progress p = service.progress(obra);
-            List<String> lore = new ArrayList<>();
-            lore.add("§7" + obra.description());
-            lore.add("§7Anel " + obra.ring() + " • §f" + p.done + "/" + obra.stages().size() + " etapas");
-            lore.add(service.finished(obra) ? "§a✔ Pronta" : p.building ? "§6⚒ Em construção"
-                    : "§eEtapa atual: §f" + obra.stages().get(p.done).name());
-            lore.add("§8Clique para abrir");
-            button(holder, slot, item(obra.icon(), "§6" + obra.name(), lore), shift -> openObra(player, obra));
-            slot += 2;
-            if (slot >= 18) {
-                slot = slot == 19 ? 10 : 18;
+        int rings = service.obras().stream().mapToInt(ObraDefinition::ring).max().orElse(1);
+        int size = Math.min(54, (Math.max(rings, 1) + 2) * 9);
+        Holder holder = create("Obras de " + service.config().getString("town"), size);
+        for (int ring = 1; ring <= rings; ring++) {
+            int r = ring;
+            List<ObraDefinition> row = service.obras().stream().filter(o -> o.ring() == r).limit(5).toList();
+            boolean open = service.ringOpen(ring);
+            int slot = (ring - 1) * 9 + 5 - row.size();
+            for (ObraDefinition obra : row) {
+                button(holder, slot, item(obra.icon(), (open ? "§6" : "§7") + obra.name(), listLore(obra, open)),
+                        shift -> openObra(player, obra));
+                slot += 2;
             }
         }
         long spheres = service.obras().stream().filter(o -> o.sphere() && service.finished(o)).count();
-        holder.inventory.setItem(22, item(Material.ORANGE_DYE, "§6Esferas do dragão: " + spheres + "/7",
+        holder.inventory.setItem(size - 5, item(Material.ORANGE_DYE, "§6Esferas do dragão: " + spheres + "/7",
                 List.of("§7Algumas obras guardam uma esfera.", "§7Com as sete, o Shenlong abre o End.")));
         player.openInventory(holder.inventory);
+    }
+
+    private List<String> listLore(ObraDefinition obra, boolean open) {
+        Progress p = service.progress(obra);
+        return List.of("§7" + obra.description(),
+                "§7Anel " + obra.ring() + " • §f" + p.done + "/" + obra.stages().size() + " etapas",
+                service.finished(obra) ? "§a✔ Pronta" : p.building ? "§6⚒ Em construção"
+                        : !open ? "§c✖ Abre quando a vila crescer até este anel"
+                        : "§eEtapa atual: §f" + obra.stages().get(p.done).name(),
+                "§8Clique para abrir");
     }
 
     void openObra(Player player, ObraDefinition obra) {
@@ -160,6 +168,9 @@ final class ObraMenu {
                     }
                 });
             }
+        } else if (stage == null && !p.building && !service.finished(obra)) {
+            holder.inventory.setItem(31, item(Material.BARRIER, "§cAinda fechada",
+                    List.of("§7Abre quando a vila crescer até o anel " + obra.ring() + ".")));
         } else if (stage == null) {
             holder.inventory.setItem(31, item(p.building ? Material.SCAFFOLDING : Material.LIME_DYE,
                     p.building ? "§6Em construção, vá ver!" : "§aObra concluída", List.of()));
@@ -168,7 +179,7 @@ final class ObraMenu {
         if (!service.finished(obra) && !service.needsVariant(obra)) {
             button(holder, 40, item(Material.SPYGLASS, "§bVer prévia no mundo",
                     List.of("§7Mostra a obra pronta por 20 segundos, só para você.")),
-                    shift -> service.preview(player, obra, p.variant));
+                    shift -> service.preview(player, obra, service.variant(obra)));
         }
     }
 

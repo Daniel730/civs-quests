@@ -383,6 +383,17 @@ public final class CivsHook {
                 && type.getChild() != null ? type.getProcessedName() : null, null);
     }
 
+    /** Current type (hamlet, village...) of the town, or null when it does not exist. */
+    public String townType(String townName) {
+        if (!ensureCivsReady() || townName == null) {
+            return null;
+        }
+        return withCivs(() -> {
+            Town town = TownManager.getInstance().getTown(townName);
+            return town == null ? null : town.getType();
+        }, null);
+    }
+
     /** True when the location is inside a Civs town or region (used to keep world-life features out of builds). */
     public boolean isInTownOrRegion(org.bukkit.Location location) {
         if (!ensureCivsReady() || location == null) {

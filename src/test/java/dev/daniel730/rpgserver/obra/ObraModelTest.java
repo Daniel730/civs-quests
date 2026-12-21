@@ -25,7 +25,7 @@ public class ObraModelTest {
     @Test
     public void everyShippedBuildingHasAModelWithTheSameStages() throws Exception {
         List<ObraDefinition> obras = shipped();
-        assertEquals(5, obras.size());
+        assertEquals(7, obras.size());
         for (ObraDefinition obra : obras) {
             for (String name : obra.models().values()) {
                 try (InputStream in = getClass().getResourceAsStream("/obras/" + name + ".obra.gz")) {
@@ -34,6 +34,20 @@ public class ObraModelTest {
                     assertEquals(name, obra.stages().size(), model.stages().size());
                     model.stages().forEach(stage -> assertFalse(name, stage.isEmpty()));
                 }
+            }
+        }
+    }
+
+    @Test
+    public void buildingThatFollowsAnotherOffersTheSameShapesAndNoChoice() {
+        List<ObraDefinition> obras = shipped();
+        for (ObraDefinition obra : obras) {
+            if (obra.follows() != null) {
+                ObraDefinition source = obras.stream().filter(o -> o.id().equals(obra.follows())).findFirst()
+                        .orElseThrow();
+                assertEquals(source.models().keySet(), obra.models().keySet());
+                assertFalse(obra.choosable());
+                assertTrue(source.choosable());
             }
         }
     }
