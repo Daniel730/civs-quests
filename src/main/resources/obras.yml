@@ -85,13 +85,13 @@ obras:
     name: "Monte Hokage"
     ring: 2
     icon: CHISELED_STONE_BRICKS
-    description: "Os rostos dos fundadores vigiam o reino. Dá uma esfera do dragão."
+    description: "Os quatro primeiros Hokages vigiam o reino. Dá uma esfera do dragão."
     sphere: true
     models: {padrao: monte-hokage}
     stages:
       - {name: "Montanha e túnel", items: {STONE: 1024, DIRT: 128}, coins: 1000, hunt: 60, skill-xp: {building: 900}}
-      - {name: "Primeiros dois rostos", items: {STONE: 512, IRON_INGOT: 48}, coins: 1000, hunt: 40, skill-xp: {building: 700}}
-      - {name: "Últimos dois rostos", items: {STONE: 512, IRON_INGOT: 48}, coins: 1000, hunt: 40, skill-xp: {building: 700}}
+      - {name: "Hashirama e Tobirama", items: {STONE: 512, IRON_INGOT: 48}, coins: 1000, hunt: 40, skill-xp: {building: 700}}
+      - {name: "Hiruzen e Minato", items: {STONE: 512, IRON_INGOT: 48}, coins: 1000, hunt: 40, skill-xp: {building: 700}}
       - {name: "Mirante", items: {LOGS: 96, FLOWERS: 32}, coins: 500, hunt: 0, skill-xp: {building: 500}}
   muralha2:
     name: "Muralha do segundo anel"
