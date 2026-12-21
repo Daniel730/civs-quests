@@ -10,9 +10,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** One building from obras.yml. */
+/** One building from obras.yml. {@code follows} names the building whose chosen shape this one copies. */
 public record ObraDefinition(String id, String name, int ring, Material icon, String description, boolean sphere,
-                             Map<String, String> models, Npc npc, Label label, List<Stage> stages) {
+                             Map<String, String> models, String follows, Npc npc, Label label, List<Stage> stages) {
 
     static final String COINS = "coins";
     static final String HUNT = "hunt";
@@ -42,7 +42,7 @@ public record ObraDefinition(String id, String name, int ring, Material icon, St
     }
 
     boolean choosable() {
-        return models.size() > 1;
+        return models.size() > 1 && follows == null;
     }
 
     static List<ObraDefinition> parse(ConfigurationSection root) {
@@ -81,7 +81,7 @@ public record ObraDefinition(String id, String name, int ring, Material icon, St
             Material icon = Material.matchMaterial(s.getString("icon", "BRICKS"));
             out.add(new ObraDefinition(id, s.getString("name", id), s.getInt("ring", 1),
                     icon == null ? Material.BRICKS : icon, s.getString("description", ""),
-                    s.getBoolean("sphere"), models, npc, label, stages));
+                    s.getBoolean("sphere"), models, s.getString("follows"), npc, label, stages));
         }
         return out;
     }

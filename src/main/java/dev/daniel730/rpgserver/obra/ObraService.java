@@ -139,10 +139,30 @@ public final class ObraService {
         return (int) obras.stream().filter(this::finished).count();
     }
 
-    /** Stage currently collecting deliveries, or null when finished or under construction. */
+    /** The first ring is always open; the others open once the town has grown over them. */
+    boolean ringOpen(int ring) {
+        if (ring <= 1) {
+            return true;
+        }
+        String type = plugin.getCivsHook().townType(config.getString("town"));
+        return type != null && ringsRequired(type) >= ring - 1;
+    }
+
+    /** How many rings must be finished before the town can be of this type. */
+    private int ringsRequired(String townType) {
+        return config.getInt("expansion-gate." + townType.toLowerCase(Locale.ROOT), 0);
+    }
+
+    /** Chosen shape, copied from another building when this one follows it. */
+    String variant(ObraDefinition obra) {
+        ObraDefinition source = obra.follows() == null ? null : obra(obra.follows());
+        return progress(source != null ? source : obra).variant;
+    }
+
+    /** Stage currently collecting deliveries, or null when finished, closed or under construction. */
     Stage openStage(ObraDefinition obra) {
         Progress p = progress(obra);
-        return p.building || finished(obra) ? null : obra.stages().get(p.done);
+        return p.building || finished(obra) || !ringOpen(obra.ring()) ? null : obra.stages().get(p.done);
     }
 
     World world() {
@@ -220,12 +240,12 @@ public final class ObraService {
     }
 
     boolean needsVariant(ObraDefinition obra) {
-        return obra.choosable() && !obra.models().containsKey(String.valueOf(progress(obra).variant));
+        return obra.models().size() > 1 && !obra.models().containsKey(String.valueOf(variant(obra)));
     }
 
     boolean canChooseVariant(ObraDefinition obra) {
         Progress p = progress(obra);
-        return obra.choosable() && p.done == 0 && !p.building && p.paid.isEmpty();
+        return obra.choosable() && ringOpen(obra.ring()) && p.done == 0 && !p.building && p.paid.isEmpty();
     }
 
     void chooseVariant(Player player, ObraDefinition obra, String variant) {
@@ -306,7 +326,7 @@ public final class ObraService {
         Progress p = progress(obra);
         int stage = p.done;
         try {
-            ObraModel model = model(obra, p.variant);
+            ObraModel model = model(obra, variant(obra));
             builder.build(obra.id(), model, stage, world(), perTick(), evacuationPoint(), () -> {
                 running.remove(obra.id());
                 index(model, stage);
@@ -365,7 +385,7 @@ public final class ObraService {
         if (p.building || p.done == 0 || !running.add(obra.id())) {
             return false;
         }
-        ObraModel model = model(obra, p.variant);
+        ObraModel model = model(obra, variant(obra));
         boolean started = false;
         try {
             started = builder.undo(obra.id(), model, p.done - 1, world(), perTick(), evacuationPoint(), () -> {
@@ -397,7 +417,7 @@ public final class ObraService {
                 continue;
             }
             try {
-                ObraModel model = model(obra, p.variant);
+                ObraModel model = model(obra, variant(obra));
                 for (int i = 0; i < p.done; i++) {
                     index(model, i);
                 }
@@ -458,7 +478,7 @@ public final class ObraService {
 
     /** Message explaining why the town cannot grow to this type yet, or null when it can. */
     String expansionBlock(String townType) {
-        int needed = config.getInt("expansion-gate." + townType.toLowerCase(Locale.ROOT), 0);
+        int needed = ringsRequired(townType);
         for (int ring = 1; ring <= needed; ring++) {
             int r = ring;
             if (ringFinished(ring)) {
