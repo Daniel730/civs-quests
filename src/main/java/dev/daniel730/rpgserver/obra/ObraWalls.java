@@ -627,7 +627,7 @@ final class ObraWalls {
                 }
             }
         });
-        grid.slopeRoof("deepslate_tiles", "deepslate_tile_stairs");
+        grid.slopeRoof(Map.of("deepslate_tiles", "deepslate_tile_stairs"));
         grid.connect();
         Map<Column, int[]> spans = new HashMap<>();
         grid.blocks.keySet().forEach(p -> spans.merge(new Column(p.x(), p.z()), new int[]{p.y(), p.y()},

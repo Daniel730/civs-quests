@@ -16,7 +16,9 @@ final class ObraGrid {
     private static final List<String> NOT_FULL = List.of("lantern", "carpet", "fence", "_wall", "pane", "bars",
             "rod", "stairs", "chain", "poppy", "cornflower", "dandelion", "tulip", "wheat", "carrots", "potatoes",
             "beetroots", "water", "lava", "campfire", "cauldron", AIR, "slab", "trapdoor", "door", "potted", "banner",
-            "ladder", "_bed", "cocoa", "bush", "sign", "leaves", "chest", "candle", "bell", "rail", "vine");
+            "ladder", "_bed", "cocoa", "bush", "sign", "leaves", "chest", "candle", "bell", "rail", "vine", "allium",
+            "orchid", "bluet", "daisy", "lily", "torch", "button", "pressure_plate", "redstone_wire", "brewing",
+            "anvil", "lectern", "grindstone", "cactus", "sugar_cane", "sapling", "enchanting", "petals");
 
     record Pos(int x, int y, int z) {
     }
@@ -99,7 +101,8 @@ final class ObraGrid {
     }
 
     static boolean full(String state) {
-        return state != null && (state.startsWith("sea_lantern") || NOT_FULL.stream().noneMatch(state::contains));
+        return state != null && (state.startsWith("sea_lantern") || NOT_FULL.stream().noneMatch(state::contains)
+                && !state.equals("red_mushroom") && !state.equals("brown_mushroom"));
     }
 
     /** Joins fences, walls, panes and stairs to their neighbours and keeps leaves and lanterns in place. */
@@ -180,11 +183,11 @@ final class ObraGrid {
         return q.getOrDefault("half", "bottom").equals(half) ? side(q.getOrDefault("facing", "north")) : -1;
     }
 
-    /** Turns flat roof edges made of tiles into stairs facing the higher block. */
-    void slopeRoof(String tile, String stairs) {
+    /** Turns the edges of sloped roofs into stairs facing the higher block; keys are full tiles. */
+    void slopeRoof(Map<String, String> stairs) {
         Map<Pos, String> out = new HashMap<>();
         blocks.forEach((p, state) -> {
-            if (!state.equals(tile) || !empty(get(p.x, p.y + 1, p.z))) {
+            if (!stairs.containsKey(state) || !empty(get(p.x, p.y + 1, p.z))) {
                 return;
             }
             List<Integer> up = new ArrayList<>();
@@ -195,7 +198,7 @@ final class ObraGrid {
                 }
             }
             if (up.size() == 1 || up.size() == 2) {
-                out.put(p, stairs + "[facing=" + SIDES[up.get(0)] + ",half=bottom]");
+                out.put(p, stairs.get(state) + "[facing=" + SIDES[up.get(0)] + ",half=bottom]");
             }
         });
         blocks.putAll(out);
