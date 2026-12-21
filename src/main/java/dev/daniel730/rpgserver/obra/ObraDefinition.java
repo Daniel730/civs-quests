@@ -12,12 +12,16 @@ import java.util.Map;
 
 /** One building from obras.yml. */
 public record ObraDefinition(String id, String name, int ring, Material icon, String description, boolean sphere,
-                             Map<String, String> models, Npc npc, List<Stage> stages) {
+                             Map<String, String> models, Npc npc, Label label, List<Stage> stages) {
 
     static final String COINS = "coins";
     static final String HUNT = "hunt";
 
     public record Npc(String role, String name, String profession, String at) {
+    }
+
+    /** Text floating on the finished building's sign board. */
+    public record Label(String text, String at, float scale) {
     }
 
     /** {@code needs} holds item keys (material or group) plus {@link #COINS} and {@link #HUNT}. */
@@ -57,6 +61,9 @@ public record ObraDefinition(String id, String name, int ring, Material icon, St
             ConfigurationSection n = s.getConfigurationSection("npc");
             Npc npc = n == null ? null : new Npc(n.getString("role", id), n.getString("name", id),
                     n.getString("profession", "none"), n.getString("at", ""));
+            ConfigurationSection l = s.getConfigurationSection("label");
+            Label label = l == null ? null : new Label(l.getString("text", ""), l.getString("at", ""),
+                    (float) l.getDouble("scale", 1));
             List<Stage> stages = new ArrayList<>();
             for (Map<?, ?> raw : s.getMapList("stages")) {
                 ConfigurationSection c = new MemoryConfiguration().createSection("s", raw);
@@ -74,7 +81,7 @@ public record ObraDefinition(String id, String name, int ring, Material icon, St
             Material icon = Material.matchMaterial(s.getString("icon", "BRICKS"));
             out.add(new ObraDefinition(id, s.getString("name", id), s.getInt("ring", 1),
                     icon == null ? Material.BRICKS : icon, s.getString("description", ""),
-                    s.getBoolean("sphere"), models, npc, stages));
+                    s.getBoolean("sphere"), models, npc, label, stages));
         }
         return out;
     }

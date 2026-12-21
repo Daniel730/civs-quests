@@ -1,5 +1,12 @@
 package dev.daniel730.rpgserver.obra;
 
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.joml.Vector3f;
+import org.joml.Quaternionf;
+import org.bukkit.util.Transformation;
+import org.bukkit.entity.TextDisplay;
+import org.bukkit.entity.Display;
+import org.bukkit.Color;
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.obra.ObraDefinition.Stage;
 import dev.daniel730.rpgserver.obra.ObraState.Progress;
@@ -50,6 +57,7 @@ public final class ObraService {
     private final ObraBuilder builder;
     private final File configFile;
     final NamespacedKey npcKey;
+    private final NamespacedKey labelKey;
     private YamlConfiguration config = new YamlConfiguration();
     private List<ObraDefinition> obras = List.of();
     private ObraState state;
@@ -63,6 +71,7 @@ public final class ObraService {
         this.builder = new ObraBuilder(plugin);
         this.configFile = new File(plugin.getDataFolder(), "obras.yml");
         this.npcKey = new NamespacedKey(plugin, "obra_npc");
+        this.labelKey = new NamespacedKey(plugin, "obra_label");
     }
 
     public void start() {
@@ -505,6 +514,38 @@ public final class ObraService {
             if (!present.contains(spot.role()) && world().isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4)
                     && at.getChunk().isEntitiesLoaded()) {
                 spawn(spot);
+            }
+        }
+        ensureLabels();
+    }
+
+    /** Same idea as the NPCs: one text per finished building that has a sign. */
+    private void ensureLabels() {
+        Map<String, ObraDefinition> expected = new LinkedHashMap<>();
+        obras.stream().filter(o -> o.label() != null && finished(o) && place(o.label().at()) != null)
+                .forEach(o -> expected.put(o.id(), o));
+        Set<String> present = new HashSet<>();
+        for (TextDisplay text : world().getEntitiesByClass(TextDisplay.class)) {
+            String id = text.getPersistentDataContainer().get(labelKey, PersistentDataType.STRING);
+            if (id != null && (!expected.containsKey(id) || !present.add(id)
+                    || place(expected.get(id).label().at()).distanceSquared(text.getLocation()) > 0.01)) {
+                text.remove();
+                present.remove(id);
+            }
+        }
+        for (ObraDefinition obra : expected.values()) {
+            Location at = place(obra.label().at());
+            if (!present.contains(obra.id()) && world().isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4)
+                    && at.getChunk().isEntitiesLoaded()) {
+                world().spawn(at, TextDisplay.class, t -> {
+                    t.text(LegacyComponentSerializer.legacySection().deserialize(obra.label().text()));
+                    t.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+                    t.setBrightness(new Display.Brightness(15, 15));
+                    float scale = obra.label().scale();
+                    t.setTransformation(new Transformation(new Vector3f(), new Quaternionf(),
+                            new Vector3f(scale, scale, 1f), new Quaternionf()));
+                    t.getPersistentDataContainer().set(labelKey, PersistentDataType.STRING, obra.id());
+                });
             }
         }
     }
