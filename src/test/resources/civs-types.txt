@@ -1,0 +1,189 @@
+# Tipos de construção do Civs: chave;raio;raioY;ícone;requisitos ("a,b*n" separados por espaço). g:x = grupo
+@sign=oak_sign,oak_wall_sign,spruce_sign,spruce_wall_sign,birch_sign,birch_wall_sign,jungle_sign,jungle_wall_sign,dark_oak_sign,dark_oak_wall_sign,acacia_sign,acacia_wall_sign,mangrove_sign,mangrove_wall_sign,cherry_sign,cherry_wall_sign,bamboo_sign,bamboo_wall_sign,crimson_sign,crimson_wall_sign,warped_sign,warped_wall_sign
+@banners=white_banner,white_wall_banner,orange_banner,orange_wall_banner,magenta_banner,magenta_wall_banner,light_blue_banner,light_blue_wall_banner,yellow_banner,yellow_wall_banner,lime_banner,lime_wall_banner,pink_banner,pink_wall_banner,gray_banner,gray_wall_banner,light_gray_banner,light_gray_wall_banner,cyan_banner,cyan_wall_banner,purple_banner,purple_wall_banner,blue_banner,blue_wall_banner,brown_banner,brown_wall_banner,green_banner,green_wall_banner,red_banner,red_wall_banner,black_banner,black_wall_banner
+@wool=red_wool,black_wool,blue_wool,brown_wool,cyan_wool,gray_wool,green_wool,light_blue_wool,light_gray_wool,lime_wool,magenta_wool,orange_wool,pink_wool,purple_wool,white_wool,yellow_wool
+@carpet=white_carpet,orange_carpet,magenta_carpet,light_blue_carpet,yellow_carpet,lime_carpet,pink_carpet,gray_carpet,light_gray_carpet,cyan_carpet,purple_carpet,blue_carpet,brown_carpet,green_carpet,red_carpet,black_carpet
+@wood=oak_planks,spruce_planks,birch_planks,jungle_planks,dark_oak_planks,acacia_planks,crimson_planks,warped_planks,mangrove_planks,cherry_planks
+@stripped_wood=stripped_oak_wood,stripped_spruce_wood,stripped_birch_wood,stripped_jungle_wood,stripped_dark_oak_wood,stripped_acacia_wood,stripped_mangrove_wood,stripped_cherry_wood
+@wood_slab=oak_slab,birch_slab,spruce_slab,jungle_slab,acacia_slab,dark_oak_slab,crimson_slab,warped_slab,mangrove_slab,cherry_slab
+@log=oak_log,spruce_log,birch_log,jungle_log,dark_oak_log,acacia_log,oak_wood,spruce_wood,birch_wood,jungle_wood,dark_oak_wood,acacia_wood,crimson_stem,crimson_hyphae,warped_stem,warped_hyphae,mangrove_wood,mangrove_log,cherry_log
+@stripped_log=stripped_oak_log,stripped_spruce_log,stripped_birch_log,stripped_jungle_log,stripped_dark_oak_log,stripped_acacia_log,stripped_oak_wood,stripped_spruce_wood,stripped_birch_wood,stripped_jungle_wood,stripped_dark_oak_wood,stripped_acacia_wood,stripped_crimson_stem,stripped_crimson_hyphae,stripped_warped_stem,stripped_warped_hyphae,stripped_mangrove_log,stripped_mangrove_wood,stripped_cherry_log,stripped_cherry_wood
+@leaves=oak_leaves,spruce_leaves,birch_leaves,jungle_leaves,dark_oak_leaves,acacia_leaves,nether_wart_block,warped_wart_block,mangrove_leaves,cherry_leaves
+@fence=oak_fence,birch_fence,spruce_fence,jungle_fence,dark_oak_fence,acacia_fence,iron_bars,mossy_cobblestone_wall,cobblestone_wall,nether_brick_fence,crimson_fence,warped_fence,mangrove_fence,cherry_fence
+@fencegate=oak_fence_gate,birch_fence_gate,spruce_fence_gate,jungle_fence_gate,dark_oak_fence_gate,acacia_fence_gate,crimson_fence_gate,warped_fence_gate,mangrove_fence_gate,cherry_fence_gate
+@door=oak_door,acacia_door,dark_oak_door,spruce_door,birch_door,jungle_door,iron_door,crimson_door,warped_door,mangrove_door,cherry_door
+@trapdoor=oak_trapdoor,spruce_trapdoor,birch_trapdoor,jungle_trapdoor,dark_oak_trapdoor,acacia_trapdoor,iron_trapdoor,crimson_trapdoor,warped_trapdoor,mangrove_trapdoor,cherry_trapdoor
+@glass=g:glass_block,g:glass_pane
+@glass_block=glass,red_stained_glass,black_stained_glass,blue_stained_glass,brown_stained_glass,cyan_stained_glass,gray_stained_glass,green_stained_glass,light_blue_stained_glass,light_gray_stained_glass,lime_stained_glass,magenta_stained_glass,orange_stained_glass,pink_stained_glass,purple_stained_glass,white_stained_glass,yellow_stained_glass
+@glass_pane=glass_pane,red_stained_glass_pane,black_stained_glass_pane,blue_stained_glass_pane,brown_stained_glass_pane,cyan_stained_glass_pane,gray_stained_glass_pane,green_stained_glass_pane,light_blue_stained_glass_pane,light_gray_stained_glass_pane,lime_stained_glass_pane,magenta_stained_glass_pane,orange_stained_glass_pane,pink_stained_glass_pane,purple_stained_glass_pane,white_stained_glass_pane,yellow_stained_glass_pane
+@terracotta=terracotta,red_terracotta,black_terracotta,blue_terracotta,brown_terracotta,cyan_terracotta,gray_terracotta,green_terracotta,light_blue_terracotta,light_gray_terracotta,lime_terracotta,magenta_terracotta,orange_terracotta,pink_terracotta,purple_terracotta,white_terracotta,yellow_terracotta
+@glazed_terracotta=red_glazed_terracotta,black_glazed_terracotta,blue_glazed_terracotta,brown_glazed_terracotta,cyan_glazed_terracotta,gray_glazed_terracotta,green_glazed_terracotta,light_blue_glazed_terracotta,light_gray_glazed_terracotta,lime_glazed_terracotta,magenta_glazed_terracotta,orange_glazed_terracotta,pink_glazed_terracotta,purple_glazed_terracotta,white_glazed_terracotta,yellow_glazed_terracotta
+@window=g:glass_block,g:glass_pane,nether_brick_fence,oak_fence,birch_fence,spruce_fence,jungle_fence,dark_oak_fence,acacia_fence,iron_bars,cherry_fence
+@primary=g:wood,g:stripped_wood,clay,smooth_sandstone,smooth_red_sandstone,stone_bricks,quartz_block,packed_ice,g:wool,g:terracotta,prismarine,purpur_block,nether_bricks,polished_andesite,polished_diorite,polished_granite
+@secondary=cobbled_deepslate,cobblestone,g:log,g:stripped_log,g:concrete,sandstone,red_sandstone,bricks,mossy_cobblestone,snow_block,quartz_pillar,chiseled_quartz_block,g:glazed_terracotta,dark_prismarine,purpur_pillar,mud_bricks
+@roof=g:stairs,g:wood_slab,quartz_slab,deepslate_brick_slab
+@bed=red_bed,black_bed,blue_bed,brown_bed,cyan_bed,gray_bed,green_bed,light_blue_bed,light_gray_bed,lime_bed,magenta_bed,orange_bed,pink_bed,purple_bed,white_bed,yellow_bed
+@stairs=quartz_stairs,sandstone_stairs,red_sandstone_stairs,acacia_stairs,oak_stairs,birch_stairs,jungle_stairs,spruce_stairs,dark_oak_stairs,brick_stairs,cobblestone_stairs,dark_prismarine_stairs,prismarine_brick_stairs,purpur_stairs,stone_brick_stairs,quartz_stairs,crimson_stairs,warped_stairs,mangrove_stairs,mud_brick_stairs,cherry_stairs
+@vertical=ladder,g:stairs
+@concrete=white_concrete,orange_concrete,magenta_concrete,light_blue_concrete,yellow_concrete,lime_concrete,pink_concrete,gray_concrete,light_gray_concrete,cyan_concrete,purple_concrete,blue_concrete,brown_concrete,green_concrete,red_concrete,black_concrete
+@concrete_powder=white_concrete_powder,orange_concrete_powder,magenta_concrete_powder,light_blue_concrete_powder,yellow_concrete_powder,lime_concrete_powder,pink_concrete_powder,gray_concrete_powder,light_gray_concrete_powder,cyan_concrete_powder,purple_concrete_powder,blue_concrete_powder,brown_concrete_powder,green_concrete_powder,red_concrete_powder,black_concrete_powder
+@rails=rail,powered_rail,detector_rail,activator_rail
+@circuits=redstone,redstone_wire,redstone_block,repeater,comparator,redstone_torch,redstone_wall_torch
+@triggers=g:button,g:pressure_plates
+@button=stone_button,oak_button,spruce_button,birch_button,jungle_button,dark_oak_button,acacia_button,crimson_button,warped_button,polished_blackstone_button,cherry_button
+@pressure_plates=stone_pressure_plate,oak_pressure_plate,spruce_pressure_plate,birch_pressure_plate,jungle_pressure_plate,dark_oak_pressure_plate,acacia_pressure_plate,crimson_pressure_plate,warped_pressure_plate,polished_blackstone_pressure_plate,light_weighted_pressure_plate,heavy_weighted_pressure_plate,mangrove_pressure_plate
+@tables=crafting_table,smithing_table,fletching_table,enchanting_table
+@job_blocks=lectern,composter,grindstone,blast_furnace,smoker,fletching_table,cartography_table,brewing_stand,smithing_table,cauldron,barrel,loom,stonecutter
+@furnaces=smoker,blast_furnace,furnace
+@forge=smithing_table,grindstone,anvil,chipped_anvil,damaged_anvil,blast_furnace,furnace
+@storage=chest,barrel,trapped_chest,ender_chest,shulker_box,white_shulker_box,orange_shulker_box,magenta_shulker_box,light_blue_shulker_box,yellow_shulker_box,lime_shulker_box,pink_shulker_box,gray_shulker_box,light_gray_shulker_box,cyan_shulker_box,purple_shulker_box,blue_shulker_box,brown_shulker_box,green_shulker_box,red_shulker_box,black_shulker_box
+@bees=bee_nest,beehive,campfire,soul_campfire
+@alchemy=brewing_stand,cauldron,barrel
+@light=torch,wall_torch,soul_torch,soul_wall_torch,lantern,soul_lantern,campfire,soul_campfire,glowstone,sea_lantern,redstone_lamp,shroomlight,end_rod
+@walls=cobblestone_wall,mossy_cobblestone_wall,brick_wall,prismarine_wall,red_sandstone_wall,mossy_stone_brick_wall,granite_wall,stone_brick_wall,nether_brick_wall,andesite_wall,red_nether_brick_wall,sandstone_wall,end_stone_brick_wall,diorite_wall,blackstone_wall,polished_blackstone_wall,polished_blackstone_brick_wall,mud_brick_wall
+@nether_blocks=netherrack,crimson_nylium,warped_nylium,soul_sand,soul_soil,basalt,polished_basalt,blackstone_wall,polished_blackstone_wall,polished_blackstone_brick_wall,nether_brick_fence,nether_brick_wall,red_nether_brick_wall,blackstone,blackstone_slab,blackstone_stairs,polished_blackstone,polished_blackstone_slab,polished_blackstone_stairs,chiseled_polished_blackstone,polished_blackstone_bricks,polished_blackstone_brick_slab,polished_blackstone_brick_stairs,cracked_polished_blackstone_bricks,nether_bricks,cracked_nether_bricks,chiseled_nether_bricks,nether_brick_stairs,nether_brick_slab,red_nether_bricks,red_nether_brick_stairs,red_nether_brick_slab,nether_wart_block,crimson_stem,stripped_crimson_stem,crimson_hyphae,stripped_crimson_hyphae,warped_wart_block,warped_stem,stripped_warped_stem,warped_hyphae,stripped_warped_hyphae,glowstone,shroomlight
+@quartz_blocks=quartz_block,quartz_bricks,quartz_pillar,quartz_slab,quartz_stairs,chiseled_quartz_block,smooth_quartz,smooth_quartz_slab,smooth_quartz_stairs
+@sandstone=sandstone,sandstone_slab,sandstone_stairs,sandstone_wall,smooth_sandstone,smooth_sandstone_slab,smooth_sandstone_stairs,chiseled_sandstone,cut_sandstone,cut_sandstone_slab,red_sandstone,red_sandstone_slab,red_sandstone_stairs,red_sandstone_wall,smooth_red_sandstone,smooth_red_sandstone_slab,smooth_red_sandstone_stairs,chiseled_red_sandstone,cut_red_sandstone,cut_red_sandstone_slab
+@stone_bricks=stone_bricks,mossy_stone_bricks,chiseled_stone_bricks,cracked_stone_bricks,stone_brick_slab,stone_brick_stairs,stone_brick_wall,mossy_stone_brick_slab,mossy_stone_brick_stairs,mossy_stone_brick_wall
+@flowers=dandelion,poppy,blue_orchid,allium,azure_bluet,red_tulip,orange_tulip,white_tulip,pink_tulip,oxeye_daisy,cornflower,lily_of_the_valley,wither_rose,sunflower,lilac,rose_bush,peony
+@plants=short_grass,fern,dead_bush,seagrass,sea_pickle,brown_mushroom,red_mushroom,crimson_fungus,warped_fungus,crimson_roots,warped_roots,nether_sprouts,weeping_vines,twisting_vines,sugar_cane,kelp,bamboo,vine,lily_pad,tall_grass,large_fern,cactus
+@potatoes=potato,potatoes
+arrow_trap;1;1;chest;g:fence*4 redstone_wire*4 dispenser*1
+bandit_camp;3;3;campfire;g:fence*4 campfire*1
+bell_tower;4;7;bell;chest*2 g:door*1 glowstone*2 g:secondary*22 g:primary*70 g:roof*30 g:glass*4 g:window*4 bell*1
+church;7;7;quartz_block;g:door*1 g:glass*12 anvil,chipped_anvil,damaged_anvil g:roof*50 quartz_block*100,smooth_quartz*100,birch_planks*100,white_wool*100,stone_bricks*100,white_terracotta*100,white_concrete*100 g:secondary*35 g:primary*100
+graveyard;5;5;stone;chest*8 cobblestone_wall*4 iron_bars*24 g:primary*12
+hospital;6;6;white_wool;g:window*8 g:door*1 g:bed*12 birch_stairs*35,birch_slab*35 birch_planks*50,white_wool*50,white_terracotta*50,white_concrete*50 red_wool*5,red_terracotta*5,red_concrete*5 g:primary*50 g:secondary*10
+idol;2;2;emerald_block;gold_block*3 emerald_block*2
+jail;5;5;iron_block;obsidian*33 iron_bars*6 iron_door*1 g:bed*2 dark_oak_stairs*30,dark_prismarine_stairs*30,dark_oak_slab*30 dark_oak_planks*110,black_wool*110,black_terracotta*110,prismarine*110
+monument;2;2;diamond_block;gold_block*3 emerald_block*2 diamond_block*1
+statue;2;2;gold_block;gold_block*3
+vault;5;5;purple_terracotta;g:window*6 g:door*1 g:roof*50 g:primary*90 g:secondary*25 shulker_box*3 chest*8
+apothecary;3;3;chest;g:window*2 g:door*1 diamond_ore g:roof*15 brewing_stand g:primary*40 g:secondary*10
+arrow_factory;4;4;chest;gravel*8 g:window*4 g:door*1 g:roof*30 g:primary*45 g:secondary*10
+bakery;4;4;chest;chest*2 g:window*4 g:door*1 g:roof*30 g:primary*45 g:secondary*10
+cakery;4;4;chest;chest*2 g:window*4 g:door*1 g:roof*30 g:primary*45 g:secondary*10
+concrete_factory;3;3;chest;g:window*2 g:door*1 g:roof*20 gravel*6 sand*6 g:primary*55 g:secondary*10
+dye_works;4;4;chest;g:window*4 g:door*1 g:roof*20 g:wool*6 g:primary*45 g:secondary*12
+fireworks_factory;3;3;chest;g:window*6 g:door*1 g:roof*16 bone_block*3 furnace*2 g:primary*40 g:secondary*8
+flint_works;3;3;chest;g:window*2 g:door*1 g:roof*20 gravel*6 g:primary*55 g:secondary*10
+gold_infuser;3;3;chest;g:window*2 g:door*1 furnace*2 g:roof*15 farmland*2 gold_block g:primary*40 g:secondary*10
+ice_maker;3;3;chest;g:window*2 g:door*1 g:roof*15 snow_block*9 g:primary*35 g:secondary*6
+iron_works;3;3;chest;g:window*2 g:door*1 furnace*2 g:roof*15 iron_block*2 g:primary*40 g:secondary*10
+lava_works;3;3;chest;lava*6 g:window*2 g:door*1 g:roof*20 g:primary*55 g:secondary*10
+melting_pot;4;4;chest;chest*2 g:window*4 g:door*1 g:roof*30 g:primary*45 g:secondary*10 brown_mushroom beetroots farmland
+mill;4;7;chest;chest*2 g:door*1 g:roof*30 g:glass*4 g:window*4 g:secondary*22 g:primary*80
+stone_works;3;3;chest;g:window*2 g:door*1 furnace*2 g:roof*15 g:primary*40 g:secondary*10
+weapons_factory;4;4;chest;g:window*8 g:door*1 g:roof*20 tnt*6 furnace*2 g:primary*45 g:secondary*12
+allay_gathering;3;3;chest;g:fence*59 g:fencegate*1 g:flowers*6 potted_allium potted_blue_orchid potted_azure_bluet potted_oxeye_daisy carved_pumpkin
+apiary;3;3;chest;g:log*4 g:fence*49 g:fencegate*1 g:bees*2 g:flowers*6
+chicken_coop;3;3;chest;g:log*4 g:wood*10 iron_bars*4 g:fence*9 g:fencegate*1 hay_block*8
+donkey_farm;6;6;chest;g:fencegate*1 g:fence*24 water*1 chest*2 hay_block*4
+goat_farm;6;6;chest;g:fencegate*1 g:fence*43 g:roof*42 water*1 chest*2 hay_block*2
+mule_farm;6;6;chest;g:fencegate*1 g:fence*22 water*1 chest*2 hay_block*4
+pig_pen;3;3;chest;g:log*4 g:wood*10 g:fence*9 g:fencegate*1
+rabbit_hutch;3;3;chest;g:log*4 g:wood*10 iron_bars*4 g:fence*9 g:fencegate*1
+ranch;4;4;chest;g:fencegate*1 g:fence*16 water*1 chest*2 hay_block*2
+sheep_farm;3;3;chest;g:log*4 g:wood*10 g:fence*9 g:fencegate*1 white_wool*6
+stables;6;6;chest;g:fencegate*1 g:fence*22 water*1 chest*2 hay_block*4
+apple_orchard;4;4;chest;g:fencegate*1 g:fence*16 oak_log*4 oak_leaves*12
+beetroot_farm;5;5;chest;g:fencegate*1 g:fence*16 water*1 beetroots*10
+cactus_farm;4;4;chest;sand*25,red_sand*25 chest*2 cactus*12
+carrot_farm;4;4;chest;g:fencegate*1 g:fence*16 water*1 farmland*24
+cocoa_farm;4;4;chest;g:fencegate*1 g:fence*15 jungle_log*6 cocoa*16
+ender_pearl_farm;3;3;chest;end_stone*9,end_stone_bricks*9 g:log*4 g:wood*10 iron_bars*10
+fishing_hut;4;4;chest;g:fence*9 water*25 g:primary*25
+greenhouse;4;4;chest;g:fencegate*1 g:fence*16 dandelion poppy blue_orchid allium azure_bluet red_tulip orange_tulip white_tulip pink_tulip oxeye_daisy
+crimson_stemyard;4;4;chest;crimson_stem*8 nether_wart_block*16 crimson_nylium*4 g:fence*14 g:fencegate*1 chest*2
+warped_stemyard;4;4;chest;warped_stem*8 warped_wart_block*16 warped_nylium*4 g:fence*14 g:fencegate*1 chest*2
+melon_farm;5;5;chest;g:fencegate*1 g:fence*16 water*1 melon*10
+magma_cube_farm;3;3;chest;magma_block*4 g:fence*16 g:fencegate*1
+slime_farm;3;3;chest;honey_block*4 g:fence*16 g:fencegate*1 slime_block*2
+mushroom_farm;5;5;chest;g:primary*15 chest*2 brown_mushroom*3 red_mushroom*3
+potato_farm;4;4;chest;g:fencegate*1 g:fence*16 composter*1 potatoes*24
+pumpkin_farm;5;5;chest;g:fencegate*1 g:fence*16 water*1 pumpkin*10
+sugar_cane_farm;4;4;chest;g:fencegate*1 g:fence*15 water*4 sugar_cane*16
+wheat_farm;4;4;chest;g:fencegate*1 g:fence*16 water*1 wheat*24
+acacia_lumberyard;4;4;chest;acacia_log*8 acacia_leaves*16 g:fence*14 g:fencegate*1 chest*2
+birch_lumberyard;4;4;chest;birch_log*8 birch_leaves*16 g:fence*14 g:fencegate*1 chest*2
+cherry_lumberyard;4;4;chest;cherry_log*8 cherry_leaves*16 g:fence*14 g:fencegate*1 chest*2
+dark_oak_lumberyard;4;4;chest;dark_oak_log*8 dark_oak_leaves*16 g:fence*14 g:fencegate*1 chest*2
+jungle_lumberyard;4;4;chest;jungle_log*8 jungle_leaves*16 g:fence*14 g:fencegate*1 chest*2
+mangrove_lumberyard;4;4;chest;mangrove_log*8 mangrove_leaves*16 g:fence*14 g:fencegate*1 chest*2
+oak_lumberyard;4;4;chest;oak_log*8 oak_leaves*16 g:fence*14 g:fencegate*1 chest*2
+spruce_lumberyard;4;4;chest;spruce_log*8 spruce_leaves*16 g:fence*14 g:fencegate*1 chest*2
+chalet;8;8;chest;chest*8 g:door*1 g:window*8 g:bed*1 furnace*2 crafting_table g:roof*85 g:secondary*65 g:primary*200
+dwelling;5;5;chest;chest*4 g:door*1 g:window*6 g:bed*1 furnace*2 crafting_table g:roof*50 g:secondary*30 g:primary*100
+estate;17;17;chest;chest*8 g:door*1 g:window*8 g:bed*1 furnace*2 crafting_table g:roof*125 g:secondary*100 g:primary*300
+house;6;6;chest;chest*4 g:door*1 g:window*6 g:bed*1 furnace*2 crafting_table g:roof*75 g:secondary*55 g:primary*175
+hovel;4;4;chest;chest*2 g:door*1 g:window*4 g:bed*1 furnace crafting_table g:roof*30 g:secondary*13 g:primary*50
+manor;12;12;chest;chest*8 g:door*1 g:window*8 g:bed*1 furnace*2 crafting_table g:roof*105 g:secondary*80 g:primary*250
+mansion;10;10;chest;chest*8 g:door*1 g:window*8 g:bed*1 furnace*2 crafting_table g:roof*85 g:secondary*65 g:primary*200
+shack;3;3;chest;chest*2 g:door*1 g:window*4 g:bed*1 furnace crafting_table g:roof*16 g:secondary*8 g:primary*30
+villa;14;14;chest;chest*8 g:door*1 g:window*8 g:bed*1 furnace*2 crafting_table g:roof*105 g:secondary*80 g:primary*250
+amethyst_mine;4;4;chest;iron_bars*2 g:door*1 chest*2 furnace*2 budding_amethyst*1 g:primary*45 g:secondary*6
+coal_mine;4;4;chest;iron_bars*2 g:door*1 chest*2 furnace*2 coal_block*4,coal_block*4 g:primary*45 g:secondary*6
+copper_mine;4;4;chest;iron_bars*2 g:door*1 chest*2 furnace*2 copper_block*4,copper_block*4 g:primary*45 g:secondary*6
+diamond_mine;4;4;chest;iron_bars*2 diamond_block*2,diamond_block*2 g:door*1 chest*2 furnace*2 g:primary*45 g:secondary*6
+gold_mine;4;4;chest;iron_bars*2 gold_block*4,gold_block*4 g:door*1 chest*2 furnace*2 g:primary*45 g:secondary*6
+gunpowder_mine;4;4;chest;tnt*2 g:door*1 chest*2 furnace*2 g:primary*55 g:secondary*6
+iron_mine;4;4;chest;iron_bars*2 g:door*1 chest*2 furnace*2 iron_block*4,iron_block*4 g:primary*45 g:secondary*6
+lapis_mine;4;4;chest;iron_bars*2 g:door*1 chest*2 furnace*2 lapis_block*3,lapis_block*3 g:primary*45 g:secondary*6
+marine_mine;4;4;chest;g:window*2 g:door*1 chest*2 furnace*2 prismarine_bricks*4 g:primary*55 g:secondary*6
+netherite_mine;4;4;chest;iron_bars*2 ancient_debris*2 g:door*1 chest*2 furnace*2 g:primary*45 g:secondary*6
+obsidian_mine;4;4;chest;obsidian*4 iron_bars*2 g:door*1 chest*2 furnace*2 g:primary*45 g:secondary*6
+quartz_mine;4;4;chest;g:window*2 g:door*1 chest*2 furnace*2 quartz_block*4 g:primary*55 g:secondary*6
+redstone_mine;4;4;chest;iron_bars*2 g:door*1 chest*2 furnace*2 redstone_block*4,redstone_block*4 g:primary*55 g:secondary*6
+jade_mine;4;4;chest;iron_bars*2 g:door*1 chest*2 furnace*2 emerald_block*4,emerald_block*4 g:primary*55 g:secondary*6
+npc_chalet;8;8;crafting_table;chest*8 g:door*1 g:window*8 g:bed*1 furnace*2 crafting_table g:roof*85 g:secondary*65 g:primary*200
+npc_dwelling;5;5;crafting_table;chest*4 g:door*1 g:window*6 g:bed*1 furnace*2 crafting_table g:roof*50 g:secondary*30 g:primary*100
+npc_house;5;5;crafting_table;chest*4 g:door*1 g:window*6 g:bed*1 furnace*2 crafting_table g:roof*75 g:secondary*55 g:primary*175
+npc_hovel;4;4;crafting_table;chest*2 g:door*1 g:window*4 g:bed*1 furnace crafting_table g:roof*30 g:secondary*13 g:primary*50
+npc_mansion;10;10;crafting_table;chest*8 g:door*1 g:window*8 g:bed*1 furnace*2 crafting_table g:roof*85 g:secondary*65 g:primary*200
+npc_shack;3;3;crafting_table;chest*2 g:door*1 g:window*4 g:bed*1 furnace crafting_table g:roof*16 g:secondary*8 g:primary*30
+altar;1;1;chest;diamond_block iron_block redstone_block
+castle;6;6;tnt;g:fence*7 chest*1 tnt*2 g:wool*24 g:secondary*12 g:primary*60
+catapult;2;2;chest;obsidian*8 iron_bars*8 redstone_block*2 tnt*4
+command_tent;2;2;tnt;g:fence*7 chest*1 tnt*2 g:wool*24
+hunting-lodge;4;4;obsidian;chest*2 g:door*1 g:window*4 g:roof*25 g:secondary*12 g:primary*45
+jammer_trap;3;3;soul_sand;tnt*4 obsidian*2 g:fence*12
+memorial;5;5;stone;chest*8 cobblestone_wall*4 iron_bars*24 g:primary*12
+mobile_hospital;4;4;white_wool;g:window*4 g:door*1 g:bed*4 birch_stairs*10,birch_slab*10 g:roof*10 birch_planks*30,white_wool*39,white_terracotta*30,white_concrete*30 red_wool*5,red_terracotta*5,red_concrete*5 g:primary*30
+obelisk;6;6;chest;obsidian*40,coal_block*40,netherite_block*40 crying_obsidian*6
+raid_porter;3;3;redstone_block;tnt*2 obsidian*5 iron_bars*12 redstone_wire*4
+temp_arrow_trap;1;1;chest;g:fence*4 redstone_wire*4 dispenser*1
+clay_quarry;3;3;chest;clay*24 furnace*2 chest*2
+cobble_grinder;2;2;chest;furnace*2 lava cauldron iron_bars*2
+cobble_quarry;2;2;chest;furnace*2 lava cauldron
+deepslate_grinder;2;2;chest;furnace*2 lava water iron_bars*2
+dirt_quarry;3;3;chest;dirt*24,grass_block*24,coarse_dirt*24,podzol*24 furnace*2 chest*2
+gravel_quarry;3;3;chest;gravel*24 furnace*2 chest*2
+nether_quarry;2;2;chest;furnace*2 lava*2 netherrack*9
+red_sand_pit;3;3;chest;red_sand*24 furnace*2 chest*2
+sand_pit;3;3;chest;sand*24 furnace*2 chest*2
+sifter;3;3;chest;dirt*24,grass_block*24,coarse_dirt*24,podzol*24 diamond_block*2 glowstone*2 furnace*2 chest*2
+coal_shop;2;2;chest;g:fence*7 chest*1 coal_block*1 g:wool*25
+copper_shop;2;2;chest;g:fence*7 chest*1 waxed_copper_block*1 g:wool*25
+diamond_shop;2;2;chest;g:fence*7 chest*1 diamond_block*1 g:wool*25
+flower_shop;2;2;chest;g:fence*6 chest g:wool*20 dandelion*2,poppy*2,blue_orchid*2,allium*2,azure_bluet*2,red_tulip*2,orange_tulip*2,white_tulip*2,pink_tulip*2,oxeye_daisy*2
+gold_shop;2;2;chest;g:fence*7 chest*1 gold_block*1 g:wool*25
+gunpowder_shop;2;2;chest;g:fence*7 chest*1 tnt*1 g:wool*25
+iron_shop;2;2;chest;g:fence*7 chest*1 iron_block*1 g:wool*25
+lapis_shop;2;2;chest;g:fence*7 chest*1 lapis_block*1 g:wool*25
+leather_shop;2;2;chest;g:fence*6 chest g:wool*20 hay_block
+jade_shop;2;2;chest;g:fence*7 chest*2 g:wool*20
+bank;5;5;chest;g:roof*96 g:window*6 g:door*6 gold_block*4 g:fence*9 chest*12 g:primary*90 g:secondary*25
+barracks;7;7;black_bed;iron_bars*6 g:door*3 g:bed*3 chest*3 furnace*3 crafting_table*3 g:roof*50 g:primary*200 g:secondary*40
+bath_house;7;7;crafting_table;cauldron*75 g:fencegate*1 furnace*7 g:primary*115 g:secondary*30
+boot_grinder;3;3;chest;g:window*2 g:door*1 g:roof*20 cauldron*6 g:primary*55 g:secondary*10
+capitol;5;13;obsidian;chest*16 g:door*3 g:window*16 g:stairs*8 g:roof*80 bookshelf*14 g:secondary*70 g:primary*200
+city_hall;5;9;obsidian;chest*8 g:door*2 g:window*8 g:stairs*4 g:roof*70 bookshelf*12 g:secondary*55 g:primary*175
+council_room;5;5;obsidian;chest*4 g:door*2 g:window*8 g:stairs*4 g:roof*50 bookshelf*8 g:secondary*30 g:primary*125
+embassy;5;5;none;chest*4 g:door*2 g:window*8 g:roof*60 g:stairs*4 g:secondary*30 g:primary*125
+inn;9;9;red_bed;g:window*8 g:door*6 g:bed*6 chest*6 furnace*6 crafting_table*6 g:roof*90 g:primary*300 g:secondary*50
+library;5;5;chest;g:window*6 g:door*1 bookshelf*18 g:roof*50 enchanting_table g:primary*90 g:secondary*25
+mystic_shrine;7;7;crafting_table;g:primary*115 g:secondary*30 g:glass*60 lava*3 diamond_block*4 sea_lantern*4 sculk*8
+purifier;3;3;chest;chest*2 g:door*1 g:roof*25 g:window*4 furnace crafting_table g:secondary*15 g:primary*40
+smithy;4;4;iron_block;g:window*4 g:door*1 g:roof*25 g:primary*80 g:secondary*15
+town_hall;5;7;obsidian;chest*4 g:door*2 g:window*8 g:stairs*4 g:roof*60 bookshelf*10 g:secondary*40 g:primary*150
+warehouse;6;6;chest;chest*25 g:door*2 g:window*8 g:stairs*4 g:roof*50 g:secondary*35 g:primary*125

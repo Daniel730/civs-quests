@@ -1,0 +1,37 @@
+# Modelos prontos para as construções do Civs. O jogador segura o item da construção, escolhe estilo,
+# paleta, cor e planta, e entrega os mesmos blocos que o Civs exige. O que faltar pode ser pago em moedas.
+enabled: false
+blocks-per-tick: 25
+
+# Moedas por bloco que falta. "default" vale para o resto.
+prices:
+  default: 2
+  CHEST: 8
+  FURNACE: 8
+  BOOKSHELF: 12
+  CAULDRON: 30
+  LAVA: 20
+  WATER: 0
+  FARMLAND: 1
+# Blocos valiosos que têm de ser entregues, sem opção de pagar.
+no-coins: [DIAMOND_BLOCK, EMERALD_BLOCK, GOLD_BLOCK, IRON_BLOCK, NETHERITE_BLOCK, ANCIENT_DEBRIS, BUDDING_AMETHYST,
+  LAPIS_BLOCK, REDSTONE_BLOCK, COPPER_BLOCK, COAL_BLOCK, DIAMOND_ORE, CRYING_OBSIDIAN, OBSIDIAN, SHULKER_BOX, TNT,
+  ENCHANTING_TABLE, ANVIL, BELL, SCULK]
+
+# wall, wall2: paredes (grupo primary do Civs) • frame, base: vigas e rodapé (secondary) • roof: nome da escada
+# sem "_stairs" (grupo roof) • wood: portas e cercas • color: tecidos e vidros • leaf: plantas • post: postes
+palettes:
+  carvalho: {name: "Carvalho", icon: OAK_PLANKS, wall: oak_planks, wall2: stripped_oak_wood, frame: spruce_log, base: cobblestone, roof: dark_oak, floor: spruce_planks, wood: oak, color: red, leaf: oak_leaves, post: cobblestone_wall}
+  aldeia: {name: "Aldeia branca", icon: WHITE_TERRACOTTA, wall: white_terracotta, wall2: birch_planks, frame: dark_oak_log, base: cobblestone, roof: brick, floor: oak_planks, wood: dark_oak, color: yellow, leaf: oak_leaves, post: cobblestone_wall}
+  cerejeira: {name: "Cerejeira", icon: CHERRY_PLANKS, wall: cherry_planks, wall2: white_wool, frame: cherry_log, base: cobbled_deepslate, roof: mangrove, floor: birch_planks, wood: cherry, color: pink, leaf: cherry_leaves, post: cobbled_deepslate_wall}
+  templo: {name: "Templo", icon: RED_WOOL, wall: white_wool, wall2: red_terracotta, frame: mangrove_log, base: cobbled_deepslate, roof: dark_prismarine, floor: dark_oak_planks, wood: mangrove, color: red, leaf: cherry_leaves, post: cobbled_deepslate_wall}
+  areia: {name: "Areia", icon: SMOOTH_SANDSTONE, wall: smooth_sandstone, wall2: orange_terracotta, frame: sandstone, base: red_sandstone, roof: red_sandstone, floor: acacia_planks, wood: acacia, color: orange, leaf: acacia_leaves, post: red_sandstone_wall}
+  pedra: {name: "Pedra", icon: STONE_BRICKS, wall: stone_bricks, wall2: polished_andesite, frame: spruce_log, base: cobbled_deepslate, roof: spruce, floor: spruce_planks, wood: spruce, color: blue, leaf: spruce_leaves, post: stone_brick_wall}
+  marmore: {name: "Mármore", icon: QUARTZ_BLOCK, wall: quartz_block, wall2: polished_diorite, frame: quartz_pillar, base: light_gray_concrete, roof: prismarine_brick, floor: birch_planks, wood: birch, color: light_blue, leaf: birch_leaves, post: diorite_wall}
+  inferno: {name: "Inferno", icon: NETHER_BRICKS, wall: nether_bricks, wall2: black_terracotta, frame: crimson_stem, base: cobbled_deepslate, roof: crimson, floor: crimson_planks, wood: crimson, color: red, leaf: nether_wart_block, post: nether_brick_wall}
+  distorcido: {name: "Distorcido", icon: WARPED_PLANKS, wall: warped_planks, wall2: cyan_terracotta, frame: warped_stem, base: cobbled_deepslate, roof: dark_oak, floor: dark_oak_planks, wood: warped, color: cyan, leaf: warped_wart_block, post: cobbled_deepslate_wall}
+  tijolo: {name: "Tijolo", icon: BRICKS, wall: polished_granite, wall2: brown_terracotta, frame: bricks, base: mossy_cobblestone, roof: stone_brick, floor: jungle_planks, wood: jungle, color: green, leaf: jungle_leaves, post: brick_wall}
+  gelo: {name: "Gelo", icon: PACKED_ICE, wall: light_blue_terracotta, wall2: packed_ice, frame: stripped_birch_log, base: snow_block, roof: quartz, floor: spruce_planks, wood: birch, color: light_blue, leaf: spruce_leaves, post: diorite_wall}
+  purpura: {name: "Púrpura", icon: PURPUR_BLOCK, wall: purpur_block, wall2: magenta_terracotta, frame: purpur_pillar, base: purple_concrete, roof: purpur, floor: cherry_planks, wood: cherry, color: purple, leaf: azalea_leaves, post: end_stone_brick_wall}
+  oceano: {name: "Oceano", icon: PRISMARINE, wall: prismarine, wall2: light_blue_terracotta, frame: stripped_warped_stem, base: dark_prismarine, roof: dark_prismarine, floor: warped_planks, wood: warped, color: cyan, leaf: mangrove_leaves, post: prismarine_wall}
+  mangue: {name: "Mangue", icon: MANGROVE_PLANKS, wall: mangrove_planks, wall2: terracotta, frame: mangrove_log, base: mud_bricks, roof: mud_brick, floor: jungle_planks, wood: mangrove, color: lime, leaf: mangrove_leaves, post: mud_brick_wall}

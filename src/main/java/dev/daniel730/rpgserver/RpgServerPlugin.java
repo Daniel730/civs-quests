@@ -50,6 +50,7 @@ import dev.daniel730.rpgserver.quest.QuestManager;
 import dev.daniel730.rpgserver.error.ErrorReportingConfig;
 import dev.daniel730.rpgserver.error.ErrorReportingManager;
 import dev.daniel730.rpgserver.obra.ObraListener;
+import dev.daniel730.rpgserver.obra.ObraPlacement;
 import dev.daniel730.rpgserver.obra.ObraService;
 import dev.daniel730.rpgserver.util.MessageUtil;
 import dev.daniel730.rpgserver.world.AbandonmentService;
@@ -204,7 +205,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         newcomerService = new NewcomerService(this);
         getServer().getPluginManager().registerEvents(newcomerService, this);
         newcomerService.start();
-        obraService = new ObraService(this);
+        ObraPlacement obraPlacement = new ObraPlacement(this);
+        getServer().getPluginManager().registerEvents(obraPlacement, this);
+        obraService = new ObraService(this, obraPlacement);
         ObraListener obraListener = new ObraListener(this, obraService);
         getServer().getPluginManager().registerEvents(obraListener, this);
         if (getCommand("obra") != null) {

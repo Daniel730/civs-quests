@@ -3,6 +3,7 @@ package dev.daniel730.rpgserver.hook;
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.perk.TerritorialPerk;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
@@ -11,21 +12,35 @@ import org.bukkit.inventory.Inventory;
 import org.redcastlemedia.multitallented.civs.Civs;
 import org.redcastlemedia.multitallented.civs.civilians.Civilian;
 import org.redcastlemedia.multitallented.civs.civilians.CivilianManager;
+import org.redcastlemedia.multitallented.civs.items.CVItem;
+import org.redcastlemedia.multitallented.civs.items.CivItem;
+import org.redcastlemedia.multitallented.civs.items.ItemManager;
 import org.redcastlemedia.multitallented.civs.localization.LocaleConstants;
 import org.redcastlemedia.multitallented.civs.localization.LocaleManager;
 import org.redcastlemedia.multitallented.civs.menus.MenuManager;
 import org.redcastlemedia.multitallented.civs.util.Constants;
+import org.redcastlemedia.multitallented.civs.util.Util;
 import org.redcastlemedia.multitallented.civs.regions.Region;
 import org.redcastlemedia.multitallented.civs.regions.RegionManager;
+import org.redcastlemedia.multitallented.civs.regions.RegionType;
 import org.redcastlemedia.multitallented.civs.skills.Skill;
 import org.redcastlemedia.multitallented.civs.stats.StatManager;
 import org.redcastlemedia.multitallented.civs.stats.StatModifier;
 import org.redcastlemedia.multitallented.civs.stats.StatOperation;
 import org.redcastlemedia.multitallented.civs.stats.TerritorialStat;
+import org.redcastlemedia.multitallented.civs.towns.Government;
+import org.redcastlemedia.multitallented.civs.towns.GovernmentManager;
+import org.redcastlemedia.multitallented.civs.towns.GovernmentType;
 import org.redcastlemedia.multitallented.civs.towns.Town;
 import org.redcastlemedia.multitallented.civs.towns.TownManager;
+import org.redcastlemedia.multitallented.civs.towns.TownType;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -383,14 +398,225 @@ public final class CivsHook {
         return withCivs(() -> RegionManager.getInstance().getRegionAt(location) != null, false);
     }
 
+    /** Ground covered by every Civs region of the world, as {minX, minZ, maxX, maxZ}. */
+    public List<int[]> regionRects(org.bukkit.World world) {
+        return regionRects(world, null);
+    }
+
+    /** Same, leaving out the region marked by the block at {@code except}. */
+    public List<int[]> regionRects(org.bukkit.World world, org.bukkit.Location except) {
+        if (!ensureCivsReady() || world == null) {
+            return List.of();
+        }
+        return withCivs(() -> {
+            List<int[]> out = new ArrayList<>();
+            for (Region region : RegionManager.getInstance().getAllRegions()) {
+                org.bukkit.Location at = region.getLocation();
+                if (at != null && world.equals(at.getWorld())
+                        && (except == null || !at.toBlockLocation().equals(except.toBlockLocation()))) {
+                    out.add(new int[]{at.getBlockX() - region.getRadiusXN(), at.getBlockZ() - region.getRadiusZN(),
+                        at.getBlockX() + region.getRadiusXP(), at.getBlockZ() + region.getRadiusZP()});
+                }
+            }
+            return out;
+        }, List.of());
+    }
+
+    /**
+     * What a Civs building asks for. {@code needs}: any of the materials, and how many. {@code replaces}: types it
+     * may take the place of, {@code onlyReplaces} when it cannot be built on free ground.
+     */
+    public record Blueprint(String key, String name, Material icon, int radius, int radiusY,
+                            List<Map.Entry<Set<Material>, Integer>> needs, Set<String> effects,
+                            List<String> replaces, boolean onlyReplaces) { }
+
+    /** Blueprint held in the item, or null when it is not a Civs building. */
+    public Blueprint blueprint(ItemStack item, Player player) {
+        if (!ensureCivsReady() || item == null || item.isEmpty()) {
+            return null;
+        }
+        return withCivs(() -> CVItem.isCivsItem(item) && CivItem.getFromItemStack(item) instanceof RegionType type
+                ? blueprint(type, player) : null, null);
+    }
+
+    public Blueprint blueprint(String key, Player player) {
+        if (!ensureCivsReady() || key == null) {
+            return null;
+        }
+        return withCivs(() -> ItemManager.getInstance().getItemType(key) instanceof RegionType type
+                ? blueprint(type, player) : null, null);
+    }
+
+    private static Blueprint blueprint(RegionType type, Player player) {
+        List<Map.Entry<Set<Material>, Integer>> needs = new ArrayList<>();
+        for (List<CVItem> any : type.getReqs()) {
+            Set<Material> materials = new LinkedHashSet<>();
+            any.forEach(i -> materials.add(i.getMat()));
+            if (!any.isEmpty()) {
+                needs.add(Map.entry(materials, Math.max(1, any.get(0).getQty())));
+            }
+        }
+        return new Blueprint(type.getProcessedName(), type.getDisplayName(player), type.getMat(),
+                Math.min(type.getBuildRadiusX(), type.getBuildRadiusZ()), type.getBuildRadiusY(), needs,
+                Set.copyOf(type.getEffects().keySet()), List.copyOf(type.getRebuild()), type.isRebuildRequired());
+    }
+
+    /**
+     * Why Civs would not accept this building at the location, or null when it would. {@code replacing}: it takes
+     * the place of one that already counts for the town's limits.
+     */
+    public String buildingRefusal(Player player, String key, org.bukkit.Location at, boolean replacing) {
+        if (!ensureCivsReady()) {
+            return "o Civs não está ligado";
+        }
+        return withCivs(() -> buildingRefusalUnsafe(player, (RegionType) ItemManager.getInstance().getItemType(key),
+                at, replacing), "o Civs não respondeu");
+    }
+
+    private static String buildingRefusalUnsafe(Player player, RegionType type, org.bukkit.Location at,
+                                                boolean replacing) {
+        if (Util.isDisallowedByWorld(at.getWorld().getName())
+                || !type.getWorlds().isEmpty() && !type.getWorlds().contains(at.getWorld().getName())) {
+            return "não é permitida neste mundo";
+        }
+        if (!type.getBiomes().isEmpty() && !type.getBiomes().contains(at.getBlock().getBiome())) {
+            return "não é permitida neste bioma";
+        }
+        if (type.getEffects().containsKey(Constants.WONDER) && RegionManager.getInstance().getAllRegions().stream()
+                .anyMatch(r -> r.getType().equals(type.getProcessedName()))) {
+            return "esta maravilha já foi construída por alguém";
+        }
+        Town town = TownManager.getInstance().getTownAt(at);
+        if (town == null) {
+            return type.getTowns().isEmpty() && !type.getEffects().containsKey("villager") ? null
+                    : "precisa ficar dentro de uma vila";
+        }
+        String role = town.getRawPeople().get(player.getUniqueId());
+        boolean admin = player.hasPermission("rpg.admin");
+        if (!admin && (role == null || role.contains("ally"))) {
+            return "só moradores constroem em " + town.getName();
+        }
+        if (!type.getTowns().isEmpty() && !type.getTowns().contains(town.getType())) {
+            return town.getName() + " ainda não tem o tamanho que ela pede";
+        }
+        Government government = GovernmentManager.getInstance().getGovernment(town.getGovernmentType());
+        if (government.getGovernmentType() == GovernmentType.FEUDALISM
+                && (role == null || !role.contains(Constants.OWNER))) {
+            return "no feudalismo só o dono da vila constrói";
+        }
+        if (!type.getGovTypes().isEmpty() && !type.getGovTypes().contains(government.getGovernmentType().name())) {
+            return "o governo de " + town.getName() + " não permite";
+        }
+        return replacing ? null : limitReached(type, town);
+    }
+
+    private static String limitReached(RegionType type, Town town) {
+        TownType townType = (TownType) ItemManager.getInstance().getItemType(town.getType());
+        Map<String, Integer> count = new HashMap<>();
+        Set<String> exclusive = type.getEffects().containsKey(Constants.EXCLUSIVE)
+                ? Set.of(type.getEffects().get(Constants.EXCLUSIVE).split("\\.")) : Set.of();
+        for (Region region : TownManager.getInstance().getContainingRegions(town.getName())) {
+            if (exclusive.contains(region.getType().toLowerCase(Locale.ROOT))) {
+                return "não pode existir na mesma vila que " + ItemManager.getInstance().getItemType(region.getType())
+                        .getDisplayName(null);
+            }
+            count.merge(region.getType(), 1, Integer::sum);
+            if (ItemManager.getInstance().getItemType(region.getType()) instanceof RegionType other) {
+                new HashSet<>(other.getGroups()).forEach(g -> count.merge(g, 1, Integer::sum));
+            }
+        }
+        List<String> names = new ArrayList<>(type.getGroups());
+        names.add(type.getProcessedName());
+        for (String name : names) {
+            int limit = townType.getRegionLimit(name);
+            if (limit > -1 && count.getOrDefault(name, 0) >= limit) {
+                return town.getName() + " já tem o máximo deste tipo (" + limit + ")";
+            }
+        }
+        return null;
+    }
+
+    /** Registers the finished building in Civs, as if its block had just been placed by the player. */
+    public boolean createRegion(Player player, String key, org.bukkit.Location at) {
+        if (!ensureCivsReady()) {
+            return false;
+        }
+        return withCivs(() -> RegionManager.getInstance().adminCreateRegion(player, at,
+                (RegionType) ItemManager.getInstance().getItemType(key)), false);
+    }
+
+    /** Blueprints of the type in the player's inventory. */
+    public int countBlueprints(Player player, String key) {
+        int n = 0;
+        for (ItemStack item : player.getInventory().getContents()) {
+            Blueprint b = blueprint(item, player);
+            n += b != null && b.key().equals(key) ? item.getAmount() : 0;
+        }
+        return n;
+    }
+
+    /** A Civs building that already stands. */
+    public record Building(String key, org.bukkit.Location at, int radiusX, int radiusY, int radiusZ) { }
+
+    /**
+     * Buildings of the player, or of the town they own, closest first. {@code types}: only these Civs types or
+     * groups, or null for any.
+     */
+    public List<Building> buildingsOf(Player player, int within, Collection<String> types) {
+        if (!ensureCivsReady()) {
+            return List.of();
+        }
+        return withCivs(() -> {
+            List<Building> out = new ArrayList<>();
+            for (Region r : RegionManager.getInstance().getAllRegions()) {
+                org.bukkit.Location at = r.getLocation();
+                if (at == null || !player.getWorld().equals(at.getWorld())
+                        || at.distance(player.getLocation()) > within || !mayChange(player, r)
+                        || !(ItemManager.getInstance().getItemType(r.getType()) instanceof RegionType type)
+                        || types != null && !types.contains(r.getType())
+                        && type.getGroups().stream().noneMatch(types::contains)) {
+                    continue;
+                }
+                out.add(new Building(r.getType(), at.clone(), Math.max(r.getRadiusXN(), r.getRadiusXP()),
+                        Math.max(r.getRadiusYN(), r.getRadiusYP()), Math.max(r.getRadiusZN(), r.getRadiusZP())));
+            }
+            out.sort(Comparator.comparingDouble(b -> b.at().distanceSquared(player.getLocation())));
+            return out;
+        }, List.of());
+    }
+
+    /** Takes the building off Civs' map; its blocks stay. */
+    public boolean removeRegion(org.bukkit.Location at, String key) {
+        if (!ensureCivsReady()) {
+            return false;
+        }
+        return withCivs(() -> {
+            Region region = RegionManager.getInstance().getRegionAt(at);
+            if (region == null || !region.getType().equals(key)
+                    || !region.getLocation().toBlockLocation().equals(at.toBlockLocation())) {
+                return false;
+            }
+            RegionManager.getInstance().removeRegion(region, false, true);
+            return true;
+        }, false);
+    }
+
+    private static boolean mayChange(Player player, Region region) {
+        String role = region.getRawPeople().get(player.getUniqueId());
+        if (role != null && role.contains(Constants.OWNER)) {
+            return true;
+        }
+        Town town = TownManager.getInstance().getTownAt(region.getLocation());
+        String townRole = town == null ? null : town.getRawPeople().get(player.getUniqueId());
+        return townRole != null && townRole.contains(Constants.OWNER);
+    }
+
     /** Town type of the Civs blueprint in the item that upgrades an existing town, or null. */
     public String townUpgradeType(ItemStack item) {
         if (!ensureCivsReady() || item == null || item.isEmpty()) {
             return null;
         }
-        return withCivs(() -> org.redcastlemedia.multitallented.civs.items.CVItem.isCivsItem(item)
-                && org.redcastlemedia.multitallented.civs.items.CivItem.getFromItemStack(item)
-                instanceof org.redcastlemedia.multitallented.civs.towns.TownType type
+        return withCivs(() -> CVItem.isCivsItem(item) && CivItem.getFromItemStack(item) instanceof TownType type
                 && type.getChild() != null ? type.getProcessedName() : null, null);
     }
 

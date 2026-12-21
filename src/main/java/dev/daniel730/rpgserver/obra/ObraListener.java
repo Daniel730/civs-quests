@@ -47,19 +47,21 @@ public final class ObraListener implements Listener, TabExecutor {
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onNpc(PlayerInteractEntityEvent event) {
-        String role = service.role(event.getRightClicked());
-        if (role == null) {
+        String tag = service.tag(event.getRightClicked());
+        if (tag == null) {
             return;
         }
         event.setCancelled(true);
         if (!service.enabled()) {
             return;
         }
-        switch (role) {
-            case "urahara" -> menu.openShop(event.getPlayer());
+        String[] parts = tag.split("\\|", 2);
+        String town = parts.length > 1 ? parts[1] : service.townFor(event.getPlayer());
+        switch (parts[0]) {
+            case "urahara" -> menu.openShop(event.getPlayer(), town);
             case "ichiraku" -> menu.openFood(event.getPlayer());
             case "kame" -> menu.openTraining(event.getPlayer());
-            default -> menu.openList(event.getPlayer());
+            default -> menu.openList(event.getPlayer(), town);
         }
     }
 
@@ -164,11 +166,11 @@ public final class ObraListener implements Listener, TabExecutor {
             return false;
         }
         String type = plugin.getCivsHook().townUpgradeType(item);
-        if (type == null || !service.config().getString("town", "")
-                .equalsIgnoreCase(plugin.getCivsHook().townNameAt(at))) {
+        String town = type == null ? null : plugin.getCivsHook().townNameAt(at);
+        if (town == null) {
             return false;
         }
-        String reason = service.expansionBlock(type);
+        String reason = service.expansionBlock(town, type);
         if (reason != null) {
             player.sendMessage(reason);
         }
@@ -186,52 +188,73 @@ public final class ObraListener implements Listener, TabExecutor {
         if (args.length > 1 && args[0].equalsIgnoreCase("admin") && sender.hasPermission("rpg.admin")) {
             sender.sendMessage(admin(sender, args));
         } else if (sender instanceof Player player) {
-            menu.openList(player);
+            String town = service.townFor(player);
+            if (args.length > 0 && args[0].equalsIgnoreCase("mestre")) {
+                player.sendMessage(moveMaster(player));
+            } else {
+                menu.openList(player, town);
+            }
         } else {
-            service.obras().forEach(o -> sender.sendMessage(o.id() + ": " + service.progress(o).done + "/"
-                    + o.stages().size() + (service.progress(o).building ? " (construindo)" : "")));
+            service.towns().forEach(t -> service.obras(t.name()).forEach(o -> {
+                ObraState.Work w = service.work(t.name(), o);
+                sender.sendMessage(t.name() + "/" + o.id() + ": " + w.done + "/" + o.stages().size()
+                        + (w.building ? " (construindo)" : w.placed ? "" : " (sem lugar)"));
+            }));
         }
         return true;
     }
 
+    private String moveMaster(Player player) {
+        String here = player.getWorld().equals(service.world())
+                ? plugin.getCivsHook().townNameAt(player.getLocation()) : null;
+        if (here == null || !service.mayChoose(player, here)) {
+            return "§eSó o dono pode mudar o mestre de lugar, e dentro da vila.";
+        }
+        service.moveMaster(here, player.getLocation());
+        return "§aO Mestre de Obras de " + here + " agora fica aqui.";
+    }
+
+    /** "admin concluir <vila> <obra>", "admin desfazer <vila> <obra>", "admin por <vila> <obra> <paleta> ..." */
     private String admin(CommandSender sender, String[] args) {
+        ObraDefinition obra = args.length > 3 ? service.obra(args[3]) : null;
+        if (obra == null || service.town(args[2]) == null) {
+            return "§eUse: /obra admin <concluir | desfazer> <vila> <obra>, ou /obra admin por <vila> <obra> <paleta>"
+                    + " <x y z giros | redonda | quadrada>";
+        }
+        ObraState.Work work = service.work(service.town(args[2]).name(), obra);
         try {
-            if (args[1].equalsIgnoreCase("mestre") && sender instanceof Player player) {
-                service.moveMaster(player.getLocation());
-                return "§aO Mestre de Obras agora fica aqui.";
-            }
-            ObraDefinition obra = args.length > 2 ? service.obra(args[2]) : null;
-            if (obra == null) {
-                return "§eUse: /obra admin <mestre | concluir <obra> [formato] | desfazer <obra>>";
-            }
-            if (args[1].equalsIgnoreCase("concluir")) {
-                if (args.length > 3 && service.canChooseVariant(obra) && obra.models().containsKey(args[3])) {
-                    service.progress(obra).variant = args[3];
+            switch (args[1].toLowerCase(java.util.Locale.ROOT)) {
+                case "por" -> {
+                    return service.put(work, obra, Arrays.copyOfRange(args, 4, args.length))
+                            ? "§a" + obra.name() + " posicionada." : "§cLugar, paleta ou formato inválido, ou já começou.";
                 }
-                return service.forceStage(obra) ? "§aConstruindo a próxima etapa de " + obra.name() + "."
-                        : "§cNada para concluir agora (pronta, em construção ou sem formato escolhido).";
-            }
-            if (args[1].equalsIgnoreCase("desfazer")) {
-                return service.undoStage(obra) ? "§aDesfazendo a última etapa de " + obra.name() + "."
-                        : "§cNão há etapa para desfazer.";
+                case "concluir" -> {
+                    return service.forceStage(work, obra) ? "§aConstruindo a próxima etapa de " + obra.name() + "."
+                            : "§cNada para concluir agora (pronta, em construção, fechada ou sem lugar).";
+                }
+                case "desfazer" -> {
+                    return service.undoStage(work, obra) ? "§aDesfazendo a última etapa de " + obra.name() + "."
+                            : "§cNão há etapa para desfazer.";
+                }
+                default -> {
+                    return "§eOpção desconhecida.";
+                }
             }
         } catch (IOException e) {
             plugin.getLogger().warning("/obra admin: " + e.getMessage());
             return "§cFalhou: " + e.getMessage();
         }
-        return "§eOpção desconhecida.";
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
-        if (!sender.hasPermission("rpg.admin")) {
-            return List.of();
-        }
+        boolean admin = sender.hasPermission("rpg.admin");
         List<String> options = switch (args.length) {
-            case 1 -> List.of("admin");
-            case 2 -> List.of("mestre", "concluir", "desfazer");
-            case 3 -> service.obras().stream().map(ObraDefinition::id).toList();
-            default -> List.of();
+            case 1 -> admin ? List.of("mestre", "admin") : List.of("mestre");
+            case 2 -> admin ? List.of("por", "concluir", "desfazer") : List.<String>of();
+            case 3 -> admin ? service.towns().stream().map(t -> t.name()).toList() : List.<String>of();
+            case 4 -> admin ? service.obras().stream().map(ObraDefinition::id).toList() : List.<String>of();
+            default -> List.<String>of();
         };
         return options.stream().filter(o -> o.startsWith(args[args.length - 1])).toList();
     }
