@@ -37,6 +37,7 @@ final class CivsHouse {
     private final List<CivsWing> wings = new ArrayList<>();
     private final Map<Pos, CivsWing> owner = new HashMap<>();
     private final Set<Pos> solid = new HashSet<>();   // walls that must stay closed
+    private final Map<CivsWing, List<Pos>> dots = new HashMap<>();   // spots on the mushroom caps
     private CivsWing entrance;
     private Cell door;
 
@@ -119,7 +120,7 @@ final class CivsHouse {
 
     private int storeys(int reach) {
         double two = reach < 4 ? .35 : reach < 6 ? .55 : .8;
-        if (style == CivsStyle.NORDICO || style == CivsStyle.INDUSTRIAL) {
+        if (style == CivsStyle.NORDICO || style == CivsStyle.INDUSTRIAL || style == CivsStyle.CAPSULA) {
             two *= .5;
         }
         return c.chance(two) ? 2 : 1;
@@ -219,8 +220,8 @@ final class CivsHouse {
 
     private void discs(int reach) {
         int storeys = storeys(reach);
-        String kind = reach <= 3 ? "one" : reach <= 6 ? c.pick("one", "pair", "pair", "tower")
-                : c.pick("pair", "tower", "trio", "trio");
+        String kind = reach <= 3 ? "one" : reach == 4 ? c.pick("one", "pair", "tower")
+                : reach <= 6 ? c.pick("one", "pair", "pair", "tower") : c.pick("pair", "tower", "trio", "trio");
         int a = (int) Math.round(reach * .62);
         int b = Math.max(2, reach - a);
         switch (kind) {
@@ -237,7 +238,7 @@ final class CivsHouse {
                 disc(main + side - 1, c.between(-1, 1), side, c.between(1, 2));
             }
             default -> {
-                CivsWing only = disc(0, 0, reach <= 4 ? reach : c.between(4, Math.min(reach, 7)), storeys);
+                CivsWing only = disc(0, 0, reach <= 4 ? reach : c.between(4, 5), storeys);
                 if (only.storeys > 1 && reach > 3 && style != CivsStyle.CAPSULA && c.chance(.6)) {
                     only.jetty = 1;
                 }
@@ -317,7 +318,7 @@ final class CivsHouse {
                     d.dormer = true;
                     d.alongX = false;
                     d.roof = Roof.GABLE;
-                    d.overhang = 1;
+                    d.overhang = w.z0 > -r ? 1 : 0;
                 }
             }
         }
@@ -367,18 +368,20 @@ final class CivsHouse {
     private String tile(CivsWing w, Cell cell, int y, int t) {
         boolean ring = !w.has(cell.x(), cell.z(), w.eave());
         return switch (w.roof) {
-            case CAP -> {
-                double turn = Math.atan2(cell.z() - w.middleZ(), cell.x() - w.middleX());
-                boolean dot = Math.floorMod((int) Math.round(turn * 4 / Math.PI * 2) + t * 3, 5) == 0
-                        && Math.floorMod(t, 2) == 0 && !ring;
-                yield dot || y < w.eave() && ring && accent == 0 ? "white_wool" : "@color_wool";
+            case CAP -> dots.computeIfAbsent(w, this::dots).stream().anyMatch(d -> Math.abs(d.x() - cell.x())
+                    + Math.abs(d.y() - y) + Math.abs(d.z() - cell.z()) <= (d.x() + d.z() & 1)) ? "white_wool"
+                    : "@color_wool";
+            case DOME -> {
+                int dx = Math.abs(cell.x() - w.middleX());
+                int dz = Math.abs(cell.z() - w.middleZ());
+                boolean rib = accent == 1 && (dx == 0 || dz == 0) || accent == 2 && y == t && t >= w.highest() - 1;
+                yield y == w.eave() || rib ? "@color_concrete" : "@wall";
             }
-            case DOME -> y == w.eave() || accent == 1 && Math.floorMod(cell.x() - w.middleX(), 4) == 2
-                    ? "@color_concrete" : "@wall";
             case CANOPY -> "@leaf";
             case SAW -> y < t ? "glass" : "@roof";
             case TERRACE -> "@wall";
             case SLAB -> ring ? "@roof_slab[type=top]" : "@roof";
+            case SHED -> y == t && w.rise(cell.x(), cell.z()) % 2 == 0 ? "@roof_slab[type=bottom]" : "@roof";
             case KEEP -> ring ? "@base" : "@floor";
             case GABLE, STEEP -> {
                 boolean verge = w.alongX ? cell.x() == w.x0 - w.overhang || cell.x() == w.x1 + w.overhang
@@ -388,10 +391,27 @@ final class CivsHouse {
             case PAGODA -> {
                 int end = w.alongX ? Math.min(cell.x() - w.x0, w.x1 - cell.x()) + w.overhang
                         : Math.min(cell.z() - w.z0, w.z1 - cell.z()) + w.overhang;
-                yield end == 2 ? y < t ? "@wall" : "@trim" : "@roof";
+                boolean wide = (w.alongX ? w.x1 - w.x0 : w.z1 - w.z0) >= 8;
+                yield end == 2 && y < t ? "@wall" : end == 2 && wide ? "@trim" : "@roof";
             }
             default -> "@roof";
         };
+    }
+
+    /** White spots spread over a cap, away from each other. */
+    private List<Pos> dots(CivsWing w) {
+        List<Cell> cells = new ArrayList<>(w.top.keySet());
+        cells.sort(Comparator.comparingInt(Cell::x).thenComparingInt(Cell::z));
+        List<Pos> out = new ArrayList<>();
+        for (int i = 0; i < 60 && out.size() < 14; i++) {
+            Cell cell = cells.get(random.nextInt(cells.size()));
+            Pos p = cell.at(w.top.get(cell));
+            if (p.y() >= w.eave() && out.stream().allMatch(o -> Math.abs(o.x() - p.x()) + Math.abs(o.y() - p.y())
+                    + Math.abs(o.z() - p.z()) > 3)) {
+                out.add(p);
+            }
+        }
+        return out;
     }
 
     /** Sides of a wall cell that look outside, as a bit mask. */
@@ -460,7 +480,8 @@ final class CivsHouse {
                     if (w.base == 0 && w.has(x, z, w.eave())) {
                         boolean porch = !w.has(x, z, 0);
                         if (!porch || w.porch > 0) {
-                            c.set(x, -1, z, w.wall(x, z, 0) || porch ? "@base" : "@floor");
+                            boolean inside = ObraGrid.AIR.equals(c.get(x, 0, z));
+                            c.set(x, -1, z, inside ? "@floor" : "@base");
                         }
                         if (w.storeys == 1 && porch && !w.wall(x, z, w.eave())) {
                             c.set(x, w.eave(), z, "@wood_planks"); // ceiling of the porch
@@ -547,7 +568,7 @@ final class CivsHouse {
             c.keep(cell.x(), 0, cell.z());
             c.keep(cell.x(), 1, cell.z());
         }
-        for (int z = door.z() - 1; z >= -r; z--) {
+        for (int z = door.z() - 1; z >= Math.max(-r, door.z() - 4); z--) {
             c.keep(door.x(), 0, z);
             c.keep(door.x(), 1, z);
             c.set(door.x(), -1, z, "@base");
@@ -599,6 +620,12 @@ final class CivsHouse {
             }
             if (!w.dormer && !w.round && (w.roof == Roof.GABLE || w.roof == Roof.STEEP)) {
                 attic(w);
+            }
+            if (w.roof == Roof.SHED) {
+                skylight(w);
+            }
+            if (style == CivsStyle.CAPSULA) {
+                ribbon(w);
             }
         }
         doorway();
@@ -763,6 +790,40 @@ final class CivsHouse {
                 c.decorate(o.x(), y0, o.z(), "@leaf");
             } else if (accent % 2 == 0) {
                 c.plant(o.x(), o.z(), c.chance(.5) ? "@leaf" : c.flower());
+            }
+        }
+    }
+
+    /** Glass under the high side of a sloped roof. */
+    private void skylight(CivsWing w) {
+        int d = w.alongX ? 0 : 3;
+        List<Cell> line = w.line(d, w.eave());
+        for (int i = 0; i < line.size(); i++) {
+            Cell cell = line.get(i);
+            for (int y = w.eave() + 1; y < w.low.getOrDefault(cell, 0) - 1; y++) {
+                if (exposed(w, cell, d, y) && Math.floorMod(i - line.size() / 2, 4) != 2) {
+                    c.set(cell.x(), y, cell.z(), "glass_pane");
+                }
+            }
+        }
+    }
+
+    /** Band of glass around every floor of a capsule. */
+    private void ribbon(CivsWing w) {
+        for (int s = 0; s < w.storeys; s++) {
+            int from = w.floor(s) + 1;
+            int to = w.ceiling(s) - from > 2 ? from + 1 : from;
+            for (Cell cell : w.top.keySet()) {
+                boolean outer = outside(w, cell, from) != 0 && owner.get(cell.at(from)) == w;
+                for (int d = 0; d < 4 && outer; d++) {
+                    Cell o = cell.to(d);
+                    outer = w.has(o.x(), o.z(), from) || c.untouched(o.x(), from, o.z());
+                }
+                boolean rib = Math.floorMod(cell.x() - w.middleX() + 2 * (cell.z() - w.middleZ()), 5) == 2;
+                boolean nearDoor = s == 0 && Math.abs(cell.x() - door.x()) < 2 && cell.z() <= door.z() + 1;
+                for (int y = from; y <= to && outer && !rib && !nearDoor; y++) {
+                    c.set(cell.x(), y, cell.z(), "light_blue_stained_glass");
+                }
             }
         }
     }
@@ -1449,6 +1510,8 @@ final class CivsHouse {
         c.doorways.removeIf(o -> solid.contains(o.at().at(0)) || solid.contains(o.at().at(1))
                 || o.at().to((o.side() + 2) % 4).equals(new Cell(0, 0)));
         c.panes.removeIf(solid::contains);
+        c.walls.addAll(owner.keySet());
+        c.walls.sort(Comparator.comparingInt(Pos::y).thenComparingInt(Pos::x).thenComparingInt(Pos::z));
     }
 
     /** Rug around the middle, where nothing else was placed. */

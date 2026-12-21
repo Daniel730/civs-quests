@@ -170,7 +170,7 @@ final class CivsWing {
                 case CONE -> eave + (int) Math.round(d < 2 ? d * .9 : 1.8 + (d - 2) * 2);
                 case CAP -> eave - 1 + (int) Math.round((size * .75 + 1.4) * bulge);
                 case CANOPY -> eave + (int) Math.round((size * .9 + 1) * bulge);
-                case DOME -> eave + (int) Math.round((size * .85 + .6) * bulge);
+                case DOME -> eave + (int) Math.round((size + .3) * bulge);
                 default -> eave;
             };
         }
@@ -184,10 +184,15 @@ final class CivsWing {
             case HIP -> start + Math.min(dx, dz);
             case SPIRE -> start + 2 * Math.min(dx, dz);
             case PAGODA -> start + (Math.min(dx, dz) < 2 ? Math.min(dx, dz) : across + 1);
-            case SHED -> eave + 1 + (alongX ? z1 + overhang - z : x1 + overhang - x) / 2;
+            case SHED -> eave + 1 + rise(x, z) / 2;
             case SAW -> eave + 1 + 3 - Math.floorMod(x - x0, 4);
             default -> eave;
         };
+    }
+
+    /** Half steps up a roof with a single slope. */
+    int rise(int x, int z) {
+        return alongX ? z1 + overhang - z : x1 + overhang - x;
     }
 
     boolean pitched() {

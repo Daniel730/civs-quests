@@ -45,6 +45,7 @@ final class CivsCanvas {
     final List<Spot> spots = new ArrayList<>();       // best first
     final List<Opening> doorways = new ArrayList<>();
     final List<Pos> panes = new ArrayList<>();        // wall blocks that may turn into glass
+    final List<Pos> walls = new ArrayList<>();        // every wall block, from the ground up
     int centerY;                                      // height of the block that marks the region
 
     CivsCanvas(CivsSpec spec, CivsStyle style, CivsLook look, long plan) {

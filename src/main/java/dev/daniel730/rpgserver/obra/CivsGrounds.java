@@ -491,7 +491,6 @@ final class CivsGrounds {
                     case TERRACE, SLAB, SHED -> 0;
                     case GABLE, SAW -> r - Math.abs(x);
                     case STEEP -> 2 * (r - Math.abs(x));
-                    case CONE -> m == r ? 0 : 2 * (r - m) - 1;
                     case CAP, DOME, CANOPY -> m == r ? Math.abs(x) + Math.abs(z) == 2 * r ? -9 : 0 : 1;
                     default -> r - m;
                 };
@@ -503,7 +502,7 @@ final class CivsGrounds {
                     boolean face = y < eave + up;
                     if (!face || style.roofs[0] == CivsStyle.Roof.STEEP && Math.abs(z) == r
                             || style.roofs[0] == CivsStyle.Roof.GABLE && Math.abs(z) == r
-                            || style.roofs[0] == CivsStyle.Roof.CONE || style.roofs[0] == CivsStyle.Roof.STEEP) {
+                            || style.roofs[0] == CivsStyle.Roof.STEEP) {
                         c.set(x, y, z, cloth);
                     }
                 }
@@ -575,7 +574,12 @@ final class CivsGrounds {
         c.centerY = 0;
         String bulk = null;
         for (String s : List.of("clay", "gravel", "red_sand", "sand", "dirt", "netherrack", "end_stone")) {
-            bulk = bulk == null && spec.amount(s) >= 9 ? s : bulk;
+            boolean wanted = spec.needs().stream().anyMatch(n -> n.accepts(s) && n.any().size() <= 4
+                    && n.amount() >= 9);
+            bulk = bulk == null && wanted ? s : bulk;
+        }
+        if (spec.key().equals("mushroom_farm")) {
+            bulk = "mycelium";
         }
         boolean big = r >= 3;
         for (int x = -r; x <= r; x++) {
@@ -593,7 +597,7 @@ final class CivsGrounds {
         if (big) {
             path(-r, 0);
         }
-        if (bulk != null && big && !spec.asks("cactus")) { // heaps of what is dug
+        if (bulk != null && big && !spec.asks("cactus") && spec.asks("furnace")) { // heaps of what is dug
             for (int[] at : new int[][]{{r - 1, -1}, {-r + 1, -1}, {r - 1, r - 1}}) {
                 heap(at[0], at[1], bulk);
             }
@@ -690,7 +694,7 @@ final class CivsGrounds {
         for (int x = -r; x <= r; x++) {
             for (int z = -r; z <= r; z++) {
                 double e = Math.hypot(x / (r + .3), (z + 1) / (r - .2));
-                boolean deck = Math.abs(x) <= 2 && z >= 0 || Math.abs(x) <= 1 && z >= 2 - r;
+                boolean deck = Math.abs(x) <= 2 && z >= 0 || Math.abs(x) <= 1 && z >= 1 - r;
                 if (deck) {
                     c.set(x, -1, z, "@wood_planks");
                     c.set(x, -2, z, z < 1 ? "water" : "dirt");
@@ -705,11 +709,13 @@ final class CivsGrounds {
             }
         }
         for (int x : new int[]{-1, 1}) {
-            for (int z = 2 - r; z < 0; z++) {
+            for (int z = 1 - r; z < 0; z++) {
                 c.set(x, 0, z, "@wood_fence");
             }
-            c.set(x, 1, 2 - r, "lantern");
+            c.set(x, 1, 1 - r, "lantern");
+            c.set(2 * x, 0, 0, "@wood_fence");
         }
+        c.set(0, 0, 1 - r, "@wood_fence");
         int back = Math.min(r, 3);
         for (int x : new int[]{-2, 2}) {
             for (int z : new int[]{1, back}) {
@@ -837,7 +843,9 @@ final class CivsGrounds {
                 }
             }
         }
-        c.set(0, 0, 0, "@wall");
+        for (int x = -1; x <= 1; x++) {
+            c.set(x, 0, 0, "@wall");
+        }
         for (int x : new int[]{-r, r}) {
             for (int z : new int[]{-r, r}) {
                 if (r > 1) {
@@ -849,10 +857,10 @@ final class CivsGrounds {
         for (int y = 2; y <= c.highest(); y++) { // totem over the block that marks the place
             c.spots.add(new Spot(new Pos(0, y, 0), 0));
         }
-        c.spots.add(new Spot(new Pos(-1, 2, 0), 0));
-        c.spots.add(new Spot(new Pos(1, 2, 0), 0));
-        c.spots.add(new Spot(new Pos(-1, 1, 0), 0));
-        c.spots.add(new Spot(new Pos(1, 1, 0), 0));
+        for (int y = 1; y < 3; y++) {
+            c.spots.add(new Spot(new Pos(-1, y, 0), 0));
+            c.spots.add(new Spot(new Pos(1, y, 0), 0));
+        }
         spots(1, r, 3);
     }
 

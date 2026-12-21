@@ -43,7 +43,9 @@ final class CivsNeeds {
     void fulfil() {
         for (int round = 0; round < 25; round++) {
             boolean changed = false;
-            for (Need need : missing()) {
+            List<Need> left = new ArrayList<>(missing());
+            left.sort(Comparator.comparingInt(Need::amount)); // single pieces choose their place first
+            for (Need need : left) {
                 changed |= add(need);
             }
             if (!changed) {
@@ -101,10 +103,23 @@ final class CivsNeeds {
             return true;
         }
         if (left > 9 && ObraGrid.full(name) && !BULKY.contains(name)) {
-            return below(block, left);
+            return below(block, left) || convert(block, left);
         }
         return furniture(block.startsWith("@") ? block : dressed(name), left) || below(block, left)
-                || sunk(name, left);
+                || convert(block, left) || sunk(name, left);
+    }
+
+    /** No room left underground: walls of one material turn into the other. */
+    private boolean convert(String block, int amount) {
+        String from = block.equals("@wall") ? "@base" : block.equals("@base") ? "@wall" : null;
+        int left = amount;
+        for (Pos p : c.walls) {
+            if (left > 0 && c.counted(p.x(), p.y(), p.z()) && c.get(p.x(), p.y(), p.z()).equals(from)) {
+                c.set(p.x(), p.y(), p.z(), block);
+                left--;
+            }
+        }
+        return left < amount;
     }
 
     /** Blocks with the state that makes them look right when standing alone. */
@@ -140,7 +155,8 @@ final class CivsNeeds {
             if (!c.usable(p) || name.equals("cactus") && !lonely(p) || name.equals("sugar_cane") && !byWater(p)) {
                 continue;
             }
-            String below = c.get(p.x(), p.y() - 1, p.z());
+            boolean onMark = p.x() == 0 && p.z() == 0 && p.y() == c.centerY + 1;
+            String below = onMark ? c.spec.icon() : c.get(p.x(), p.y() - 1, p.z());
             if (soil != null) {
                 boolean stacked = (name.equals("sugar_cane") || name.equals("cactus")) && name.equals(below);
                 if (!stacked && (p.y() != 0 || below == null || below.contains("water"))) {
@@ -285,20 +301,36 @@ final class CivsNeeds {
             c.keep.add(above);
             left--;
         }
-        for (Pos p : cells) { // then a deeper pit
-            if (left > 0 && fluid.equals(c.get(p.x(), -1, p.z())) && !fluid.equals(c.get(p.x(), -2, p.z()))
-                    && c.counted(p.x(), -2, p.z())) {
-                c.set(p.x(), -2, p.z(), fluid);
-                for (int[] s : ObraGrid.STEP) {
-                    if (c.get(p.x() + s[0], -2, p.z() + s[1]) == null) {
-                        c.set(p.x() + s[0], -2, p.z() + s[1], "@base");
-                    }
+        for (int y = -2; y > -5; y--) { // then a deeper pit
+            for (Pos p : cells) {
+                if (left > 0 && fluid.equals(c.get(p.x(), y + 1, p.z())) && !fluid.equals(c.get(p.x(), y, p.z()))
+                        && c.counted(p.x(), y, p.z())) {
+                    pool(fluid, p.x(), y, p.z());
+                    left--;
                 }
-                c.set(p.x(), -3, p.z(), "@base");
-                left--;
+            }
+        }
+        for (int x = 1 - c.r; x < c.r; x++) { // the rest waits in a tank under the floor
+            for (int z = c.r - 1; z > -c.r; z--) {
+                if (left > 0 && ObraGrid.full(c.get(x, -1, z)) && c.counted(x, -2, z)
+                        && !fluid.equals(c.get(x, -2, z))) {
+                    pool(fluid, x, -2, z);
+                    left--;
+                }
             }
         }
         return left < amount;
+    }
+
+    /** One block of fluid below the ground, closed around and under it. */
+    private void pool(String fluid, int x, int y, int z) {
+        c.set(x, y, z, fluid);
+        for (int[] s : ObraGrid.STEP) {
+            if (c.get(x + s[0], y, z + s[1]) == null) {
+                c.set(x + s[0], y, z + s[1], "@base");
+            }
+        }
+        c.set(x, y - 1, z, "@base");
     }
 
     /** Last resort in the smallest plots: part of the floor. */
