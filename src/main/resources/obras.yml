@@ -27,7 +27,8 @@ obras:
     icon: MUSHROOM_STEW
     description: "Comida quente com bônus antes da aventura."
     models: {padrao: ichiraku}
-    npc: {role: ichiraku, name: "Teuchi", profession: BUTCHER, at: "2075.5,64,-2004.5,90"}
+    npc: {role: ichiraku, name: "Teuchi", profession: BUTCHER, at: "2079.5,64,-1991.5,180"}
+    label: {text: "§4§l一楽", at: "2079.5,71.2,-1995.05,180", scale: 7}
     stages:
       - {name: "Balcão e paredes", items: {LOGS: 48, WOOL: 12}, coins: 150, hunt: 0, skill-xp: {building: 200}}
       - {name: "Telhado e letreiro", items: {PLANKS: 96, FOOD: 24}, coins: 150, hunt: 0, skill-xp: {building: 250}}
@@ -37,7 +38,8 @@ obras:
     icon: BARREL
     description: "Vende blocos de construção por moedas."
     models: {padrao: urahara}
-    npc: {role: urahara, name: "Urahara", profession: MASON, at: "2077.5,64,-2017.5,0"}
+    npc: {role: urahara, name: "Urahara", profession: MASON, at: "2074.5,64,-2014.5,0"}
+    label: {text: "§0浦原商店", at: "2074.5,70.25,-2009.95,0", scale: 6.5}
     stages:
       - {name: "Loja", items: {LOGS: 64, STONE: 128}, coins: 250, hunt: 0, skill-xp: {building: 250}}
       - {name: "Telhados", items: {STONE: 192, GLASS: 16}, coins: 350, hunt: 15, skill-xp: {building: 300}}
@@ -47,7 +49,8 @@ obras:
     icon: TURTLE_SCUTE
     description: "Um treino por dia com o Mestre Kame."
     models: {padrao: kame}
-    npc: {role: kame, name: "Mestre Kame", profession: FISHERMAN, at: "2072.5,64,-2038.5,180"}
+    npc: {role: kame, name: "Mestre Kame", profession: FISHERMAN, at: "2068.5,64,-2030.5,90"}
+    label: {text: "§4§lKAME HOUSE", at: "2070.95,71.05,-2031.5,90", scale: 3.8}
     stages:
       - {name: "Ilha", items: {SAND: 128, LOGS: 32}, coins: 150, hunt: 20, skill-xp: {building: 250}}
       - {name: "Casa", items: {PLANKS: 96, WOOL: 16}, coins: 250, hunt: 20, skill-xp: {building: 300}}
