@@ -7,6 +7,28 @@ settings:
 
 # Reporte automático de erros do servidor → GitHub Issues / webhook
 # NÃO commite tokens reais. Configure no servidor em plugins/RPGServer/config.yml
+# Mundo vivo: natureza e regras que funcionam mesmo sem jogadores online.
+# Config nova: no servidor, copie este bloco para plugins/RPGServer/config.yml (o jar não atualiza o config).
+world-life:
+  enabled: true
+  reforestation:
+    enabled: true
+    worlds: []            # vazio = todos os mundos normais
+    skip-in-towns: true   # não planta dentro de vilas/regiões do Civs
+    replant-dropped:
+      enabled: true
+      delay-seconds: 30   # sapling no chão vira árvore plantada depois disto
+    natural-spread:
+      enabled: true
+      interval-seconds: 60
+      chunks-per-run: 20  # chunks carregados sorteados por mundo a cada ciclo
+      chance: 0.15        # chance por chunk sorteado
+      radius: 5           # distância do tronco/copa onde a sapling pode nascer
+      max-saplings-nearby: 2
+  pvp-toggle:
+    enabled: true
+    default-on: false     # todos começam cooperativos; /pvp on para lutar
+
 error-reporting:
   enabled: true
   server-name: bot-server

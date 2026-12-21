@@ -303,6 +303,15 @@ public final class CivsHook {
         return total;
     }
 
+    /** True when the location is inside a Civs town or region (used to keep world-life features out of builds). */
+    public boolean isInTownOrRegion(org.bukkit.Location location) {
+        if (!ensureCivsReady() || location == null) {
+            return false;
+        }
+        return withCivs(() -> TownManager.getInstance().getTownAt(location) != null
+                || RegionManager.getInstance().getRegionAt(location) != null, false);
+    }
+
     /**
      * Returns true when the player belongs to a town (owner, member, or guest role in raw roster).
      * When {@code townName} is set, only that town matches.
