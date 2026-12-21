@@ -59,7 +59,7 @@ public final class ReforestationService implements Listener {
             return;
         }
         replantEnabled = root.getBoolean("replant-dropped.enabled", true);
-        replantDelayTicks = Math.max(20L, root.getLong("replant-dropped.delay-seconds", 30L) * 20L);
+        replantDelayTicks = Math.max(20L, root.getLong("replant-dropped.delay-seconds", 5L) * 20L);
         skipInTowns = root.getBoolean("skip-in-towns", true);
         spreadEnabled = root.getBoolean("natural-spread.enabled", true);
         spreadIntervalTicks = Math.max(20L, root.getLong("natural-spread.interval-seconds", 60L) * 20L);
