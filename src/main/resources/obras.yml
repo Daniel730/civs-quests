@@ -1,0 +1,111 @@
+# Obra do Reino: construções prontas que aparecem por etapas conforme os jogadores entregam material.
+# Os modelos ficam em plugins/RPGServer/obras/ (ou dentro do jar) e já têm coordenadas do mundo.
+enabled: false
+world: world
+town: Kingdomshow
+
+# "x,y,z,yaw" — troque no jogo com /obra admin mestre
+mestre: "2050.5,66,-2005.5,90"
+
+blocks-per-tick: 25
+
+# Para evoluir a vila para o tipo indicado, todas as obras do anel precisam estar prontas.
+# Anel sem obras cadastradas também tranca, até as obras dele serem lançadas.
+expansion-gate:
+  village: 1
+  town: 2
+  city: 3
+  metropolis: 4
+
+# Cada etapa pede: items (MATERIAL ou GRUPO: quantidade), coins (moedas) e hunt (monstros).
+# Grupos: LOGS, PLANKS, STONE, GLASS, WOOL, FLOWERS, FOOD
+# Quem ajuda numa etapa divide skill-xp quando ela fica pronta.
+obras:
+  ichiraku:
+    name: "Lámen Ichiraku"
+    ring: 1
+    icon: MUSHROOM_STEW
+    description: "Comida quente com bônus antes da aventura."
+    models: {padrao: ichiraku}
+    npc: {role: ichiraku, name: "Teuchi", profession: BUTCHER, at: "2075.5,64,-2004.5,90"}
+    stages:
+      - {name: "Balcão e paredes", items: {LOGS: 48, WOOL: 12}, coins: 150, hunt: 0, skill-xp: {building: 200}}
+      - {name: "Telhado e letreiro", items: {PLANKS: 96, FOOD: 24}, coins: 150, hunt: 0, skill-xp: {building: 250}}
+  urahara:
+    name: "Loja do Urahara"
+    ring: 1
+    icon: BARREL
+    description: "Vende blocos de construção por moedas."
+    models: {padrao: urahara}
+    npc: {role: urahara, name: "Urahara", profession: MASON, at: "2077.5,64,-2017.5,0"}
+    stages:
+      - {name: "Loja", items: {LOGS: 64, STONE: 128}, coins: 250, hunt: 0, skill-xp: {building: 250}}
+      - {name: "Telhados", items: {STONE: 192, GLASS: 16}, coins: 350, hunt: 15, skill-xp: {building: 300}}
+  kame:
+    name: "Kame House"
+    ring: 1
+    icon: TURTLE_SCUTE
+    description: "Um treino por dia com o Mestre Kame."
+    models: {padrao: kame}
+    npc: {role: kame, name: "Mestre Kame", profession: FISHERMAN, at: "2072.5,64,-2038.5,180"}
+    stages:
+      - {name: "Ilha", items: {SAND: 128, LOGS: 32}, coins: 150, hunt: 20, skill-xp: {building: 250}}
+      - {name: "Casa", items: {PLANKS: 96, WOOL: 16}, coins: 250, hunt: 20, skill-xp: {building: 300}}
+  castelo:
+    name: "Castelo de Kingdomshow"
+    ring: 1
+    icon: NETHER_STAR
+    description: "O coração do reino. Dá uma esfera do dragão."
+    sphere: true
+    models: {padrao: castelo}
+    stages:
+      - {name: "Fundação e muralha", items: {STONE: 512, LOGS: 64}, coins: 500, hunt: 25, skill-xp: {building: 500}}
+      - {name: "Torres e portão", items: {STONE: 512, IRON_INGOT: 32}, coins: 750, hunt: 40, skill-xp: {building: 600}}
+      - {name: "Pátio, fonte e hortas", items: {LOGS: 64, FLOWERS: 32, WHEAT_SEEDS: 32}, coins: 500, hunt: 0, skill-xp: {building: 500}}
+      - {name: "Salão do reino", items: {STONE: 640, GLASS: 96, PLANKS: 192}, coins: 1000, hunt: 40, skill-xp: {building: 800}}
+      - {name: "Torre do rei", items: {STONE: 512, WOOL: 32, GOLD_INGOT: 32}, coins: 1500, hunt: 60, skill-xp: {building: 1000}}
+  muralha:
+    name: "Muralha do primeiro anel"
+    ring: 1
+    icon: STONE_BRICK_WALL
+    description: "Escolha redonda ou quadrada antes da primeira entrega. Dá uma esfera do dragão."
+    sphere: true
+    models: {redonda: muralha-redonda, quadrada: muralha-quadrada}
+    stages:
+      - {name: "Muro norte", items: {STONE: 512}, coins: 400, hunt: 40, skill-xp: {building: 500}}
+      - {name: "Muro leste", items: {STONE: 512}, coins: 400, hunt: 40, skill-xp: {building: 500}}
+      - {name: "Muro sul", items: {STONE: 512}, coins: 400, hunt: 40, skill-xp: {building: 500}}
+      - {name: "Muro oeste", items: {STONE: 640}, coins: 600, hunt: 60, skill-xp: {building: 600}}
+
+# Loja do Urahara: bloco, quantidade, preço e quantas obras prontas são precisas.
+shop:
+  - {item: STONE_BRICKS, amount: 64, price: 60, obras: 0}
+  - {item: SPRUCE_PLANKS, amount: 64, price: 50, obras: 0}
+  - {item: DARK_OAK_LOG, amount: 32, price: 60, obras: 0}
+  - {item: GLASS, amount: 32, price: 40, obras: 0}
+  - {item: LANTERN, amount: 8, price: 60, obras: 0}
+  - {item: WHITE_WOOL, amount: 32, price: 80, obras: 2}
+  - {item: BRICKS, amount: 64, price: 110, obras: 2}
+  - {item: DEEPSLATE_TILES, amount: 64, price: 90, obras: 2}
+  - {item: WHITE_CONCRETE, amount: 64, price: 110, obras: 3}
+  - {item: BLUE_STAINED_GLASS, amount: 32, price: 70, obras: 3}
+  - {item: CHERRY_LOG, amount: 32, price: 90, obras: 3}
+  - {item: MOSS_BLOCK, amount: 32, price: 90, obras: 3}
+  - {item: QUARTZ_BLOCK, amount: 64, price: 200, obras: 4}
+  - {item: SEA_LANTERN, amount: 16, price: 200, obras: 4}
+  - {item: COPPER_BLOCK, amount: 16, price: 180, obras: 4}
+  - {item: PRISMARINE_BRICKS, amount: 64, price: 220, obras: 5}
+  - {item: SMOOTH_QUARTZ, amount: 64, price: 220, obras: 5}
+  - {item: GOLD_BLOCK, amount: 4, price: 600, obras: 5}
+
+# Ichiraku: pratos com efeitos (EFEITO:nível:segundos).
+menu:
+  - {name: "Lámen da casa", price: 25, effects: ["REGENERATION:1:20", "RESISTANCE:1:480"]}
+  - {name: "Lámen do Naruto", price: 40, effects: ["STRENGTH:1:480", "SPEED:1:480"]}
+  - {name: "Lámen do construtor", price: 40, effects: ["HASTE:2:600", "JUMP_BOOST:1:600"]}
+
+# Kame House: um treino por dia real.
+training:
+  - {name: "Treino de força", icon: IRON_SWORD, effects: ["STRENGTH:1:1800"]}
+  - {name: "Treino de velocidade", icon: FEATHER, effects: ["SPEED:2:1800"]}
+  - {name: "Treino de resistência", icon: SHIELD, effects: ["RESISTANCE:1:1800"]}

@@ -375,6 +375,25 @@ public final class CivsHook {
         }, false);
     }
 
+    /** True when the location belongs to a Civs region (a building with its own block requirements). */
+    public boolean isInRegion(org.bukkit.Location location) {
+        if (!ensureCivsReady() || location == null) {
+            return false;
+        }
+        return withCivs(() -> RegionManager.getInstance().getRegionAt(location) != null, false);
+    }
+
+    /** Town type of the Civs blueprint in the item that upgrades an existing town, or null. */
+    public String townUpgradeType(ItemStack item) {
+        if (!ensureCivsReady() || item == null || item.isEmpty()) {
+            return null;
+        }
+        return withCivs(() -> org.redcastlemedia.multitallented.civs.items.CVItem.isCivsItem(item)
+                && org.redcastlemedia.multitallented.civs.items.CivItem.getFromItemStack(item)
+                instanceof org.redcastlemedia.multitallented.civs.towns.TownType type
+                && type.getChild() != null ? type.getProcessedName() : null, null);
+    }
+
     /** True when the location is inside a Civs town or region (used to keep world-life features out of builds). */
     public boolean isInTownOrRegion(org.bukkit.Location location) {
         if (!ensureCivsReady() || location == null) {

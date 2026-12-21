@@ -36,6 +36,10 @@ commands:
     description: Comidas ativas e receitas da cozinha da vila
     usage: /comida
     aliases: [food, cozinha]
+  obra:
+    description: Obras do reino, entregas e prévias
+    usage: /obra
+    aliases: [obras]
 
 permissions:
   rpg.admin:

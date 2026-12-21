@@ -1,0 +1,198 @@
+package dev.daniel730.rpgserver.obra;
+
+import dev.daniel730.rpgserver.RpgServerPlugin;
+import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.Effect;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Player;
+import org.bukkit.util.BoundingBox;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+
+/** Places the blocks of a stage a few per tick, keeping what was there so it can be undone. */
+final class ObraBuilder {
+
+    private final RpgServerPlugin plugin;
+    private final Map<String, ObraModel> models = new LinkedHashMap<>();
+
+    ObraBuilder(RpgServerPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    void clearCache() {
+        models.clear();
+    }
+
+    /** Model from plugins/RPGServer/obras/, falling back to the one inside the jar. */
+    ObraModel model(String name) throws IOException {
+        ObraModel cached = models.get(name);
+        if (cached == null) {
+            File file = new File(plugin.getDataFolder(), "obras/" + name + ".obra.gz");
+            InputStream in = file.isFile() ? new FileInputStream(file)
+                    : plugin.getResource("obras/" + name + ".obra.gz");
+            if (in == null) {
+                throw new IOException("modelo " + name + " não encontrado");
+            }
+            cached = ObraModel.read(in);
+            models.put(name, cached);
+        }
+        return cached;
+    }
+
+    static long key(int x, int y, int z) {
+        return Block.getBlockKey(x, y, z);
+    }
+
+    static List<BlockData> states(ObraModel model) {
+        return model.palette().stream().map(Bukkit::createBlockData).toList();
+    }
+
+    private File backupFile(String obra, int stage) {
+        return new File(plugin.getDataFolder(), "obras-backup/" + obra + "-" + stage + ".gz");
+    }
+
+    /** Builds one stage. {@code evacuation} is where a player standing in the way is moved to. */
+    void build(String obra, ObraModel model, int stage, World world, int perTick, Location evacuation,
+               Runnable whenDone) {
+        List<ObraModel.Entry> entries = model.stages().get(stage);
+        Set<Long> ours = new HashSet<>();
+        for (int i = 0; i < stage; i++) {
+            model.stages().get(i).forEach(e -> ours.add(key(e.x(), e.y(), e.z())));
+        }
+        withChunks(world, entries, release -> {
+            File backup = backupFile(obra, stage);
+            if (!backup.isFile()) { // present when a restart interrupted this same stage
+                saveBackup(backup, world, entries);
+            }
+            place(world, entries, states(model), perTick, evacuation,
+                    block -> ours.contains(block.getBlockKey()) || replaceable(block), () -> {
+                        release.run();
+                        whenDone.run();
+                    });
+        });
+    }
+
+    /** Puts back what the stage replaced, except where players changed the building since. */
+    boolean undo(String obra, ObraModel model, int stage, World world, int perTick, Location evacuation,
+                 Runnable whenDone) throws IOException {
+        File backup = backupFile(obra, stage);
+        if (!backup.isFile()) {
+            return false;
+        }
+        ObraModel before = ObraModel.read(new FileInputStream(backup));
+        List<BlockData> built = states(model);
+        Map<Long, Material> expected = new LinkedHashMap<>();
+        model.stages().get(stage).forEach(e -> expected.put(key(e.x(), e.y(), e.z()),
+                built.get(e.state()).getMaterial()));
+        List<ObraModel.Entry> entries = before.stages().get(0).reversed();
+        withChunks(world, entries, release -> place(world, entries, states(before), perTick, evacuation,
+                block -> block.getType() == expected.get(block.getBlockKey()) || replaceable(block), () -> {
+                    release.run();
+                    if (!backup.delete()) {
+                        plugin.getLogger().warning("Não foi possível apagar " + backup);
+                    }
+                    whenDone.run();
+                }));
+        return true;
+    }
+
+    private boolean replaceable(Block block) {
+        return ObraItems.natural(block.getType())
+                && !(plugin.getCivsHook() != null && plugin.getCivsHook().isInRegion(block.getLocation()));
+    }
+
+    private void withChunks(World world, List<ObraModel.Entry> entries, Consumer<Runnable> action) {
+        Set<Long> keys = new HashSet<>();
+        entries.forEach(e -> keys.add(Chunk.getChunkKey(e.x() >> 4, e.z() >> 4)));
+        List<CompletableFuture<Chunk>> loads = new ArrayList<>();
+        keys.forEach(k -> loads.add(world.getChunkAtAsync((int) k.longValue(), (int) (k >> 32), true)));
+        CompletableFuture.allOf(loads.toArray(CompletableFuture[]::new)).thenRun(() ->
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    List<Chunk> chunks = loads.stream().map(CompletableFuture::join).toList();
+                    chunks.forEach(c -> c.addPluginChunkTicket(plugin));
+                    action.accept(() -> chunks.forEach(c -> c.removePluginChunkTicket(plugin)));
+                }));
+    }
+
+    private void saveBackup(File file, World world, List<ObraModel.Entry> entries) {
+        Map<String, Integer> palette = new LinkedHashMap<>();
+        Map<Long, ObraModel.Entry> before = new LinkedHashMap<>();
+        for (ObraModel.Entry e : entries) {
+            String state = world.getBlockAt(e.x(), e.y(), e.z()).getBlockData().getAsString();
+            int index = palette.computeIfAbsent(state, k -> palette.size());
+            before.putIfAbsent(key(e.x(), e.y(), e.z()), new ObraModel.Entry(e.x(), e.y(), e.z(), index));
+        }
+        try {
+            File dir = file.getParentFile();
+            if (!dir.isDirectory() && !dir.mkdirs()) {
+                throw new IOException("pasta " + dir);
+            }
+            new ObraModel(new ArrayList<>(palette.keySet()), List.of(new ArrayList<>(before.values())))
+                    .write(new FileOutputStream(file));
+        } catch (IOException e) {
+            plugin.getLogger().warning("Obra sem cópia para desfazer: " + e.getMessage());
+        }
+    }
+
+    private void place(World world, List<ObraModel.Entry> entries, List<BlockData> states, int perTick,
+                       Location evacuation, Predicate<Block> allowed, Runnable whenDone) {
+        List<Block> water = new ArrayList<>();
+        int[] next = {0};
+        Bukkit.getScheduler().runTaskTimer(plugin, timer -> {
+            int placed = 0;
+            // unchanged blocks are cheap, so they do not count towards the visible pace
+            for (int seen = 0; next[0] < entries.size() && placed < perTick && seen < perTick * 40; seen++) {
+                ObraModel.Entry e = entries.get(next[0]++);
+                Block block = world.getBlockAt(e.x(), e.y(), e.z());
+                BlockData data = states.get(e.state());
+                if (block.getBlockData().equals(data) || !allowed.test(block)) {
+                    continue;
+                }
+                if (data.getMaterial().isSolid()) {
+                    evacuate(world, block, evacuation);
+                }
+                block.setBlockData(data, false);
+                if (data.getMaterial() == Material.WATER) {
+                    water.add(block);
+                }
+                if (placed++ == 0) {
+                    world.playEffect(block.getLocation(), Effect.STEP_SOUND,
+                            data.getMaterial().isAir() ? Material.DIRT : data.getMaterial());
+                }
+            }
+            if (next[0] >= entries.size()) {
+                timer.cancel();
+                water.forEach(Block::fluidTick);
+                whenDone.run();
+            }
+        }, 1L, 1L);
+    }
+
+    private static void evacuate(World world, Block block, Location to) {
+        BoundingBox box = BoundingBox.of(block);
+        for (Player player : world.getPlayers()) {
+            if (player.getBoundingBox().overlaps(box)) {
+                player.teleport(to);
+                player.sendMessage("§eVocê estava no meio da obra e foi levado até o Mestre de Obras.");
+            }
+        }
+    }
+}

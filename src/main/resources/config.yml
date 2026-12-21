@@ -29,7 +29,7 @@ world-life:
     skip-in-towns: true   # não planta dentro de vilas/regiões do Civs
     replant-dropped:
       enabled: true
-      delay-seconds: 30   # sapling no chão vira árvore plantada depois disto
+      delay-seconds: 5    # sapling no chão vira árvore plantada depois disto
     natural-spread:
       enabled: true
       interval-seconds: 60
