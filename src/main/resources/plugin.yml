@@ -23,6 +23,14 @@ commands:
     description: Comandos principais do RPG Server
     usage: /rpg (abre a Central) [help|hub|menu|guide|journal|settings|quest|perks|profile|sync|reload]
     aliases: [rpgserver]
+  pvp:
+    description: Liga ou desliga o seu PvP pessoal
+    usage: /pvp [on|off|status]
+    aliases: [rpgpvp]
+  mundo:
+    description: Estação, eventos ativos e vilas abandonadas
+    usage: /mundo [evento <tipo>|estacao <nome>]
+    aliases: [world, eventos]
 
 permissions:
   rpg.admin:

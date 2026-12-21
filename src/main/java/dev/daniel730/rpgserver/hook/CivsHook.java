@@ -303,6 +303,76 @@ public final class CivsHook {
         return total;
     }
 
+    /** Snapshot of a Civs town for world-life features (center, radius, members). */
+    public record TownSnapshot(String name, org.bukkit.Location center, int radius, Set<UUID> members) { }
+
+    public List<TownSnapshot> listTowns() {
+        if (!ensureCivsReady()) {
+            return List.of();
+        }
+        return withCivs(() -> {
+            java.util.ArrayList<TownSnapshot> out = new java.util.ArrayList<>();
+            for (Town town : TownManager.getInstance().getTowns()) {
+                if (town == null || town.getLocation() == null || town.getLocation().getWorld() == null) {
+                    continue;
+                }
+                int radius = 25;
+                Object type = org.redcastlemedia.multitallented.civs.items.ItemManager.getInstance()
+                        .getItemType(town.getType());
+                if (type instanceof org.redcastlemedia.multitallented.civs.towns.TownType townType) {
+                    radius = townType.getBuildRadius();
+                }
+                out.add(new TownSnapshot(town.getName(), town.getLocation().clone(), radius,
+                        town.getRawPeople().entrySet().stream().filter(e -> e.getValue() == null || !e.getValue().contains("ally")).map(java.util.Map.Entry::getKey).collect(java.util.stream.Collectors.toSet())));
+            }
+            return (List<TownSnapshot>) out;
+        }, List.of());
+    }
+
+    /** Spawns a Civs YAML mob (bypasses town deny_mob_spawn). Returns null when unavailable. */
+    public org.bukkit.entity.LivingEntity spawnCivsMob(String mobId, org.bukkit.Location location) {
+        if (!ensureCivsReady() || mobId == null || location == null) {
+            return null;
+        }
+        return withCivs(() -> CustomMobManager.getInstance().spawn(mobId, location), null);
+    }
+
+    /** Name of the town at the location, or null. */
+    public String townNameAt(org.bukkit.Location location) {
+        if (!ensureCivsReady() || location == null) {
+            return null;
+        }
+        return withCivs(() -> {
+            Town town = TownManager.getInstance().getTownAt(location);
+            return town == null ? null : town.getName();
+        }, null);
+    }
+
+    /** Adds money to a town's bank (Civs). */
+    public boolean depositTownBank(String townName, double amount) {
+        if (!ensureCivsReady() || townName == null || amount <= 0) {
+            return false;
+        }
+        return withCivs(() -> {
+            Town town = TownManager.getInstance().getTown(townName);
+            if (town == null) {
+                return false;
+            }
+            town.setBankAccount(town.getBankAccount() + amount);
+            TownManager.getInstance().saveTown(town);
+            return true;
+        }, false);
+    }
+
+    /** True when the location is inside a Civs town or region (used to keep world-life features out of builds). */
+    public boolean isInTownOrRegion(org.bukkit.Location location) {
+        if (!ensureCivsReady() || location == null) {
+            return false;
+        }
+        return withCivs(() -> TownManager.getInstance().getTownAt(location) != null
+                || RegionManager.getInstance().getRegionAt(location) != null, false);
+    }
+
     /**
      * Returns true when the player belongs to a town (owner, member, or guest role in raw roster).
      * When {@code townName} is set, only that town matches.

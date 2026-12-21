@@ -46,6 +46,14 @@ import dev.daniel730.rpgserver.quest.QuestManager;
 import dev.daniel730.rpgserver.error.ErrorReportingConfig;
 import dev.daniel730.rpgserver.error.ErrorReportingManager;
 import dev.daniel730.rpgserver.util.MessageUtil;
+import dev.daniel730.rpgserver.world.AbandonmentService;
+import dev.daniel730.rpgserver.world.PvpToggleService;
+import dev.daniel730.rpgserver.world.SeasonService;
+import dev.daniel730.rpgserver.world.WorldEventService;
+import dev.daniel730.rpgserver.world.WorldLifeCommand;
+import dev.daniel730.rpgserver.world.WorldLifeStore;
+import dev.daniel730.rpgserver.world.WorldRewards;
+import dev.daniel730.rpgserver.world.ReforestationService;
 import org.bukkit.Bukkit;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
@@ -80,6 +88,12 @@ public final class RpgServerPlugin extends JavaPlugin {
     private LootTableService lootTableService;
     private MessageUtil messageUtil;
     private ErrorReportingManager errorReportingManager;
+    private ReforestationService reforestationService;
+    private PvpToggleService pvpToggleService;
+    private WorldLifeStore worldLifeStore;
+    private SeasonService seasonService;
+    private WorldEventService worldEventService;
+    private AbandonmentService abandonmentService;
 
     private CivsQuestListener civsQuestListener;
     private CivsInternalSkillListener civsInternalSkillListener;
@@ -163,6 +177,32 @@ public final class RpgServerPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new RebirthListener(this), this);
         registerIntegrationListeners();
 
+        reforestationService = new ReforestationService(this);
+        getServer().getPluginManager().registerEvents(reforestationService, this);
+        reforestationService.start();
+        pvpToggleService = new PvpToggleService(this);
+        getServer().getPluginManager().registerEvents(pvpToggleService, this);
+        if (getCommand("pvp") != null) {
+            getCommand("pvp").setExecutor(pvpToggleService);
+            getCommand("pvp").setTabCompleter(pvpToggleService);
+        }
+        worldLifeStore = new WorldLifeStore(this);
+        WorldRewards worldRewards = new WorldRewards(this);
+        seasonService = new SeasonService(this, worldLifeStore);
+        worldEventService = new WorldEventService(this, worldLifeStore, worldRewards);
+        abandonmentService = new AbandonmentService(this, worldLifeStore, worldRewards);
+        getServer().getPluginManager().registerEvents(seasonService, this);
+        getServer().getPluginManager().registerEvents(worldEventService, this);
+        getServer().getPluginManager().registerEvents(abandonmentService, this);
+        seasonService.start();
+        worldEventService.start();
+        abandonmentService.start();
+        if (getCommand("mundo") != null) {
+            WorldLifeCommand mundo = new WorldLifeCommand(seasonService, worldEventService, abandonmentService);
+            getCommand("mundo").setExecutor(mundo);
+            getCommand("mundo").setTabCompleter(mundo);
+        }
+
         errorReportingManager = new ErrorReportingManager(this);
         errorReportingManager.enable(new ErrorReportingConfig(getConfig()));
 
@@ -191,6 +231,21 @@ public final class RpgServerPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (reforestationService != null) {
+            reforestationService.stop();
+        }
+        if (seasonService != null) {
+            seasonService.stop();
+        }
+        if (worldEventService != null) {
+            worldEventService.stop();
+        }
+        if (abandonmentService != null) {
+            abandonmentService.stop();
+        }
+        if (worldLifeStore != null) {
+            worldLifeStore.save();
+        }
         if (errorReportingManager != null) {
             errorReportingManager.disable();
         }
@@ -241,6 +296,12 @@ public final class RpgServerPlugin extends JavaPlugin {
             hideHeartsPackService.start();
         }
         reregisterIntegrationListeners();
+        if (reforestationService != null) {
+            reforestationService.start();
+            seasonService.start();
+            worldEventService.start();
+            abandonmentService.start();
+        }
         if (errorReportingManager != null) {
             errorReportingManager.reload(new ErrorReportingConfig(getConfig()));
         }
