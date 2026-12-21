@@ -346,15 +346,10 @@ public final class PlayerHubGui {
                 messages.parse(config.getHubRpgQuestTreeTitle()),
                 List.of(messages.parse(config.getHubRpgQuestTreeLore())), true));
 
-        holder.mapAction(13, PlayerHubHolder.HubClick.command("/rpg perks"));
-        inventorySet(holder, content, 13, actionItem(Material.NETHER_STAR,
-                messages.parse(config.getHubRpgPerksTitle()),
-                List.of(messages.parse(config.getHubRpgPerksLore())), true));
-
-        holder.mapAction(15, PlayerHubHolder.HubClick.openSkillTree());
-        inventorySet(holder, content, 15, actionItem(Material.ENCHANTED_BOOK,
-                messages.parse("<light_purple><bold>Árvore de Perks</bold></light_purple>"),
-                List.of(messages.parse("<gray>Desbloqueie perks com Essência de Caminho.</gray>")), true));
+        holder.mapAction(13, PlayerHubHolder.HubClick.openSkillTree());
+        inventorySet(holder, content, 13, actionItem(Material.ENCHANTED_BOOK,
+                messages.parse("<light_purple><bold>Perks do Caminho</bold></light_purple>"),
+                List.of(messages.parse("<gray>O que cada perk faz e que quest o desbloqueia.</gray>")), true));
 
         holder.mapAction(17, PlayerHubHolder.HubClick.openCodex());
         inventorySet(holder, content, 17, actionItem(Material.MAP,

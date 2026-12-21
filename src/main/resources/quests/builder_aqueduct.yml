@@ -26,3 +26,4 @@ rewards:
   skill-xp:
     foraging: 200
   permission: rpg.quest.builder_aqueduct
+unlocks-perk: builder_pes_leves

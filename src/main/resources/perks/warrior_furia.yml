@@ -1,0 +1,11 @@
+id: warrior_furia
+name: "Fúria"
+description: "+1 de dano em cada golpe"
+archetype: warrior
+tier: 1
+requires:
+  - warrior_path
+type: attribute
+stat: attack_damage
+value: 1.0
+operation: add

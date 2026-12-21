@@ -1,0 +1,11 @@
+id: warrior_pele_de_aco
+name: "Pele de Aço"
+description: "+2 corações de vida máxima"
+archetype: warrior
+tier: 2
+requires:
+  - warrior_defesa_vila
+type: attribute
+stat: max_health
+value: 4.0
+operation: add

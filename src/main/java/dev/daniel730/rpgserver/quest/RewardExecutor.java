@@ -48,7 +48,9 @@ public final class RewardExecutor {
     }
 
     private void grantMoney(Player player, RewardDefinition rewards, List<String> summaryLines) {
-        double amount = rewards.getMoney() * plugin.getPluginConfig().getRewardMoneyMultiplier();
+        double perkBonus = plugin.getSkillTreeManager()
+                .getQuestMoneyBonus(plugin.getProfileManager().getOrCreate(player));
+        double amount = rewards.getMoney() * plugin.getPluginConfig().getRewardMoneyMultiplier() * (1 + perkBonus);
         if (amount <= 0 || !plugin.getVaultHook().isEnabled()) {
             return;
         }
@@ -146,6 +148,9 @@ public final class RewardExecutor {
             PerkDefinition perk = plugin.getSkillTreeManager().getPerk(perkId);
             String name = perk != null ? perk.getName() : perkId;
             summaryLines.add("<light_purple>✦</light_purple> <gold>Perk desbloqueado:</gold> <white>" + name + "</white>");
+            if (perk != null && !perk.getDescription().isBlank()) {
+                summaryLines.add("  <gray>" + perk.getDescription() + "</gray>");
+            }
         }
     }
 

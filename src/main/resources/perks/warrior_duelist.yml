@@ -1,9 +1,0 @@
-id: warrior_duelist
-name: "Duelista"
-archetype: warrior
-requires:
-  - hunt_frost_watchtower
-type: auraskills-stat
-stat: crit_chance
-value: 2.5
-operation: add

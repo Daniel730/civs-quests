@@ -24,3 +24,4 @@ rewards:
   skill-xp:
     foraging: 100
   permission: rpg.quest.builder_path
+unlocks-perk: builder_maos_de_pedreiro

@@ -1,9 +1,0 @@
-id: warrior_veteran
-name: "Veterano de Guerra"
-archetype: warrior
-requires:
-  - hunt_frost_watchtower
-type: auraskills-stat
-stat: toughness
-value: 3.0
-operation: add

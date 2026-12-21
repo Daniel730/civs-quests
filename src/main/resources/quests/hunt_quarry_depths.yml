@@ -28,3 +28,4 @@ rewards:
     foraging: 400
   permission: rpg.quest.hunt_quarry_depths
   lp-group: rpg-builder
+unlocks-perk: builder_cidadela

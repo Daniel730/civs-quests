@@ -1,0 +1,11 @@
+id: merchant_selo_da_guilda
+name: "Selo da Guilda"
+description: "-10% nos preços das lojas Civs dentro do território da tua vila (graduação)"
+archetype: merchant
+tier: 3
+requires:
+  - hunt_sunken_caravan
+type: civs-territorial
+stat: shop_discount
+value: 0.10
+operation: add

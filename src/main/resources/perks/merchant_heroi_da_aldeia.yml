@@ -1,0 +1,10 @@
+id: merchant_heroi_da_aldeia
+name: "Herói da Aldeia"
+description: "Aldeões fazem-te preços mais baratos"
+archetype: merchant
+tier: 1
+requires:
+  - merchant_path
+type: effect
+stat: hero_of_the_village
+value: 1

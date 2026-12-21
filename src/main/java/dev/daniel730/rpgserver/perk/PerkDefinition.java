@@ -8,7 +8,13 @@ public final class PerkDefinition {
 
     public enum PerkType {
         AURASKILLS_STAT("auraskills-stat"),
-        CIVS_TERRITORIAL("civs-territorial");
+        CIVS_TERRITORIAL("civs-territorial"),
+        /** Vanilla attribute modifier (stat = attribute key, e.g. max_health). */
+        ATTRIBUTE("attribute"),
+        /** Permanent potion effect (stat = effect key, value = level). */
+        EFFECT("effect"),
+        /** Extra share of quest money rewards (value 0.25 = +25%). */
+        QUEST_MONEY("quest-money");
 
         private final String yamlKey;
 
@@ -45,10 +51,20 @@ public final class PerkDefinition {
     private final String statKey;
     private final double value;
     private final String operation;
+    private final String description;
 
     public PerkDefinition(String id, String name, String archetype, String branch, int tier,
                           String exclusiveGroup, int essenceCost, List<String> requiredIds,
                           PerkType type, String statKey, double value, String operation) {
+        this(id, name, archetype, branch, tier, exclusiveGroup, essenceCost, requiredIds,
+                type, statKey, value, operation, "");
+    }
+
+    public PerkDefinition(String id, String name, String archetype, String branch, int tier,
+                          String exclusiveGroup, int essenceCost, List<String> requiredIds,
+                          PerkType type, String statKey, double value, String operation,
+                          String description) {
+        this.description = description == null ? "" : description;
         this.id = id;
         this.name = name;
         this.archetype = archetype == null ? "" : archetype;
@@ -109,5 +125,9 @@ public final class PerkDefinition {
 
     public String getOperation() {
         return operation;
+    }
+
+    public String getDescription() {
+        return description;
     }
 }

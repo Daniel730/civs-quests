@@ -2,11 +2,14 @@ package dev.daniel730.rpgserver.listener;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.profile.PlayerProfile;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 import java.io.File;
@@ -92,5 +95,26 @@ public final class PlayerProfileListener implements Listener {
         plugin.getQuestFeedbackService().hideBossBar(event.getPlayer());
         plugin.getQuestFeedbackService().hideScoreboard(event.getPlayer());
         plugin.getProfileManager().unloadProfile(event.getPlayer().getUniqueId());
+    }
+
+    // Morte e leite tiram os efeitos dos perks; volta a aplicá-los no tick seguinte.
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent event) {
+        reapplyPerksNextTick(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onConsume(PlayerItemConsumeEvent event) {
+        if (event.getItem().getType() == Material.MILK_BUCKET) {
+            reapplyPerksNextTick(event.getPlayer());
+        }
+    }
+
+    private void reapplyPerksNextTick(Player player) {
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (player.isOnline()) {
+                plugin.getSkillTreeManager().applyUnlockedPerks(player);
+            }
+        });
     }
 }

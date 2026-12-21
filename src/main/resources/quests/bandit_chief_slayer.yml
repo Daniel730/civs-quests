@@ -16,3 +16,4 @@ rewards:
   skill-xp:
     fighting: 1000
   permission: rpg.quest.bandit_chief_slayer
+unlocks-perk: warrior_passo_cacador
