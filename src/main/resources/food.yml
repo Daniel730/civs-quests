@@ -1,0 +1,114 @@
+# Alimentação e zonas de monstros. Depois de mudar: /rpg reload
+# hearts = corações extra; minutes = tempo jogado (parado enquanto o jogador está offline).
+
+enabled: true
+warn-minutes: 2
+
+# Comida normal: dá corações quando o jogador come com fome.
+simple:
+  hearts: 1
+  minutes: 20
+  materials: [BREAD, BAKED_POTATO, COOKED_BEEF, COOKED_PORKCHOP, COOKED_CHICKEN, COOKED_MUTTON, COOKED_RABBIT, COOKED_COD, COOKED_SALMON]
+
+# Itens que só existem para cozinhar banquetes.
+tokens:
+  carne_de_fera: {name: "Carne de Fera", model: beef, lore: "De monstros de elite e hordas. Usada no Banquete da Fera."}
+  tutano_do_rei: {name: "Tutano do Rei", model: bone_meal, lore: "Do chefe da semana. Usado no Banquete do Rei."}
+
+# ingredients: MATERIAL ou @id de um prato/token.
+# season: PRIMAVERA, VERAO, OUTONO ou INVERNO (só limita quando se cozinha).
+# inn: true = só no caldeirão dentro de uma Estalagem do Civs.
+# bonus: attack_damage e armor em pontos; movement_speed e block_break_speed em fração (0.10 = +10%).
+# regen-seconds: recupera meio coração a cada N segundos. immune: ventania e/ou nevasca.
+dishes:
+  ensopado_do_cacador:
+    name: "Ensopado do Caçador"
+    model: rabbit_stew
+    hearts: 2
+    minutes: 30
+    ingredients: {RABBIT: 1, CARROT: 1, POTATO: 1}
+    bonus: {attack_damage: 1}
+  merenda_do_pedreiro:
+    name: "Merenda do Pedreiro"
+    model: bread
+    hearts: 2
+    minutes: 30
+    ingredients: {BREAD: 1, EGG: 1, BEETROOT: 1}
+    bonus: {block_break_speed: 0.10}
+  torta_do_viajante:
+    name: "Torta do Viajante"
+    model: cookie
+    hearts: 2
+    minutes: 30
+    ingredients: {WHEAT: 2, APPLE: 1, SUGAR: 1}
+    bonus: {movement_speed: 0.10}
+  torta_de_mel:
+    name: "Torta de Mel"
+    model: honeycomb
+    hearts: 2
+    minutes: 30
+    season: PRIMAVERA
+    ingredients: {HONEY_BOTTLE: 1, WHEAT: 2, EGG: 1}
+    regen-seconds: 8
+  salada_de_verao:
+    name: "Salada de Verão"
+    model: melon_slice
+    hearts: 2
+    minutes: 30
+    season: VERAO
+    ingredients: {MELON_SLICE: 3, APPLE: 1, SWEET_BERRIES: 2}
+    bonus: {movement_speed: 0.05}
+    immune: [ventania]
+  sopa_de_abobora:
+    name: "Sopa de Abóbora"
+    model: pumpkin_pie
+    hearts: 2
+    minutes: 30
+    season: OUTONO
+    ingredients: {PUMPKIN: 1, BROWN_MUSHROOM: 1, MILK_BUCKET: 1}
+    bonus: {armor: 2}
+  caldeirada_de_inverno:
+    name: "Caldeirada de Inverno"
+    model: cooked_salmon
+    hearts: 2
+    minutes: 30
+    season: INVERNO
+    ingredients: {SALMON: 1, COD: 1, POTATO: 1}
+    bonus: {armor: 1}
+    immune: [nevasca]
+  banquete_da_fera:
+    name: "Banquete da Fera"
+    model: cooked_beef
+    hearts: 4
+    minutes: 40
+    inn: true
+    ingredients: {"@carne_de_fera": 1, "@ensopado_do_cacador": 1, BROWN_MUSHROOM: 2}
+    bonus: {attack_damage: 2}
+  banquete_do_rei:
+    name: "Banquete do Rei"
+    model: golden_apple
+    hearts: 4
+    minutes: 40
+    inn: true
+    ingredients: {"@tutano_do_rei": 1, "@torta_de_mel": 1, GOLDEN_APPLE: 1}
+    bonus: {armor: 4}
+    regen-seconds: 4
+
+# Entregue a quem ajudou no evento, além da recompensa do config.yml.
+event-drops:
+  horde: {carne_de_fera: 2}
+  boss: {tutano_do_rei: 1}
+
+# O Mercador Viajante sempre traz estes itens (preço em esmeraldas).
+merchant:
+  carne_de_fera: 8
+
+# Monstros mais fortes longe das vilas. Ligar só quando já houver pratos nos baús.
+monsters:
+  enabled: false
+  # A zona vai da distância indicada até a próxima, medida da borda da vila mais próxima.
+  zones:
+    selvagem: {from: 150, name: "§6Zona selvagem", health: 0.5, damage: 0.25, xp: 0.25, elite: 0}
+    mortal: {from: 600, name: "§4Zona mortal", health: 1.0, damage: 0.6, xp: 0.5, elite: 0.05}
+  nether-zone: selvagem
+  elite: {health: 1.0, scale: 1.3, drop: carne_de_fera}

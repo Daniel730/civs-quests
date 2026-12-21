@@ -2,6 +2,9 @@ package dev.daniel730.rpgserver;
 
 import dev.daniel730.rpgserver.command.RpgCommand;
 import dev.daniel730.rpgserver.config.PluginConfig;
+import dev.daniel730.rpgserver.food.FoodService;
+import dev.daniel730.rpgserver.food.KitchenMenu;
+import dev.daniel730.rpgserver.food.MonsterZones;
 import dev.daniel730.rpgserver.hook.AuraSkillsHook;
 import dev.daniel730.rpgserver.hook.ChestShopHook;
 import dev.daniel730.rpgserver.hook.CivsCustomMobHook;
@@ -13,6 +16,7 @@ import dev.daniel730.rpgserver.hook.SoftHookFactory;
 import dev.daniel730.rpgserver.hook.VaultHook;
 import dev.daniel730.rpgserver.hook.VeinMinerHook;
 import dev.daniel730.rpgserver.hud.ComposedHudService;
+import dev.daniel730.rpgserver.hud.HeartStackService;
 import dev.daniel730.rpgserver.hud.HideHeartsPackService;
 import dev.daniel730.rpgserver.listener.AuctionQuestListener;
 import dev.daniel730.rpgserver.listener.BukkitQuestListener;
@@ -82,6 +86,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private QuestFeedbackService questFeedbackService;
     private ComposedHudService composedHudService;
     private HideHeartsPackService hideHeartsPackService;
+    private HeartStackService heartStackService;
     private SkillTreeManager skillTreeManager;
     private DiscoveryRegistry discoveryRegistry;
     private DiscoveryService discoveryService;
@@ -99,6 +104,8 @@ public final class RpgServerPlugin extends JavaPlugin {
     private SeasonService seasonService;
     private WorldEventService worldEventService;
     private AbandonmentService abandonmentService;
+    private FoodService foodService;
+    private MonsterZones monsterZones;
 
     private CivsQuestListener civsQuestListener;
     private CivsInternalSkillListener civsInternalSkillListener;
@@ -161,6 +168,9 @@ public final class RpgServerPlugin extends JavaPlugin {
 
         composedHudService.start();
         hideHeartsPackService.start();
+        heartStackService = new HeartStackService(this);
+        getServer().getPluginManager().registerEvents(heartStackService, this);
+        heartStackService.start();
 
         chestShopHook.enable();
         civsCustomMobHook.enable();
@@ -210,6 +220,18 @@ public final class RpgServerPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(seasonService, this);
         getServer().getPluginManager().registerEvents(worldEventService, this);
         getServer().getPluginManager().registerEvents(abandonmentService, this);
+        foodService = new FoodService(this);
+        monsterZones = new MonsterZones(this, foodService);
+        KitchenMenu kitchenMenu = new KitchenMenu(this, foodService);
+        getServer().getPluginManager().registerEvents(foodService, this);
+        getServer().getPluginManager().registerEvents(monsterZones, this);
+        getServer().getPluginManager().registerEvents(kitchenMenu, this);
+        if (getCommand("comida") != null) {
+            getCommand("comida").setExecutor(kitchenMenu);
+            getCommand("comida").setTabCompleter(kitchenMenu);
+        }
+        foodService.start();
+        monsterZones.start();
         seasonService.start();
         worldEventService.start();
         abandonmentService.start();
@@ -262,6 +284,10 @@ public final class RpgServerPlugin extends JavaPlugin {
         if (abandonmentService != null) {
             abandonmentService.stop();
         }
+        if (foodService != null) {
+            monsterZones.stop();
+            foodService.stop();
+        }
         if (worldLifeStore != null) {
             worldLifeStore.save();
         }
@@ -276,6 +302,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         }
         if (hideHeartsPackService != null) {
             hideHeartsPackService.stop();
+        }
+        if (heartStackService != null) {
+            heartStackService.stop();
         }
         if (profileManager != null) {
             profileManager.saveAllSync();
@@ -314,6 +343,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         if (hideHeartsPackService != null) {
             hideHeartsPackService.start();
         }
+        if (heartStackService != null) {
+            heartStackService.start();
+        }
         reregisterIntegrationListeners();
         if (reforestationService != null) {
             reforestationService.start();
@@ -321,6 +353,8 @@ public final class RpgServerPlugin extends JavaPlugin {
             worldEventService.start();
             abandonmentService.start();
             newcomerService.start();
+            foodService.start();
+            monsterZones.start();
             obraService.start();
         }
         if (errorReportingManager != null) {
@@ -507,6 +541,18 @@ public final class RpgServerPlugin extends JavaPlugin {
 
     public PathTraitService getPathTraitService() {
         return pathTraitService;
+    }
+
+    public SeasonService getSeasonService() {
+        return seasonService;
+    }
+
+    public HeartStackService getHeartStackService() {
+        return heartStackService;
+    }
+
+    public FoodService getFoodService() {
+        return foodService;
     }
 
     public LootTableService getLootTableService() {

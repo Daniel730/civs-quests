@@ -32,6 +32,10 @@ commands:
     description: Estação, eventos ativos e vilas abandonadas
     usage: /mundo [evento <tipo>|estacao <nome>]
     aliases: [world, eventos]
+  comida:
+    description: Comidas ativas e receitas da cozinha da vila
+    usage: /comida
+    aliases: [food, cozinha]
   obra:
     description: Obras do reino, entregas e prévias
     usage: /obra
