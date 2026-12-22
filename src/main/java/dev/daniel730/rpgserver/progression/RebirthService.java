@@ -49,6 +49,9 @@ public final class RebirthService {
             profile.stripInProgressState(questId);
         }
         profile.setArchetype(null);
+        if (plugin.getCivsHook().isEnabled()) {
+            plugin.getCivsHook().syncPlayerClass(player, null);
+        }
         profile.setTrackedQuestId(null);
         profile.setUnlockedPerkIds(Set.of());
         profile.setLockedExclusiveGroups(Set.of());

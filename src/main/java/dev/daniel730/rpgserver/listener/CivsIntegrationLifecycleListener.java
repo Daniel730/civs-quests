@@ -33,6 +33,11 @@ public final class CivsIntegrationLifecycleListener implements Listener {
         if ("Civs".equals(event.getPlugin().getName())) {
             plugin.getCivsHook().refresh();
             plugin.reregisterCivsIntegrationListeners();
+            if (plugin.getPathTraitService() != null) {
+                for (org.bukkit.entity.Player online : org.bukkit.Bukkit.getOnlinePlayers()) {
+                    plugin.getPathTraitService().reapplyPathTraits(online);
+                }
+            }
         }
     }
 }

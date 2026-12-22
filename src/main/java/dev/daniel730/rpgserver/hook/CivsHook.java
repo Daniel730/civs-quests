@@ -952,6 +952,45 @@ public final class CivsHook {
             return manager.spawnForQuest(mobId, player.getLocation(), player.getUniqueId(), partyRadius) != null;
     }
 
+    public static String resolveCivsClassForArchetype(String archetype) {
+        if (archetype == null || archetype.isBlank()) {
+            return "default";
+        }
+        return switch (archetype.trim().toLowerCase(Locale.ROOT)) {
+            case "warrior", "guerreiro" -> "warrior";
+            case "merchant", "mercador" -> "merchant";
+            case "builder", "construtor" -> "builder";
+            default -> "default";
+        };
+    }
+
+    /**
+     * Synchronizes the player's Civs class with their RPG path via reflection so CI stays green before
+     * the companion Civs PR is merged. Returns true when syncExternalClass was invoked.
+     */
+    public boolean syncPlayerClass(Player player, String archetype) {
+        if (player == null || !isEnabled()) {
+            return false;
+        }
+        String targetClass = resolveCivsClassForArchetype(archetype);
+        try {
+            Class<?> managerClass = Class.forName("org.redcastlemedia.multitallented.civs.civclass.ClassManager");
+            Object manager = managerClass.getMethod("getInstance").invoke(null);
+            if (manager == null) {
+                return false;
+            }
+            managerClass.getMethod("syncExternalClass", Player.class, String.class)
+                    .invoke(manager, player, targetClass);
+            return true;
+        } catch (NoSuchMethodException | ClassNotFoundException ignored) {
+            return false;
+        } catch (Throwable error) {
+            plugin.getLogger().warning("Falha ao sincronizar classe Civs para " + player.getName()
+                    + ": " + error.getClass().getSimpleName() + " — " + error.getMessage());
+            return false;
+        }
+    }
+
     public static String territorialModifierId(String perkId) {
         if (perkId == null || perkId.isBlank()) {
             throw new IllegalArgumentException("perk id is required");
