@@ -187,15 +187,10 @@ public final class WorldEventService implements Listener {
     }
 
     static String hint(Location l, int fuzz) {
-        Location at = hinted(l, fuzz);
-        return fuzz > 0 ? "perto de X " + at.getBlockX() + ", Z " + at.getBlockZ()
-                : "em X " + at.getBlockX() + ", Y " + at.getBlockY() + ", Z " + at.getBlockZ();
-    }
-
-    /** The place the hint gives away: for a vague one, the rounded spot at no particular height. */
-    static Location hinted(Location l, int fuzz) {
-        return fuzz <= 0 ? l : new Location(l.getWorld(), Math.round(l.getBlockX() / (float) fuzz) * fuzz, Double.NaN,
-                Math.round(l.getBlockZ() / (float) fuzz) * fuzz);
+        int x = l.getBlockX();
+        int z = l.getBlockZ();
+        return fuzz > 0 ? "perto de X " + Math.round(x / (float) fuzz) * fuzz + ", Z "
+                + Math.round(z / (float) fuzz) * fuzz : "em X " + x + ", Y " + l.getBlockY() + ", Z " + z;
     }
 
     private int fuzz(Type type) {
@@ -206,8 +201,11 @@ public final class WorldEventService implements Listener {
         };
     }
 
-    /** The message with a button that leads where its text says, and no closer. */
-    private Component tracked(Type type, String msg, Location l) {
+    /**
+     * The message with a button that leads to the thing itself, even when its text is vague: a rounded
+     * spot can be 35 blocks away, at the foot of the cliff where the chest stands.
+     */
+    static Component tracked(Type type, String msg, Location l) {
         String label = switch (type) {
             case METEOR -> "Meteoro";
             case TREASURE -> "Baú do tesouro";
@@ -221,7 +219,7 @@ public final class WorldEventService implements Listener {
             case MERCHANT -> Color.LIME;
             case HORDE, BOSS -> Color.RED;
         };
-        return WaypointTrackerService.withButton(msg, label, hinted(l, fuzz(type)), color);
+        return WaypointTrackerService.withButton(msg, label, l, color);
     }
 
     // ---- scheduler ----------------------------------------------------------
@@ -808,6 +806,12 @@ public final class WorldEventService implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         String here = fmt(event.getBlock().getLocation());
+        for (String id : activeIds(Type.TREASURE)) {
+            if (here.equals(active().getString(id + ".loc"))) {
+                foundTreasure(id, event.getPlayer()); // broken instead of opened: the loot drops all the same
+                return;
+            }
+        }
         for (String id : activeIds(Type.METEOR)) {
             if (here.equals(active().getString(id + ".loc"))) {
                 Player p = event.getPlayer();
@@ -828,14 +832,17 @@ public final class WorldEventService implements Listener {
         String here = fmt(chest.getLocation());
         for (String id : activeIds(Type.TREASURE)) {
             if (here.equals(active().getString(id + ".loc"))) {
-                rewards.grant(p, typeCfg(Type.TREASURE).getConfigurationSection("reward"), 1.0,
-                        firstTownOf(p.getUniqueId()));
-                broadcast("§e✦ " + p.getName() + " encontrou o baú do tesouro!");
-                close(id);
-                store.saveIfDirty();
+                foundTreasure(id, p);
                 return;
             }
         }
+    }
+
+    private void foundTreasure(String id, Player p) {
+        rewards.grant(p, typeCfg(Type.TREASURE).getConfigurationSection("reward"), 1.0, firstTownOf(p.getUniqueId()));
+        broadcast("§e✦ " + p.getName() + " encontrou o baú do tesouro!");
+        close(id);
+        store.saveIfDirty();
     }
 
     // ---- entities lifecycle ------------------------------------------------------

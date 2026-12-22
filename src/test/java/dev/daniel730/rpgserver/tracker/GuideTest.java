@@ -11,7 +11,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-public class TrailPathTest {
+public class GuideTest {
 
     /** Solid up to {@code floorY}, open above, plus blocks placed or dug by each test. */
     private static final class Terrain implements TrailPath.Ground {
@@ -50,7 +50,16 @@ public class TrailPathTest {
     }
 
     private static List<Vector> trail(Terrain ground, Vector from, Vector to) {
-        return TrailPath.trail(ground, from, to, TrailPath.LENGTH, TrailPath.SPACING);
+        return follow(new Guide(() -> ground, to), from);
+    }
+
+    /** What a player who stands still sees once the search is over. */
+    private static List<Vector> follow(Guide guide, Vector from) {
+        List<Vector> trail = List.of();
+        for (int i = 0; i < 40; i++) {
+            trail = guide.ahead(from, Guide.LENGTH, Guide.SPACING);
+        }
+        return trail;
     }
 
     private static Vector last(List<Vector> trail) {
@@ -89,7 +98,7 @@ public class TrailPathTest {
     public void climbsStairs() {
         Terrain hill = new Terrain(63);
         for (int step = 0; step < 6; step++) {
-            hill.box(hill.placed, 4 + step, 64, -20, 60, 64 + step, 20);
+            hill.box(hill.placed, 4 + step, 64, -20, 120, 64 + step, 20);
         }
 
         assertEquals(70, last(trail(hill, new Vector(0.5, 64, 0.5), new Vector(100.5, 70, 0.5))).getY(), 0.01);
@@ -153,5 +162,104 @@ public class TrailPathTest {
     @Test
     public void whoIsHighInTheAirHasNoGroundTrail() {
         assertTrue(trail(new Terrain(63), new Vector(0.5, 120, 0.5), new Vector(100.5, 64, 0.5)).isEmpty());
+    }
+
+    /** Walks along the trail as it is drawn, and returns where that ends. */
+    private static Vector walk(Terrain ground, Vector from, Vector to) {
+        Guide guide = new Guide(() -> ground, to);
+        Vector at = from;
+        for (int i = 0; i < 600 && at.distance(to) >= 6; i++) {
+            List<Vector> trail = guide.ahead(at, Guide.LENGTH, Guide.SPACING);
+            if (!trail.isEmpty()) {
+                at = trail.get(0);
+            }
+        }
+        return at;
+    }
+
+    @Test
+    public void leadsOutOfADeadEndLongerThanTheTrail() {
+        Terrain valley = new Terrain(63);
+        valley.box(valley.placed, 40, 64, -40, 40, 80, 40);
+        valley.box(valley.placed, 5, 64, -40, 40, 80, -40);
+        valley.box(valley.placed, 5, 64, 40, 40, 80, 40);
+        Vector to = new Vector(60.5, 64, 0.5);
+
+        assertTrue(walk(valley, new Vector(-30.5, 64, 0.5), to).distance(to) < 6);
+    }
+
+    @Test
+    public void climbsToALedgeByItsFarSlope() {
+        Terrain cliff = new Terrain(63);
+        for (int step = 0; step < 20; step++) {
+            cliff.box(cliff.placed, 10, 64, step - 20, 30, 64 + step, step - 20);
+        }
+        cliff.box(cliff.placed, 10, 64, 0, 30, 83, 10);
+        Vector to = new Vector(12.5, 84, 5.5);
+
+        assertTrue(walk(cliff, new Vector(0.5, 64, 5.5), to).distance(to) < 6);
+    }
+
+    @Test
+    public void doesNotEndInAPitThatCannotBeClimbed() {
+        Terrain pit = new Terrain(63);
+        pit.box(pit.placed, 30, 64, -90, 34, 90, 90);
+        pit.box(pit.dug, 26, 61, -2, 29, 63, 2);
+
+        List<Vector> trail = trail(pit, new Vector(10.5, 64, 0.5), new Vector(60.5, 64, 0.5));
+
+        trail.forEach(at -> assertEquals(64, at.getY(), 0.01));
+    }
+
+    @Test
+    public void getsDownFromATreetop() {
+        Terrain tree = new Terrain(63);
+        tree.box(tree.placed, -2, 64, -2, 2, 68, 2);
+        Vector to = new Vector(40.5, 64, 0.5);
+
+        assertTrue(walk(tree, new Vector(0.5, 69, 0.5), to).distance(to) < 6);
+    }
+
+    @Test
+    public void aSolidTargetIsReachedFromItsSide() {
+        Terrain meteor = new Terrain(63);
+        meteor.box(meteor.placed, 29, 64, -1, 31, 66, 1);
+
+        assertTrue(last(trail(meteor, new Vector(10.5, 64, 0.5), new Vector(30.5, 64, 0.5))).getX() > 26);
+    }
+
+    @Test
+    public void keepsAwayFromTheEdgeOfAHole() {
+        Terrain hole = new Terrain(63);
+        hole.box(hole.dug, 5, 40, 1, 15, 63, 12);
+
+        List<Vector> trail = trail(hole, new Vector(0.5, 64, 0.5), new Vector(100.5, 64, 0.5));
+
+        assertTrue(last(trail).getX() > 16);
+        trail.stream().filter(at -> at.getX() > 5 && at.getX() < 16)
+                .forEach(at -> assertTrue("at the edge: " + at, at.getZ() < 0));
+    }
+
+    @Test
+    public void stillCrossesABridgeOneBlockWide() {
+        Terrain bridge = new Terrain(63);
+        bridge.box(bridge.dug, 5, 40, -60, 15, 63, -1);
+        bridge.box(bridge.dug, 5, 40, 1, 15, 63, 60);
+
+        assertTrue(last(trail(bridge, new Vector(0.5, 64, 0.5), new Vector(100.5, 64, 0.5))).getX() > 16);
+    }
+
+    @Test
+    public void saysWhenThereIsNoWayOnFoot() {
+        Terrain well = new Terrain(80);
+        well.box(well.dug, 0, 20, 0, 1, 90, 1);
+        Guide inWell = new Guide(() -> well, new Vector(100.5, 81, 0.5));
+        Guide outside = new Guide(() -> well, new Vector(100.5, 81, 20.5));
+
+        follow(inWell, new Vector(0.5, 20, 0.5));
+        follow(outside, new Vector(0.5, 81, 20.5));
+
+        assertTrue(inWell.noWay());
+        assertFalse(outside.noWay());
     }
 }

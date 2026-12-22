@@ -8,7 +8,7 @@ import org.bukkit.World;
 record Waypoint(String label, World world, double x, double y, double z, Color color, long expiresAt) {
 
     private static final double ARRIVED = 6;
-    private static final String ARROWS = "↑↗→↘↓↙←↖";
+    private static final String ARROWS = "⬆⬈➡⬊⬇⬋⬅⬉";
 
     boolean vague() {
         return Double.isNaN(y);
