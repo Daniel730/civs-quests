@@ -42,6 +42,10 @@ final class CivsDraft {
     private Design design;
     /** Where it goes, once chosen. */
     Spot spot;
+    /** Optional terraforming with block return before construction. */
+    boolean terraform;
+    /** Optional automatic path connecting the entrance to nearby buildings/roads. */
+    boolean autoPath;
 
     CivsDraft(Blueprint blueprint, Map<String, CivsLook> looks) {
         this(blueprint, looks, null, 0, Set.of());

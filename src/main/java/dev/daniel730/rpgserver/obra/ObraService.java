@@ -26,6 +26,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
@@ -675,9 +676,10 @@ public final class ObraService {
                 return;
             }
             Spot previous = work.placed ? spot(work) : null;
+            int tolerance = work.terraform ? Math.max(obra.tolerance(), ObraTerraform.MAX_SPREAD) : obra.tolerance();
             placement.start(player, new ObraPlacement.Request(obra.name(), shape, s -> paint(work.palette, s),
                     new ObraPlacement.Area(terrain, town.center().getBlockX(), town.center().getBlockZ(),
-                            town.radius() + obra.beyond(), obra.tolerance(), "fica fora do anel aberto da vila"),
+                            town.radius() + obra.beyond(), tolerance, "fica fora do anel aberto da vila"),
                     spots, suggestion, previous, at -> placed(player, work, obra, at)));
         });
     }
@@ -804,6 +806,9 @@ public final class ObraService {
         }
         if (stage.complete(work.paid)) {
             work.building = true;
+            if (work.done == 0 && work.terraform) {
+                work.terraformBy = player.getUniqueId();
+            }
             save();
             Bukkit.broadcast(Component.text("§6⚒ " + obra.name() + " §7(" + work.town + ")§f: a etapa §e"
                     + stage.name() + "§f está completa. A construção começou!"));
@@ -897,6 +902,11 @@ public final class ObraService {
         }
         int stage = work.done;
         try {
+            if (stage == 0 && work.terraform && !obra.wall() && obra.fixedTown() == null
+                    && builder.instance(work.key()) == null) {
+                buildWithTerraform(work, obra, stage);
+                return;
+            }
             instance(work, obra, model -> {
                 try {
                     if (model == null) {
@@ -918,6 +928,58 @@ public final class ObraService {
         } catch (IOException | RuntimeException e) {
             failed(work, e);
         }
+    }
+
+    private void buildWithTerraform(Work work, ObraDefinition obra, int stage) throws IOException {
+        ObraShape shape = ObraShape.of(builder.model(obra.model()));
+        Spot at = spot(work);
+        int reach = Math.max(shape.maxX() - shape.minX(), shape.maxZ() - shape.minZ()) / 2 + 3 + ObraTerraform.MARGIN;
+        ObraTerrain.scan(plugin, world(), work.x, work.z, reach, terrain -> {
+            try {
+                if (terrain == null) {
+                    throw new IOException("terreno indisponível");
+                }
+                ObraTerraform.Plan tfPlan = ObraTerraform.plan(shape.rect(at), at.y() - 1, terrain,
+                        ObraTerraform.MARGIN, shape.maxY() + 4);
+                tfPlan.targetHeights().forEach((k, targetY) ->
+                        terrain.setGround(ObraTerraform.columnX(k), ObraTerraform.columnZ(k), targetY));
+                ObraModel model = shape.settled(at, s -> s, terrain, obra.base());
+                builder.saveInstance(work.key(), model);
+                ObraModel painted = model.painted(s -> paint(work.palette, s));
+                Runnable runBuild = () -> builder.build(work.key(), painted, stage, world(), perTick(),
+                        evacuationPoint(work.town), () -> {
+                            running.remove(work.key());
+                            index(painted, stage);
+                            stageBuilt(work, obra, stage);
+                        });
+                if (!tfPlan.isEmpty()) {
+                    UUID recipient = work.terraformBy;
+                    builder.terraform(tfPlan.toModel(), world(), perTick(), evacuationPoint(work.town),
+                            tfPlan.filledDirt(), drops -> {
+                                if (!drops.isEmpty() && recipient != null) {
+                                    if (designer != null) {
+                                        designer.give(recipient, drops);
+                                    } else {
+                                        Player online = Bukkit.getPlayer(recipient);
+                                        if (online != null) {
+                                            drops.forEach(item -> ObraItems.give(online, item));
+                                        }
+                                    }
+                                    Player p = Bukkit.getPlayer(recipient);
+                                    if (p != null) {
+                                        int total = drops.stream().mapToInt(ItemStack::getAmount).sum();
+                                        p.sendMessage("§a⛏ Terraformação concluída! §f" + total
+                                                + " blocos escavados devolvidos (ou guardados em §b/obra caixa§f).");
+                                    }
+                                }
+                            }, runBuild);
+                } else {
+                    runBuild.run();
+                }
+            } catch (IOException | RuntimeException e) {
+                failed(work, e);
+            }
+        });
     }
 
     private void failed(Work work, Exception e) {
@@ -960,6 +1022,175 @@ public final class ObraService {
         }
         if (ball) {
             dragon.gathered();
+        }
+        if (level == 1 && !obra.wall() && work.autoPath) {
+            try {
+                ObraShape shape = obra.fixedTown() != null ? null : ObraShape.of(builder.model(obra.model()));
+                int r = shape == null ? 6 : Math.max(shape.maxX() - shape.minX(), shape.maxZ() - shape.minZ()) / 2;
+                ObraPather.Point entry = ObraPather.entrance(work.x, work.z, r, work.turns);
+                connectPath(null, world(), work.town, entry, ObraPather.Style.forPalette(work.palette));
+            } catch (IOException e) {
+                plugin.getLogger().warning("Caminho automático de " + work.key() + ": " + e.getMessage());
+            }
+        }
+    }
+
+    // ---- auto pather --------------------------------------------------------
+
+    void connectPath(Player requester, World targetWorld, String town, ObraPather.Point start,
+                     ObraPather.Style style) {
+        if (targetWorld == null || start == null) {
+            return;
+        }
+        int radius = ObraPather.DEFAULT_MAX_DISTANCE;
+        ObraTerrain.scan(plugin, targetWorld, start.x(), start.z(), radius + 4, terrain -> {
+            if (terrain == null) {
+                if (requester != null && requester.isOnline()) {
+                    requester.sendMessage("§cNão deu para ler o terreno para traçar o caminho.");
+                }
+                return;
+            }
+            plugin.getCivsHook().regionRects(targetWorld).forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
+            reserve(targetWorld, terrain);
+            if (designer != null) {
+                designer.reserve(targetWorld, terrain);
+            }
+            List<ObraPather.Point> goals = pathGoals(targetWorld, town, start);
+            if (goals.isEmpty()) {
+                if (requester != null && requester.isOnline()) {
+                    requester.sendMessage("§eNenhuma construção próxima encontrada para ligar um caminho.");
+                }
+                return;
+            }
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                List<ObraPather.Point> center = ObraPather.findPath(terrain, start, goals, radius);
+                ObraModel model = center.isEmpty() ? null : ObraPather.pave(center, terrain, style, 1);
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (model == null || model.stages().get(0).isEmpty()) {
+                        if (requester != null && requester.isOnline()) {
+                            requester.sendMessage("§eNão foi possível encontrar um caminho livre até outra construção.");
+                        }
+                        return;
+                    }
+                    String townKey = town == null || town.isBlank() ? targetWorld.getName() : town;
+                    String pathId = "path-" + townKey.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "_")
+                            + "-" + Long.toString(System.currentTimeMillis(), 36);
+                    try {
+                        builder.saveInstance(pathId, model);
+                        state.lastPath.put(townKey, pathId);
+                        save();
+                        Location ev = new Location(targetWorld, start.x() + 0.5,
+                                terrain.surface(start.x(), start.z()) + 1, start.z() + 0.5);
+                        builder.build(pathId, model, 0, targetWorld, Math.max(15, perTick()), ev, () -> {
+                            if (requester != null && requester.isOnline()) {
+                                requester.sendMessage("§a🛤 Caminho automático pronto (" + center.size()
+                                        + " blocos)! §7Desfaça com §f/obra caminhos desfazer§7.");
+                            }
+                        });
+                    } catch (IOException e) {
+                        plugin.getLogger().warning("Caminho automático " + pathId + ": " + e.getMessage());
+                    }
+                });
+            });
+        });
+    }
+
+    private List<ObraPather.Point> pathGoals(World targetWorld, String town, ObraPather.Point exclude) {
+        List<ObraPather.Point> goals = new ArrayList<>();
+        if (town != null && !town.isBlank()) {
+            TownSnapshot snap = town(town);
+            if (snap != null && snap.center().getWorld().equals(targetWorld)) {
+                ObraPather.Point center = new ObraPather.Point(snap.center().getBlockX(), snap.center().getBlockZ());
+                if (!center.equals(exclude)) {
+                    goals.add(center);
+                }
+            }
+            Location masterLoc = master(town);
+            if (masterLoc != null && masterLoc.getWorld().equals(targetWorld)) {
+                ObraPather.Point m = new ObraPather.Point(masterLoc.getBlockX(), masterLoc.getBlockZ());
+                if (!m.equals(exclude)) {
+                    goals.add(m);
+                }
+            }
+            for (Work w : state.works(town)) {
+                ObraDefinition o = obra(w.id);
+                if (o != null && w.placed && !o.wall()) {
+                    ObraPather.Point p = new ObraPather.Point(w.x, w.z);
+                    if (Math.hypot(p.x() - exclude.x(), p.z() - exclude.z()) >= 4) {
+                        goals.add(p);
+                    }
+                }
+            }
+        }
+        if (designer != null) {
+            goals.addAll(designer.buildingEntrances(targetWorld, town, exclude));
+        }
+        return goals;
+    }
+
+    void connectNearestPath(Player player, String town) {
+        if (!player.getWorld().equals(world()) && (town == null || town.isBlank())) {
+            player.sendMessage("§eVá até o mundo das obras para ligar caminhos.");
+            return;
+        }
+        ObraPather.Point here = new ObraPather.Point(player.getLocation().getBlockX(), player.getLocation().getBlockZ());
+        ObraPather.Style style = ObraPather.Style.VILLAGE;
+        player.sendMessage("§6🛤 Traçando caminho até a construção ou estrada mais próxima...");
+        connectPath(player, player.getWorld(), town, here, style);
+    }
+
+    String undoLastPath(Player player, String town) {
+        String townKey = town == null || town.isBlank() ? player.getWorld().getName() : town;
+        String pathId = state.lastPath.get(townKey);
+        if (pathId == null) {
+            return "§eNão há caminho automático recente para desfazer em " + townKey + ".";
+        }
+        try {
+            ObraModel model = builder.instance(pathId);
+            if (model == null) {
+                state.lastPath.remove(townKey);
+                save();
+                return "§eO registro do último caminho não foi encontrado.";
+            }
+            boolean started = builder.undo(pathId, model, List.of(model), 0, player.getWorld(),
+                    Math.max(15, perTick()), player.getLocation(), () -> {
+                        builder.dropInstance(pathId);
+                        state.lastPath.remove(townKey);
+                        save();
+                        if (player.isOnline()) {
+                            player.sendMessage("§a🛤 Último caminho automático desfeito.");
+                        }
+                    });
+            return started ? "§6🛤 Desfazendo o último caminho automático..." : "§eNão há backup para desfazer.";
+        } catch (IOException e) {
+            plugin.getLogger().warning("Desfazer caminho " + pathId + ": " + e.getMessage());
+            return "§cFalhou ao desfazer o caminho: " + e.getMessage();
+        }
+    }
+
+    void toggleTerraform(Player player, Work work) {
+        work.terraform = !work.terraform;
+        if (designer != null) {
+            designer.setPrefersTerraform(player, work.terraform);
+        }
+        save();
+    }
+
+    void toggleAutoPath(Player player, Work work) {
+        work.autoPath = !work.autoPath;
+        if (designer != null) {
+            designer.setPrefersAutoPath(player, work.autoPath);
+        }
+        save();
+    }
+
+    boolean prefersAutoPath(Player player) {
+        return designer != null && designer.prefersAutoPath(player);
+    }
+
+    void togglePrefersAutoPath(Player player) {
+        if (designer != null) {
+            designer.setPrefersAutoPath(player, !designer.prefersAutoPath(player));
         }
     }
 

@@ -33,6 +33,9 @@ final class CivsJobs {
         String icon;
         boolean replaces;
         boolean reform;        // same Civs building with another look: nothing to register
+        boolean terraform;
+        boolean autoPath;
+        String style;
         /** Job of the ready-made building that stood there. */
         String old;
         /** Little buildings only: the town it belongs to, who lives there and where they stand ("x,y,z,yaw"). */
@@ -107,6 +110,9 @@ final class CivsJobs {
         job.old = s.getString("old");
         job.replaces = s.getBoolean("replaces");
         job.reform = s.getBoolean("reform");
+        job.terraform = s.getBoolean("terraform");
+        job.autoPath = s.getBoolean("auto-path");
+        job.style = s.getString("style");
         job.town = s.getString("town");
         job.who = s.getString("who");
         job.post = s.getString("post");
@@ -147,6 +153,9 @@ final class CivsJobs {
             s.set("old", job.old);
             s.set("replaces", job.replaces);
             s.set("reform", job.reform);
+            s.set("terraform", job.terraform ? true : null);
+            s.set("auto-path", job.autoPath ? true : null);
+            s.set("style", job.style);
             s.set("town", job.town);
             s.set("who", job.who);
             s.set("post", job.post);

@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /** What every town chose to build, how far it got and what its people did (plugins/RPGServer/obras-state.yml). */
 final class ObraState {
@@ -26,6 +27,9 @@ final class ObraState {
         int z;
         int turns;            // clockwise quarter turns
         boolean placed;       // has a place; before that it is only a choice of look
+        boolean terraform;    // optionally level ground and return excavated blocks
+        boolean autoPath;     // optionally connect entrance with automatic road
+        UUID terraformBy;     // player who requested terraforming, to receive excavated blocks
         int done;             // finished stages
         boolean building;     // stage {@code done} is paid and being placed
         String repainting;    // palette the blocks had, while they are being swapped for the new one
@@ -78,6 +82,8 @@ final class ObraState {
     final Map<String, Map<String, Double>> pendingXp = new LinkedHashMap<>();
     /** Shenlong already granted the wish. */
     boolean endOpen;
+    /** Last auto-path id per town so /obra caminhos desfazer survives restarts. */
+    final Map<String, String> lastPath = new LinkedHashMap<>();
     private boolean dirty;
 
     ObraState(File file) {
@@ -103,6 +109,9 @@ final class ObraState {
             }
         }
         endOpen = y.getBoolean("end-open");
+        for (String town : keys(y, "last-path")) {
+            lastPath.put(town, y.getString("last-path/" + town));
+        }
         for (String id : keys(y, "pending-xp")) {
             pendingXp.put(id, values(y.getConfigurationSection("pending-xp"), id));
         }
@@ -123,6 +132,10 @@ final class ObraState {
         w.z = s.getInt("z");
         w.turns = s.getInt("turns");
         w.placed = s.getBoolean("placed");
+        w.terraform = s.getBoolean("terraform");
+        w.autoPath = s.getBoolean("auto-path");
+        String tfBy = s.getString("terraform-by");
+        w.terraformBy = tfBy == null || tfBy.isBlank() ? null : UUID.fromString(tfBy);
         w.done = s.getInt("done");
         w.building = s.getBoolean("building");
         w.repainting = s.getString("repainting");
@@ -206,6 +219,9 @@ final class ObraState {
             y.set(path + "z", w.z);
             y.set(path + "turns", w.turns);
             y.set(path + "placed", w.placed);
+            y.set(path + "terraform", w.terraform ? true : null);
+            y.set(path + "auto-path", w.autoPath ? true : null);
+            y.set(path + "terraform-by", w.terraformBy == null ? null : w.terraformBy.toString());
             y.set(path + "done", w.done);
             y.set(path + "building", w.building);
             y.set(path + "repainting", w.repainting);
@@ -222,6 +238,7 @@ final class ObraState {
             y.set(path + "feast", b.feast == 0 ? null : b.feast);
         });
         pendingXp.forEach((id, xp) -> xp.forEach((k, v) -> y.set("pending-xp/" + id + "/" + k, v)));
+        lastPath.forEach((town, id) -> y.set("last-path/" + town, id));
         y.set("end-open", endOpen ? true : null);
         y.save(file);
         dirty = false;

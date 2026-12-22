@@ -1,0 +1,115 @@
+package dev.daniel730.rpgserver.obra;
+
+import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
+import dev.daniel730.rpgserver.obra.ObraShape.Rect;
+import org.bukkit.Material;
+import org.junit.Test;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+public class ObraTerraformTest {
+
+    @Test
+    public void flatGroundProducesEmptyPlan() {
+        ObraTerrain terrain = new ObraTerrain(-10, -10, 21);
+        for (int x = -10; x <= 10; x++) {
+            for (int z = -10; z <= 10; z++) {
+                terrain.set(x, z, 64, 64, false);
+            }
+        }
+        ObraTerraform.Plan plan = ObraTerraform.plan(new Rect(-2, -2, 2, 2), 64, terrain, ObraTerraform.MARGIN, 6);
+        assertTrue(plan.isEmpty());
+        assertEquals(0, plan.filledDirt());
+        assertTrue(plan.targetHeights().isEmpty());
+    }
+
+    @Test
+    public void slopedHillLevelsFootprintAndBlendsApronOneToOne() {
+        ObraTerrain terrain = new ObraTerrain(-12, -12, 25);
+        for (int x = -12; x <= 12; x++) {
+            for (int z = -12; z <= 12; z++) {
+                int h = 64 + x; // steep hill rising west -> east
+                terrain.set(x, z, h, h, false);
+            }
+        }
+        // Mark one column as already taken by another building
+        terrain.set(0, 0, 64, 64, true);
+
+        Rect footprint = new Rect(-2, -2, 2, 2);
+        ObraTerraform.Plan plan = ObraTerraform.plan(footprint, 64, terrain, 4, 5);
+        assertFalse(plan.isEmpty());
+        assertTrue(plan.filledDirt() > 0);
+
+        // Taken column (0,0) must not be touched
+        assertFalse(plan.targetHeights().containsKey(ObraTerraform.columnKey(0, 0)));
+
+        // Inside footprint, non-taken columns are leveled to 64
+        assertEquals(Integer.valueOf(64), plan.targetHeights().get(ObraTerraform.columnKey(2, 0)));
+        assertEquals(Integer.valueOf(64), plan.targetHeights().get(ObraTerraform.columnKey(-2, 0)));
+
+        // Every apron column at distance d satisfies |targetY - 64| <= d
+        for (Map.Entry<Long, Integer> e : plan.targetHeights().entrySet()) {
+            int x = ObraTerraform.columnX(e.getKey());
+            int z = ObraTerraform.columnZ(e.getKey());
+            int dx = Math.max(0, Math.max(footprint.minX() - x, x - footprint.maxX()));
+            int dz = Math.max(0, Math.max(footprint.minZ() - z, z - footprint.maxZ()));
+            int d = Math.max(dx, dz);
+            assertTrue("apron too steep at " + x + "," + z + ": " + e.getValue(),
+                    Math.abs(e.getValue() - 64) <= d);
+        }
+
+        // High east side must have air cut above groundY
+        assertEquals(ObraGrid.AIR, plan.blocks().get(new Pos(2, 65, 0)));
+        // Low west side must be filled with dirt up to groundY
+        assertEquals("dirt", plan.blocks().get(new Pos(-2, 64, 0)));
+    }
+
+    @Test
+    public void excavatedDropMappingCoversNaturalBlocksAndIgnoresPlants() {
+        assertEquals(new ObraTerraform.Drop(Material.DIRT, 1), ObraTerraform.excavatedDrop(Material.GRASS_BLOCK));
+        assertEquals(new ObraTerraform.Drop(Material.DIRT, 1), ObraTerraform.excavatedDrop(Material.PODZOL));
+        assertEquals(new ObraTerraform.Drop(Material.DIRT, 1), ObraTerraform.excavatedDrop(Material.DIRT_PATH));
+        assertEquals(new ObraTerraform.Drop(Material.MUD, 1), ObraTerraform.excavatedDrop(Material.MUD));
+        assertEquals(new ObraTerraform.Drop(Material.COBBLESTONE, 1), ObraTerraform.excavatedDrop(Material.STONE));
+        assertEquals(new ObraTerraform.Drop(Material.COBBLED_DEEPSLATE, 1),
+                ObraTerraform.excavatedDrop(Material.DEEPSLATE));
+        assertEquals(new ObraTerraform.Drop(Material.CLAY_BALL, 4), ObraTerraform.excavatedDrop(Material.CLAY));
+        assertEquals(new ObraTerraform.Drop(Material.RAW_IRON, 1), ObraTerraform.excavatedDrop(Material.IRON_ORE));
+        assertEquals(new ObraTerraform.Drop(Material.COAL, 1),
+                ObraTerraform.excavatedDrop(Material.DEEPSLATE_COAL_ORE));
+        assertEquals(new ObraTerraform.Drop(Material.DIAMOND, 1), ObraTerraform.excavatedDrop(Material.DIAMOND_ORE));
+        assertEquals(new ObraTerraform.Drop(Material.EMERALD, 1), ObraTerraform.excavatedDrop(Material.EMERALD_ORE));
+        assertNotNull(ObraTerraform.excavatedDrop(Material.OAK_LOG));
+        assertNull(ObraTerraform.excavatedDrop(Material.OAK_LEAVES));
+        assertNull(ObraTerraform.excavatedDrop(Material.SHORT_GRASS));
+        assertNull(ObraTerraform.excavatedDrop(Material.POPPY));
+        assertNull(ObraTerraform.excavatedDrop(Material.AIR));
+        assertNull(ObraTerraform.excavatedDrop(Material.WATER));
+        assertNull(ObraTerraform.excavatedDrop(Material.LAVA));
+    }
+
+    @Test
+    public void netExcavatedAmountsOffsetsFilledDirtWithoutDupes() {
+        Map<Material, Integer> raw = new LinkedHashMap<>();
+        raw.put(Material.DIRT, 10);
+        raw.put(Material.COBBLESTONE, 7);
+        raw.put(Material.RAW_IRON, 2);
+
+        Map<Material, Integer> net = ObraTerraform.netExcavatedAmounts(raw, 6);
+        assertEquals(Integer.valueOf(4), net.get(Material.DIRT));
+        assertEquals(Integer.valueOf(7), net.get(Material.COBBLESTONE));
+        assertEquals(Integer.valueOf(2), net.get(Material.RAW_IRON));
+
+        Map<Material, Integer> netZero = ObraTerraform.netExcavatedAmounts(raw, 50);
+        assertFalse("filledDirt >= excavatedDirt must yield no dirt", netZero.containsKey(Material.DIRT));
+        assertEquals(Integer.valueOf(7), netZero.get(Material.COBBLESTONE));
+        assertEquals(Integer.valueOf(2), netZero.get(Material.RAW_IRON));
+    }
+}
