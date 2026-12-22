@@ -258,6 +258,8 @@ public final class ObraListener implements Listener, TabExecutor {
             String town = service.townFor(player);
             if (args.length > 0 && args[0].equalsIgnoreCase("mestre")) {
                 player.sendMessage(moveMaster(player));
+            } else if (args.length > 0 && args[0].equalsIgnoreCase("caminhos")) {
+                caminhos(player, town, args);
             } else if (args.length > 0 && args[0].equalsIgnoreCase("pequenas") && designer.enabled()) {
                 menu.openSmall(player, town);
             } else {
@@ -291,6 +293,26 @@ public final class ObraListener implements Listener, TabExecutor {
             }
         }
         return true;
+    }
+
+    private void caminhos(Player player, String town, String[] args) {
+        if (town != null && !town.isBlank()
+                && !service.mayChoose(player, town)
+                && !plugin.getCivsHook().isTownMember(player, town)) {
+            player.sendMessage("§cSó membros ou o dono de " + town + " gerenciam caminhos aqui.");
+            return;
+        }
+        String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "conectar";
+        switch (sub) {
+            case "conectar" -> service.connectNearestPath(player, town);
+            case "desfazer" -> player.sendMessage(service.undoLastPath(player, town));
+            case "auto" -> {
+                service.togglePrefersAutoPath(player);
+                player.sendMessage("§a🛤 Caminhos automáticos: "
+                        + (service.prefersAutoPath(player) ? "§aLIGADO" : "§7DESLIGADO"));
+            }
+            default -> player.sendMessage("§eUse: /obra caminhos <conectar | desfazer | auto>");
+        }
     }
 
     private String moveMaster(Player player) {
@@ -351,10 +373,11 @@ public final class ObraListener implements Listener, TabExecutor {
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         boolean admin = sender.hasPermission("rpg.admin");
         List<String> options = switch (args.length) {
-            case 1 -> Stream.of("mestre", "cancelar", "pequenas", "modelos", "caixa", "desmontar", "admin")
-                    .filter(o -> o.equals("mestre") || o.equals("cancelar")
+            case 1 -> Stream.of("mestre", "caminhos", "cancelar", "pequenas", "modelos", "caixa", "desmontar", "admin")
+                    .filter(o -> o.equals("mestre") || o.equals("caminhos") || o.equals("cancelar")
                             || (o.equals("admin") ? admin : designer.enabled())).toList();
-            case 2 -> admin ? List.of("por", "concluir", "desfazer", "end") : List.<String>of();
+            case 2 -> args[0].equalsIgnoreCase("caminhos") ? List.of("conectar", "desfazer", "auto")
+                    : admin ? List.of("por", "concluir", "desfazer", "end") : List.<String>of();
             case 3 -> !admin ? List.<String>of() : args[1].equalsIgnoreCase("end") ? List.of("abrir", "fechar")
                     : service.towns().stream().map(t -> t.name()).toList();
             case 4 -> admin ? service.obras().stream().map(ObraDefinition::id).toList() : List.<String>of();

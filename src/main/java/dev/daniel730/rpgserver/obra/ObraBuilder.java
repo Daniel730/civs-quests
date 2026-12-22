@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import org.bukkit.inventory.ItemStack;
 
 /** Places the blocks of a stage a few per tick, keeping what was there so it can be undone. */
 final class ObraBuilder {
@@ -135,6 +136,29 @@ final class ObraBuilder {
     void build(String obra, ObraModel model, int stage, World world, int perTick, Location evacuation,
                Runnable whenDone) {
         build(obra, model, stage, world, perTick, evacuation, false, whenDone);
+    }
+
+    /**
+     * Applies terraforming edits without writing a backup file so dismantling the building later leaves
+     * the leveled ground intact and cannot dupe excavated blocks. Returns net excavated drops via {@code onDrops}.
+     */
+    void terraform(ObraModel model, World world, int perTick, Location evacuation, int filledDirt,
+                   Consumer<List<ItemStack>> onDrops, Runnable whenDone) {
+        List<ObraModel.Entry> entries = model.stages().get(0);
+        if (entries.isEmpty()) {
+            onDrops.accept(List.of());
+            whenDone.run();
+            return;
+        }
+        withChunks(world, entries, release -> {
+            List<ItemStack> drops = ObraTerraform.collectExcavatedDrops(world, model.blocks(), filledDirt,
+                    this::replaceable);
+            place(world, entries, states(model), perTick, evacuation, this::replaceable, () -> {
+                release.run();
+                onDrops.accept(drops);
+                whenDone.run();
+            });
+        });
     }
 
     /** {@code over}: the place was cleared for it, so whatever stands there gives way. */

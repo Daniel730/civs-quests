@@ -26,6 +26,7 @@ final class ObraTerrain {
     private final int[] surface;   // highest ground or water block
     private final int[] floor;     // highest ground block, under the water
     private final boolean[] taken;
+    private final boolean[] road;
     private int[] takenSum;
 
     ObraTerrain(int x0, int z0, int size) {
@@ -35,6 +36,7 @@ final class ObraTerrain {
         this.surface = new int[size * size];
         this.floor = new int[size * size];
         this.taken = new boolean[size * size];
+        this.road = new boolean[size * size];
     }
 
     /** Reads the world without blocking the server and hands the result over on the main thread. */
@@ -89,6 +91,7 @@ final class ObraTerrain {
                     y--;
                 }
                 set(x, z, y, Math.max(y, water), built);
+                setRoad(x, z, !built && y > bottom && chunk.getBlockType(i, y, j) == Material.DIRT_PATH);
             }
         }
     }
@@ -127,6 +130,26 @@ final class ObraTerrain {
 
     boolean water(int x, int z) {
         return surface(x, z) > floor(x, z);
+    }
+
+    void setRoad(int x, int z, boolean isRoad) {
+        if (inside(x, z)) {
+            road[at(x, z)] = isRoad;
+        }
+    }
+
+    boolean road(int x, int z) {
+        return inside(x, z) && road[at(x, z)];
+    }
+
+    void setGround(int x, int z, int y) {
+        if (inside(x, z)) {
+            int idx = at(x, z);
+            floor[idx] = y;
+            surface[idx] = y;
+            taken[idx] = false;
+            takenSum = null;
+        }
     }
 
     boolean taken(int x, int z) {

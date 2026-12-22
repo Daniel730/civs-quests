@@ -162,7 +162,19 @@ final class CivsDesignMenu {
         button(holder, 48, item(Material.FIREWORK_ROCKET, "§6Surpreenda-me", List.of(
                 "§7Sorteia estilo, blocos, cor e planta")), change(player, draft, () ->
                         draft.surprise(ThreadLocalRandom.current())));
+        button(holder, 49, terraformButton(draft.terraform), shift -> {
+            draft.terraform = !draft.terraform;
+            designer.setPrefersTerraform(player, draft.terraform);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.3f);
+            openDesign(player, draft);
+        });
         button(holder, 50, item(Material.CHEST, "§eMaterial e preço", List.of()), shift -> openBill(player, draft));
+        button(holder, 51, autoPathButton(draft.autoPath), shift -> {
+            draft.autoPath = !draft.autoPath;
+            designer.setPrefersAutoPath(player, draft.autoPath);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.3f);
+            openDesign(player, draft);
+        });
         if (draft.old == null) {
             button(holder, 52, item(Material.COMPASS, "§bPedir sugestão ao mestre", List.of(
                     "§7Mostra o holograma no melhor lugar livre")), shift -> designer.place(player, draft, true));
@@ -171,6 +183,23 @@ final class CivsDesignMenu {
                 : "§aVer no lugar da antiga", List.of("§7Um holograma aparece só para você.",
                 "§7Lá também dá para trocar de planta.")), shift -> designer.place(player, draft, false));
         player.openInventory(holder.getInventory());
+    }
+
+    private static ItemStack terraformButton(boolean on) {
+        return chosen(item(Material.IRON_SHOVEL, "§eTerraformar terreno: " + (on ? "§aLIGADO" : "§7DESLIGADO"), List.of(
+                "§7Nivela o terreno e suaviza a borda",
+                "§7para evitar desnível na construção.",
+                "§7Os blocos escavados voltam para você",
+                "§7(ou ficam em §b/obra caixa§7).",
+                "§8Clique para alternar")), on);
+    }
+
+    private static ItemStack autoPathButton(boolean on) {
+        return chosen(item(Material.DIRT_PATH, "§eCaminhos automáticos: " + (on ? "§aLIGADO" : "§7DESLIGADO"), List.of(
+                "§7Liga a entrada às construções ou",
+                "§7estradas próximas automaticamente.",
+                "§7Dá para desfazer com §f/obra caminhos desfazer§7.",
+                "§8Clique para alternar")), on);
     }
 
     private Consumer<Boolean> change(Player player, CivsDraft draft, Runnable change) {
@@ -223,6 +252,18 @@ final class CivsDesignMenu {
         }
         double balance = plugin.getVaultHook().getBalance(player);
         boolean ready = bill.covered() && balance >= coins;
+        button(holder, 48, terraformButton(draft.terraform), shift -> {
+            draft.terraform = !draft.terraform;
+            designer.setPrefersTerraform(player, draft.terraform);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.3f);
+            openBill(player, draft);
+        });
+        button(holder, 51, autoPathButton(draft.autoPath), shift -> {
+            draft.autoPath = !draft.autoPath;
+            designer.setPrefersAutoPath(player, draft.autoPath);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.3f);
+            openBill(player, draft);
+        });
         holder.getInventory().setItem(49, item(Material.GOLD_NUGGET, coins == 0 ? "§aSem custo em moedas"
                 : "§6" + coins + " moedas", List.of("§7Você tem " + (int) balance + ".",
                 draft.reform() ? "§7Inclui " + designer.config().getInt("reform-price", 50) + " da reforma."

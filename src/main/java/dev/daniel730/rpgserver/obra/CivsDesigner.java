@@ -71,6 +71,9 @@ public final class CivsDesigner {
     private final CivsDesignMenu menu;
     /** "style|palette|colour" of the player's last building. */
     private final NamespacedKey lastKey;
+    /** Player preferences for optional terraforming and automatic paths (0/1). */
+    private final NamespacedKey terraformKey;
+    private final NamespacedKey autoPathKey;
     private final Map<UUID, CivsDraft> drafts = new HashMap<>();
     /** Blocks of the generated buildings by world. */
     private final Map<String, Map<Long, Material>> built = new HashMap<>();
@@ -87,6 +90,8 @@ public final class CivsDesigner {
         this.builder = new ObraBuilder(plugin);
         this.menu = new CivsDesignMenu(plugin, this);
         this.lastKey = new NamespacedKey(plugin, "construcao_visual");
+        this.terraformKey = new NamespacedKey(plugin, "obra_terraform");
+        this.autoPathKey = new NamespacedKey(plugin, "obra_autopath");
         obras.use(this);
     }
 
@@ -196,8 +201,46 @@ public final class CivsDesigner {
             Arrays.stream(CivsStyle.values()).filter(s -> s.name().equals(last[0])).findFirst()
                     .ifPresent(style -> draft.choose(style, last[1], last[2]));
         }
+        draft.terraform = prefersTerraform(player);
+        draft.autoPath = prefersAutoPath(player);
         drafts.put(player.getUniqueId(), draft);
         return draft;
+    }
+
+    boolean prefersTerraform(Player player) {
+        return player.getPersistentDataContainer().getOrDefault(terraformKey, PersistentDataType.BYTE, (byte) 0) == 1;
+    }
+
+    void setPrefersTerraform(Player player, boolean value) {
+        player.getPersistentDataContainer().set(terraformKey, PersistentDataType.BYTE, (byte) (value ? 1 : 0));
+    }
+
+    boolean prefersAutoPath(Player player) {
+        return player.getPersistentDataContainer().getOrDefault(autoPathKey, PersistentDataType.BYTE, (byte) 0) == 1;
+    }
+
+    void setPrefersAutoPath(Player player, boolean value) {
+        player.getPersistentDataContainer().set(autoPathKey, PersistentDataType.BYTE, (byte) (value ? 1 : 0));
+    }
+
+    List<ObraPather.Point> buildingEntrances(World world, String town, ObraPather.Point exclude) {
+        if (state == null || world == null) {
+            return List.of();
+        }
+        List<ObraPather.Point> out = new ArrayList<>();
+        for (Job job : state.jobs.values()) {
+            if (job.active() || !world.getName().equals(job.world)) {
+                continue;
+            }
+            if (town != null && !town.isEmpty() && job.town != null && !town.equalsIgnoreCase(job.town)) {
+                continue;
+            }
+            ObraPather.Point p = ObraPather.entrance(job.x, job.z, job.radius, job.turns);
+            if (!p.equals(exclude)) {
+                out.add(p);
+            }
+        }
+        return out;
     }
 
     void forget(Player player) {
@@ -389,7 +432,7 @@ public final class CivsDesigner {
     }
 
     /** Hands things over; what does not fit waits in the player's crate. */
-    private void give(UUID owner, Collection<ItemStack> items) {
+    void give(UUID owner, Collection<ItemStack> items) {
         Player player = Bukkit.getPlayer(owner);
         List<ItemStack> left = new ArrayList<>();
         for (ItemStack item : items) {
@@ -457,7 +500,8 @@ public final class CivsDesigner {
             }
             survey(world, terrain, draft);
             int r = draft.spec.radius();
-            int tolerance = r <= 3 ? 4 : 8; // level places come first anyway
+            int baseTolerance = r <= 3 ? 4 : 8; // level places come first anyway
+            int tolerance = draft.terraform ? Math.max(baseTolerance, ObraTerraform.MAX_SPREAD) : baseTolerance;
             ObraPlacement.Area area = new ObraPlacement.Area(terrain, cx, cz, reach, tolerance,
                     wholeTown ? "fica fora da vila" : "está longe demais, chegue mais perto");
             if (draft.old != null) {
@@ -609,6 +653,9 @@ public final class CivsDesigner {
         job.icon = ObraGrid.rotate(CivsNeeds.dressed(draft.spec.icon()), at.turns());
         job.reform = draft.reform();
         job.town = draft.town;
+        job.terraform = draft.terraform;
+        job.autoPath = draft.autoPath;
+        job.style = draft.style.name();
         job.coins = coins;
         job.paid.addAll(stacks(bill.taken()));
         if (blueprint != null) {
@@ -619,15 +666,32 @@ public final class CivsDesigner {
         save();
         player.getPersistentDataContainer().set(lastKey, PersistentDataType.STRING,
                 draft.style.name() + "|" + draft.look + "|" + draft.color);
+        setPrefersTerraform(player, draft.terraform);
+        setPrefersAutoPath(player, draft.autoPath);
         drafts.remove(player.getUniqueId());
-        settle(job, draft, at, cleared, model -> {
+        settle(job, draft, at, cleared, (model, tfPlan) -> {
             try {
                 if (model == null) {
                     throw new IOException("terreno indisponível");
                 }
                 builder.saveInstance(job.id, model);
                 index(job);
-                raise(job);
+                if (tfPlan != null && !tfPlan.isEmpty()) {
+                    builder.terraform(tfPlan.toModel(), world, perTick(model), outside(job), tfPlan.filledDirt(),
+                            drops -> {
+                                if (!drops.isEmpty()) {
+                                    give(job.player, drops);
+                                    Player p = Bukkit.getPlayer(job.player);
+                                    if (p != null) {
+                                        int total = drops.stream().mapToInt(ItemStack::getAmount).sum();
+                                        p.sendMessage("§a⛏ Terraformação concluída! §f" + total
+                                                + " blocos escavados devolvidos (ou guardados em §b/obra caixa§f).");
+                                    }
+                                }
+                            }, () -> raise(job));
+                } else {
+                    raise(job);
+                }
             } catch (IOException e) {
                 plugin.getLogger().warning("Construção " + job.id + ": " + e.getMessage());
                 refund(job);
@@ -690,25 +754,36 @@ public final class CivsDesigner {
     }
 
     /** The building's blocks in world coordinates, over the terrain as it is now. */
-    private void settle(Job job, CivsDraft draft, Spot at, Set<Pos> cleared, Consumer<ObraModel> then) {
+    private void settle(Job job, CivsDraft draft, Spot at, Set<Pos> cleared,
+                        java.util.function.BiConsumer<ObraModel, ObraTerraform.Plan> then) {
         World world = Bukkit.getWorld(job.world);
         ObraShape shape = draft.shape();
         String edge = draft.palette().block("@base");
-        ObraTerrain.scan(plugin, world, at.x(), at.z(), job.radius + 6, terrain -> {
+        int scanReach = job.radius + 6 + (job.terraform ? ObraTerraform.MARGIN : 0);
+        ObraTerrain.scan(plugin, world, at.x(), at.z(), scanReach, terrain -> {
             if (terrain == null) {
-                then.accept(null);
+                then.accept(null, null);
                 return;
+            }
+            if (job.replaces) {
+                survey(world, terrain, draft);
+            }
+            ObraTerraform.Plan tfPlan = null;
+            if (job.terraform) {
+                tfPlan = ObraTerraform.plan(shape.rect(at), at.y() - 1, terrain, ObraTerraform.MARGIN,
+                        shape.maxY() + 4);
+                tfPlan.targetHeights().forEach((k, targetY) ->
+                        terrain.setGround(ObraTerraform.columnX(k), ObraTerraform.columnZ(k), targetY));
             }
             if (!job.replaces) {
-                then.accept(shape.settled(at, s -> s, terrain, 1, edge));
+                then.accept(shape.settled(at, s -> s, terrain, 1, edge), tfPlan);
                 return;
             }
-            survey(world, terrain, draft);
             Map<Pos, String> blocks = new HashMap<>();
             cleared.forEach(p -> blocks.put(p, p.y() < draft.ground ? "dirt" : ObraGrid.AIR));
             blocks.putAll(shape.settled(at, s -> s, terrain, 1, edge).blocks());
             blocks.remove(new Pos(job.x, job.y, job.z)); // Civs still needs the old one there
-            then.accept(ObraGrid.model(List.of(blocks)));
+            then.accept(ObraGrid.model(List.of(blocks)), tfPlan);
         });
     }
 
@@ -780,6 +855,21 @@ public final class CivsDesigner {
                     ClickEvent.runCommand("/obra desmontar " + job.id)));
         }
         obras.smallChanged(job.town, true);
+        if (job.autoPath) {
+            obras.connectPath(player, Bukkit.getWorld(job.world), job.town,
+                    ObraPather.entrance(job.x, job.z, job.radius, job.turns), pathStyle(job));
+        }
+    }
+
+    private static ObraPather.Style pathStyle(Job job) {
+        if (job.style != null) {
+            try {
+                return ObraPather.Style.forStyle(CivsStyle.valueOf(job.style));
+            } catch (IllegalArgumentException ignored) {
+                // fall back to VILLAGE
+            }
+        }
+        return ObraPather.Style.VILLAGE;
     }
 
     /** Free place to stand beside the way in, looking away from the building; on a slope, the closest one around. */
@@ -896,6 +986,10 @@ public final class CivsDesigner {
         String town = civs().townNameAt(mark);
         if (another && town != null) {
             obras.smallChanged(town, true);
+        }
+        if (job.autoPath) {
+            obras.connectPath(player, mark.getWorld(), town != null ? town : job.town,
+                    ObraPather.entrance(job.x, job.z, job.radius, job.turns), pathStyle(job));
         }
     }
 

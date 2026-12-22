@@ -101,6 +101,21 @@ final class ObraMenu {
         }
         spheres(player, holder, size - 2);
         holder.inventory.setItem(size - 4, ring(town));
+        boolean autoOn = service.prefersAutoPath(player);
+        button(holder, size - 5, item(Material.DIRT_PATH, "§aCaminhos da vila", List.of(
+                "§7Auto-caminhos: " + (autoOn ? "§aLIGADO" : "§7DESLIGADO"),
+                "§7Clique: ligar sua posição à vila/estrada",
+                "§7Shift + clique: ligar/desligar automático",
+                "§8Use /obra caminhos desfazer para reverter")), shift -> {
+            if (shift) {
+                service.togglePrefersAutoPath(player);
+                player.playSound(player.getLocation(), org.bukkit.Sound.UI_BUTTON_CLICK, 0.4f, 1.3f);
+                openList(player, town);
+            } else {
+                player.closeInventory();
+                service.connectNearestPath(player, town);
+            }
+        });
         if (designer.enabled()) {
             button(holder, size - 8, item(Material.WRITABLE_BOOK, "§bConstruções do Civs", List.of(
                     "§7Casas, lojas, fazendas e oficinas prontas,", "§7no estilo e nos blocos que você escolher.",
@@ -271,6 +286,35 @@ final class ObraMenu {
             button(holder, 53, item(Material.BRUSH, "§dTrocar os blocos", List.of(
                     "§7Muda a paleta da obra, também do que já", "§7está de pé. O que os jogadores mudaram fica.",
                     "§8Clique para ver")), shift -> openRepaint(player, town, obra));
+        }
+        if (open && rival == null && work.untouched() && obra.fixedTown() == null && !obra.wall()) {
+            ItemStack tf = item(Material.IRON_SHOVEL, "§eTerraformar terreno: "
+                    + (work.terraform ? "§aLIGADO" : "§7DESLIGADO"), List.of(
+                    "§7Nivela o terreno e suaviza a borda.",
+                    "§7Blocos escavados voltam ao inventário",
+                    "§7(ou §b/obra caixa§7).",
+                    "§8Clique para alternar"));
+            if (work.terraform) {
+                tf.editMeta(m -> m.setEnchantmentGlintOverride(true));
+            }
+            button(holder, 47, tf, shift -> {
+                service.toggleTerraform(player, work);
+                player.playSound(player.getLocation(), org.bukkit.Sound.UI_BUTTON_CLICK, 0.4f, 1.3f);
+                openObra(player, town, obra);
+            });
+            ItemStack ap = item(Material.DIRT_PATH, "§eCaminhos automáticos: "
+                    + (work.autoPath ? "§aLIGADO" : "§7DESLIGADO"), List.of(
+                    "§7Liga a entrada da obra à vila ou",
+                    "§7estrada mais próxima automaticamente.",
+                    "§8Clique para alternar"));
+            if (work.autoPath) {
+                ap.editMeta(m -> m.setEnchantmentGlintOverride(true));
+            }
+            button(holder, 51, ap, shift -> {
+                service.toggleAutoPath(player, work);
+                player.playSound(player.getLocation(), org.bukkit.Sound.UI_BUTTON_CLICK, 0.4f, 1.3f);
+                openObra(player, town, obra);
+            });
         }
         if (work.placed && !whole) {
             button(holder, 49, item(Material.SPYGLASS, "§bVer prévia no mundo", List.of(level == 0
