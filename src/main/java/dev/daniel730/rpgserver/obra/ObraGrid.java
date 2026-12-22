@@ -185,6 +185,22 @@ final class ObraGrid {
         }
     }
 
+    /** Re-runs chest pairing on an already-saved model without altering any non-chest blocks. */
+    static ObraModel pairChestsInModel(ObraModel model) {
+        List<Map<Pos, String>> updatedStages = new ArrayList<>(model.stages().size());
+        for (List<ObraModel.Entry> stage : model.stages()) {
+            ObraGrid grid = new ObraGrid();
+            for (ObraModel.Entry e : stage) {
+                String state = model.palette().get(e.state());
+                String plain = state.startsWith("minecraft:") ? state.substring("minecraft:".length()) : state;
+                grid.set(e.x(), e.y(), e.z(), plain);
+            }
+            grid.connectChests();
+            updatedStages.add(grid.blocks);
+        }
+        return model(updatedStages);
+    }
+
     private static boolean pane(String state) {
         return state.endsWith("glass_pane") || state.equals("iron_bars");
     }

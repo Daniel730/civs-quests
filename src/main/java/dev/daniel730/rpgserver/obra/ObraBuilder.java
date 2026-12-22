@@ -334,8 +334,36 @@ final class ObraBuilder {
         }, 1L, 1L);
     }
 
-    /** Pairs newly placed adjacent single chests with matching material and facing into double chests. */
-    private static void pairSingleChests(List<Block> chests) {
+    /**
+     * Loads chunks for {@code positions} asynchronously (without modifying any chest inventories) and pairs
+     * adjacent single chests with matching material and facing into double chests.
+     */
+    void pairChestsInArea(World world, java.util.Collection<ObraGrid.Pos> positions, Consumer<Integer> done) {
+        if (world == null || positions == null || positions.isEmpty()) {
+            done.accept(0);
+            return;
+        }
+        List<ObraModel.Entry> entries = new ArrayList<>(positions.size());
+        for (ObraGrid.Pos p : positions) {
+            entries.add(new ObraModel.Entry(p.x(), p.y(), p.z(), 0));
+        }
+        withChunks(world, entries, release -> {
+            List<Block> chests = new ArrayList<>();
+            for (ObraGrid.Pos p : positions) {
+                Block block = world.getBlockAt(p.x(), p.y(), p.z());
+                if (block.getType() == Material.CHEST || block.getType() == Material.TRAPPED_CHEST) {
+                    chests.add(block);
+                }
+            }
+            int paired = pairSingleChests(chests);
+            release.run();
+            done.accept(paired);
+        });
+    }
+
+    /** Pairs adjacent single chests with matching material and facing into double chests. Returns pairs created. */
+    static int pairSingleChests(List<Block> chests) {
+        int pairs = 0;
         for (Block block : chests) {
             if (!(block.getBlockData() instanceof org.bukkit.block.data.type.Chest chest)
                     || chest.getType() != org.bukkit.block.data.type.Chest.Type.SINGLE) {
@@ -356,7 +384,9 @@ final class ObraBuilder {
             other.setType(org.bukkit.block.data.type.Chest.Type.RIGHT);
             block.setBlockData(chest, false);
             neighbor.setBlockData(other, false);
+            pairs++;
         }
+        return pairs;
     }
 
     private static org.bukkit.block.BlockFace clockwise(org.bukkit.block.BlockFace face) {
