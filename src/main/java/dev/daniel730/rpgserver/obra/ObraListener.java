@@ -4,6 +4,8 @@ import com.destroystokyo.paper.event.block.BlockDestroyEvent;
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
 import dev.daniel730.rpgserver.obra.ObraPeople.Person;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -45,6 +47,14 @@ import java.util.stream.Stream;
 
 /** Events and the /obra command of {@link ObraService}. */
 public final class ObraListener implements Listener, TabExecutor {
+
+    private static final String[][] ADMIN = {
+            {"concluir <vila> <obra>", "constrói já a próxima etapa"},
+            {"desfazer <vila> <obra>", "desfaz a última etapa"},
+            {"por <vila> <obra> <paleta> <x y z giros>", "põe a obra num lugar"},
+            {"end <abrir | fechar>", "abre ou tranca o End"},
+            {"atualizar baus", "junta os baús duplos das construções"},
+            {"atualizar modelos <todos | vila>", "refaz as construções com o desenho novo"}};
 
     private static final long WARN_EVERY = 60 * 1000L;
 
@@ -264,8 +274,14 @@ public final class ObraListener implements Listener, TabExecutor {
             sender.sendMessage("§eAs obras ainda não foram abertas.");
             return true;
         }
-        if (args.length > 1 && args[0].equalsIgnoreCase("admin") && sender.hasPermission("rpg.admin")) {
-            sender.sendMessage(admin(sender, args));
+        if (args.length > 0 && args[0].equalsIgnoreCase("admin")) {
+            if (!sender.hasPermission("rpg.admin")) {
+                sender.sendMessage("§cSó operadores usam o /obra admin.");
+            } else if (args.length == 1) {
+                sender.sendMessage(adminHelp());
+            } else {
+                sender.sendMessage(admin(sender, args));
+            }
         } else if (sender instanceof Player player) {
             String town = service.townFor(player);
             if (args.length > 0 && args[0].equalsIgnoreCase("mestre")) {
@@ -335,6 +351,18 @@ public final class ObraListener implements Listener, TabExecutor {
         }
         service.moveMaster(here, player.getLocation());
         return "§aO Mestre de Obras de " + here + " agora fica aqui.";
+    }
+
+    /** Every admin command, to click and complete. */
+    static Component adminHelp() {
+        Component out = Component.text("§6⚒ Comandos de administrador §7(clique para escrever)");
+        for (String[] line : ADMIN) {
+            String command = "/obra admin " + line[0];
+            int args = command.indexOf(" <");
+            out = out.append(Component.newline()).append(Component.text("§e" + command + " §7" + line[1])
+                    .clickEvent(ClickEvent.suggestCommand(args < 0 ? command : command.substring(0, args + 1))));
+        }
+        return out;
     }
 
     /**
