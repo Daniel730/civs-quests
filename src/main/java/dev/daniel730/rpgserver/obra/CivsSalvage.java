@@ -26,8 +26,10 @@ import java.util.Collection;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /** Takes a standing building apart without losing anything: its blocks, what its chests hold, its pictures. */
@@ -127,6 +129,29 @@ final class CivsSalvage {
 
     private static boolean inside(Rect r, Pos p) {
         return p.x() >= r.minX() && p.x() <= r.maxX() && p.z() >= r.minZ() && p.z() <= r.maxZ();
+    }
+
+    private static final Set<String> SOIL = Set.of("dirt", "grass_block", "coarse_dirt", "rooted_dirt", "farmland",
+            "dirt_path", "podzol", "mycelium");
+    private static final Set<String> WILD = Set.of("air", "cave_air", "short_grass", "tall_grass", "fern",
+            "large_fern", "snow", "vine", "water", "leaf_litter", "brown_mushroom", "red_mushroom");
+
+    /**
+     * Whether somebody changed the building since it was built. Grass that spread, snow and copper that got old do
+     * not count, nor does the block that marks it in Civs.
+     */
+    static boolean altered(Map<Pos, String> model, Pos mark, Function<Pos, String> now) {
+        return model.entrySet().stream().anyMatch(e -> !e.getKey().equals(mark)
+                && !same(ObraGrid.name(e.getValue()), now.apply(e.getKey())));
+    }
+
+    private static boolean same(String was, String is) {
+        return was.equals(is) || SOIL.contains(was) && SOIL.contains(is) || WILD.contains(was) && WILD.contains(is)
+                || was.contains("copper") && aged(was).equals(aged(is));
+    }
+
+    private static String aged(String copper) {
+        return copper.replaceFirst("^(waxed_)?(exposed_|weathered_|oxidized_)?", "").replace("copper_block", "copper");
     }
 
     private static boolean solid(Block b) {

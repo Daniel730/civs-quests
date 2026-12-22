@@ -4,6 +4,7 @@ import dev.daniel730.rpgserver.RpgServerPlugin;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.ChunkSnapshot;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.World;
@@ -13,12 +14,17 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
 
 /** Ground of a square around a town: height, water, and columns somebody already built on. */
 final class ObraTerrain {
 
     /** Civs hangs its rings of light 80 blocks over the middle of the town, never lower than this. */
     private static final int SKY = 144;
+    private static final int ROOF = 3;         // blocks of rock overhead that make a mountain, not a roof
+    private static final int CAVE_REACH = 12;  // how far up or down a cave floor may be
+    private static final int CLEARANCE = 24;   // houses this close over a cave keep the ground under them
+    private static final int WALL = 6;         // solid rock stands this much higher than the cave floor
 
     final int x0;
     final int z0;
@@ -48,9 +54,9 @@ final class ObraTerrain {
     }
 
     /**
-     * Reads the world asynchronously. When {@code referenceY} is provided, columns inside mountains,
-     * caves or ravines pick the walkable floor closest to {@code referenceY} (or natural rock wall at
-     * {@code referenceY}) instead of jumping up to the mountaintop.
+     * Reads the world asynchronously. {@code referenceY} is for somebody inside a mountain (see
+     * {@link #reference}): columns under thick rock give the cave floor closest to it, or the rock itself,
+     * instead of the mountaintop. Every other column is read from the sky.
      */
     static void scan(RpgServerPlugin plugin, World world, int centerX, int centerZ, int radius,
                      Integer referenceY, Consumer<ObraTerrain> then) {
@@ -82,22 +88,15 @@ final class ObraTerrain {
                     continue;
                 }
                 int highest = chunk.getHighestBlockYAt(i, j);
-                if (refY != null && refY < highest - 2) {
-                    int found = findUndergroundFloor(chunk, i, j, bottom, highest, refY);
-                    if (found > bottom) {
-                        Material floorMat = chunk.getBlockType(i, found, j);
-                        boolean built = !ObraItems.natural(floorMat);
-                        set(x, z, found, found, built);
-                        setOverhead(x, z, found + 3 <= highest);
-                        setRoad(x, z, !built && isRoadBlock(floorMat));
-                        continue;
-                    }
-                    int wallTop = Math.min(highest, refY + 6);
-                    int wallBottom = Math.max(bottom + 1, refY - 1);
-                    if (allNatural(chunk, i, j, wallBottom, wallTop)) {
-                        set(x, z, refY, wallTop, false);
+                if (refY != null) {
+                    int column = i;
+                    int row = j;
+                    Cave cave = cave(h -> kind(chunk.getBlockType(column, h, row)), bottom, highest, refY);
+                    if (cave != null) {
+                        set(x, z, cave.floor(), cave.surface(), cave.built());
                         setOverhead(x, z, true);
-                        setRoad(x, z, false);
+                        setRoad(x, z, !cave.built() && cave.floor() == cave.surface()
+                                && isRoadBlock(chunk.getBlockType(i, cave.floor(), j)));
                         continue;
                     }
                 }
@@ -128,43 +127,94 @@ final class ObraTerrain {
         }
     }
 
-    private static int findUndergroundFloor(ChunkSnapshot chunk, int i, int j, int bottom, int highest, int refY) {
-        for (int d = 0; d <= 12; d++) {
-            int[] ys = d == 0 ? new int[]{refY} : new int[]{refY - d, refY + d};
-            for (int cy : ys) {
-                if (cy <= bottom || cy + 2 > highest) {
-                    continue;
-                }
-                Material base = chunk.getBlockType(i, cy, j);
-                if (!ground(base) && !(!ObraItems.natural(base) && base.isOccluding())) {
-                    continue;
-                }
-                if (walkableAir(chunk.getBlockType(i, cy + 1, j))
-                        && walkableAir(chunk.getBlockType(i, cy + 2, j))) {
-                    return cy;
-                }
-            }
-        }
-        return bottom;
+    /** What a block means to somebody looking for room inside a mountain. */
+    enum Kind { OPEN, ROCK, PLANT, BUILT }
+
+    /** A column seen from inside the mountain: where one stands, or the rock to dig into. */
+    record Cave(int floor, int surface, boolean built) {
     }
 
-    private static boolean allNatural(ChunkSnapshot chunk, int i, int j, int fromY, int toY) {
-        if (toY < fromY) {
-            return false;
+    private static Kind kind(Material m) {
+        if (walkableAir(m)) {
+            return Kind.OPEN;
         }
-        for (int y = fromY; y <= toY; y++) {
-            if (!ObraItems.natural(chunk.getBlockType(i, y, j))) {
-                return false;
+        if (!ObraItems.natural(m)) {
+            return Kind.BUILT;
+        }
+        return ground(m) ? Kind.ROCK : Kind.PLANT;
+    }
+
+    /**
+     * Reads the column at the height of {@code refY}, or returns null when it is open to the sky there. Only a
+     * thick natural roof makes a cave: trees, houses and the Civs ring of light do not.
+     */
+    static Cave cave(IntFunction<Kind> column, int bottom, int highest, int refY) {
+        if (!thickRock(column, refY + 3, highest)) {
+            return null;
+        }
+        for (int d = 0; d <= CAVE_REACH; d++) {
+            for (int y : d == 0 ? new int[]{refY} : new int[]{refY - d, refY + d}) {
+                if (y <= bottom || column.apply(y) != Kind.ROCK && column.apply(y) != Kind.BUILT
+                        || column.apply(y + 1) != Kind.OPEN || column.apply(y + 2) != Kind.OPEN) {
+                    continue;
+                }
+                if (!thickRock(column, y + 3, highest)) {
+                    return null;
+                }
+                return new Cave(y, y, builtOver(column, y, highest));
             }
         }
-        return true;
+        return new Cave(refY, Math.min(highest, refY + WALL),
+                builtOver(column, Math.max(bottom + 1, refY - 1), highest));
+    }
+
+    /** Somebody lives in the cave, or right over it, and does not want to be dug out. */
+    private static boolean builtOver(IntFunction<Kind> column, int from, int highest) {
+        for (int y = from; y <= Math.min(highest, from + CLEARANCE); y++) {
+            if (column.apply(y) == Kind.BUILT) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean thickRock(IntFunction<Kind> column, int from, int highest) {
+        int rock = 0;
+        for (int y = from; y <= highest && rock < ROOF; y++) {
+            rock += column.apply(y) == Kind.ROCK ? 1 : 0;
+        }
+        return rock >= ROOF;
+    }
+
+    /**
+     * Whether a building on {@code groundY} goes under the mountain, which then stays on top: in a cave, or so
+     * deep in the rock that the hill cannot be cut open. A bump on a slope is not a roof.
+     */
+    static boolean underground(IntFunction<Kind> column, int groundY, int highest) {
+        if (!thickRock(column, groundY + 3, highest)) {
+            return false;
+        }
+        return column.apply(groundY + 1) == Kind.OPEN && column.apply(groundY + 2) == Kind.OPEN
+                || thickRock(column, groundY + ObraTerraform.MAX_SPREAD + 1, highest);
+    }
+
+    static boolean underground(World world, int x, int groundY, int z) {
+        return underground(y -> kind(world.getType(x, y, z)), groundY, world.getHighestBlockYAt(x, z));
+    }
+
+    /** The height to read the terrain at, or null to read it from the sky as usual. */
+    static Integer reference(World world, int x, int groundY, int z) {
+        return underground(world, x, groundY, z) ? groundY : null;
+    }
+
+    static Integer reference(Location feet) {
+        return reference(feet.getWorld(), feet.getBlockX(), feet.getBlockY() - 1, feet.getBlockZ());
     }
 
     private static boolean walkableAir(Material m) {
-        return m.isAir() || m == Material.SHORT_GRASS || m == Material.TALL_GRASS || m == Material.FERN
-                || m == Material.TORCH || m == Material.WALL_TORCH || m == Material.LANTERN
-                || m == Material.SOUL_LANTERN || m == Material.SNOW
-                || Tag.FLOWERS.isTagged(m) || Tag.REPLACEABLE.isTagged(m);
+        return m.isAir() || m == Material.TORCH || m == Material.WALL_TORCH || m == Material.LANTERN
+                || m == Material.SOUL_LANTERN || m == Material.SNOW || m != Material.WATER && m != Material.LAVA
+                && (Tag.FLOWERS.isTagged(m) || Tag.REPLACEABLE.isTagged(m));
     }
 
     private static boolean isRoadBlock(Material m) {
@@ -204,7 +254,7 @@ final class ObraTerrain {
     }
 
     boolean water(int x, int z) {
-        return surface(x, z) > floor(x, z);
+        return surface(x, z) > floor(x, z) && !overhead(x, z);
     }
 
     void setRoad(int x, int z, boolean isRoad) {
