@@ -13,6 +13,7 @@ Paper plugin powering the **Taverna dos Amigos** RPG layer: quests, progression,
 - `quest/` & `progression/`: RPG paths (`warrior`, `merchant`, `builder`), quest chains, perks, rebirth, sync.
 - `tracker/`: `/rastrear` ground trail and HUD. Put `WaypointTrackerService.trackButton(...)` on any message about a place, with the exact place even when the text is vague (players could not find a rounded spot).
 - `obra/`: kingdom works, ready-made Civs houses (`CivsHouse`, `CivsRelief`, `CivsLook`, `CivsArchitect`), palette swapping, dragon balls.
+- `storage/`: `/baus` keeps village chests sorted. Chests of shops and producing buildings are never touched; every move is journaled first, and code that moves chests must call `VillageStorageService.chestsMoved(...)`.
 - `food/` & `hud/`: Valheim-style meals, layered hearts (`HeartStackService` with optional `coracoes.zip` pack), HUD composer.
 - `light/`: per-player `/leve` mode for weak PCs.
 - `music/`: positional zone music (`TavernMusicService`, `/musica`) using `addResourcePack` with a dedicated UUID so it coexists with `coracoes.zip`. Audio packs live in GitHub Releases (`taverna-sounds-v2`), **not** as `.ogg` binaries in git.
