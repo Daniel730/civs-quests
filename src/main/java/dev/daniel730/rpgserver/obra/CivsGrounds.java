@@ -13,6 +13,19 @@ final class CivsGrounds {
 
     /** Kitchen garden of a town: a bit of everything and a shed at the back. */
     private static final String KITCHEN_GARDEN = "@horta";
+    /** Mob farms whose animals can jump very high or fly, requiring a fully enclosed roof. */
+    private static final Set<String> ENCLOSED_ROOF_MOBS = Set.of("goat_farm", "apiary", "allay_gathering",
+            "magma_cube_farm");
+    /** Mob farms whose mobs jump over a 1-block fence and need at least 2-block-high walls. */
+    private static final Set<String> HIGH_FENCE_MOBS = Set.of("slime_farm");
+    /** Standard land animal pens where mobs must not have climbable blocks next to 1-high fences. */
+    private static final Set<String> PEN_MOBS = Set.of("ranch", "sheep_farm", "pig_pen", "chicken_coop",
+            "rabbit_hutch", "stables", "donkey_farm", "mule_farm");
+
+    private boolean isMobFarm() {
+        String key = spec.key();
+        return ENCLOSED_ROOF_MOBS.contains(key) || HIGH_FENCE_MOBS.contains(key) || PEN_MOBS.contains(key);
+    }
 
     private final CivsCanvas c;
     private final CivsStyle style;
@@ -88,9 +101,18 @@ final class CivsGrounds {
 
     private void field() {
         c.centerY = 0;
+        String key = spec.key();
+        boolean enclosed = ENCLOSED_ROOF_MOBS.contains(key);
+        boolean highFence = HIGH_FENCE_MOBS.contains(key);
+        boolean mobFarm = isMobFarm();
         int fences = spec.amount("oak_fence");
         int half = r <= 4 ? r : c.between(r - 1, r);
         int rows = Math.max(1, (fences + 8 * half - 2) / (8 * half - 1));
+        if (enclosed) {
+            rows = Math.max(rows, 3);
+        } else if (highFence) {
+            rows = Math.max(rows, 2);
+        }
         boolean metal = style == CivsStyle.GOTICO || style == CivsStyle.CASTELO || style == CivsStyle.INDUSTRIAL;
         ground(half, "grass_block");
         for (int x = -half; x <= half; x++) {
@@ -109,25 +131,36 @@ final class CivsGrounds {
         String log = asked("_log", "_stem");
         if (crop != null) {
             sow(half, half, List.of(crop));
-        } else if (spec.key().equals(KITCHEN_GARDEN)) {
+        } else if (key.equals(KITCHEN_GARDEN)) {
             List<String> crops = new ArrayList<>(List.of("wheat[age=7]", "carrots[age=7]", "potatoes[age=7]",
                     "beetroots[age=3]"));
             Collections.shuffle(crops, c.random);
             shelter(half);
             sow(half, half - (half > 4 ? 3 : 2), crops);
-        } else if (spec.key().equals("greenhouse")) {
+        } else if (key.equals("greenhouse")) {
             glasshouse(half);
         } else if (log != null) {
             trees(half, log, asked("_leaves", "_wart_block"));
         } else if (spec.asks("pumpkin") || spec.asks("melon")) {
             patch(half);
+        } else if (enclosed) {
+            enclosureRoof(half, rows);
         } else if (half >= 3 && rows == 1) {
             shelter(half);
         } else if (rows > 1) {
             pergola(half, rows);
         }
-        spots(half - 1, 1, 1);
-        spots(half - 1, 1, 3);
+        if (mobFarm) {
+            // Keep any extra chest right beside the center chest so it forms a double chest away from fences.
+            c.spots.add(new Spot(new Pos(1, 0, 0), 0));
+            c.spots.add(new Spot(new Pos(-1, 0, 0), 0));
+            int inner = Math.max(1, half - 2);
+            spots(inner, 1, 1);
+            spots(inner, 1, 3);
+        } else {
+            spots(half - 1, 1, 1);
+            spots(half - 1, 1, 3);
+        }
     }
 
     private String crop() {
@@ -174,10 +207,18 @@ final class CivsGrounds {
 
     private void gate(int half, int rows) {
         int z = -half;
+        boolean mobFarm = isMobFarm();
+        boolean metal = style == CivsStyle.GOTICO || style == CivsStyle.CASTELO || style == CivsStyle.INDUSTRIAL;
         for (int y = 0; y < rows; y++) {
             c.clear(0, y, z);
         }
         c.set(0, 0, z, "@wood_fence_gate[facing=south,open=false]");
+        if (mobFarm && rows >= 2) {
+            c.set(0, 1, z, "@wood_fence_gate[facing=south,open=false]");
+            for (int y = 2; y < rows; y++) {
+                c.set(0, y, z, metal ? "iron_bars" : "@wood_fence");
+            }
+        }
         if (half < 3) {
             return;
         }
@@ -217,7 +258,7 @@ final class CivsGrounds {
                 for (int x = -1; x <= 1; x++) {
                     c.set(x, 3, z, "@frame[axis=x]");
                 }
-                c.set(0, 2, z, "lantern[hanging=true]");
+                c.set(0, 2, z, mobFarm && rows >= 3 ? (metal ? "iron_bars" : "@wood_fence") : "lantern[hanging=true]");
             }
             case ELFICO -> {
                 for (int x = -2; x <= 2; x++) {
@@ -226,7 +267,7 @@ final class CivsGrounds {
                 c.set(-1, 4, z, "@leaf");
                 c.set(0, 4, z, "@leaf");
                 c.set(1, 4, z, "@leaf");
-                c.set(0, 2, z, "lantern[hanging=true]");
+                c.set(0, 2, z, mobFarm && rows >= 3 ? (metal ? "iron_bars" : "@wood_fence") : "lantern[hanging=true]");
             }
             case COGUMELO -> {
                 for (int x : new int[]{-1, 1}) {
@@ -418,6 +459,20 @@ final class CivsGrounds {
         c.set(0, ridge - 1, 1, "lantern[hanging=true]");
     }
 
+    /** Fully closed roof with zero gaps for flying or high-jumping mobs (bees, allays, goats, magma cubes). */
+    private void enclosureRoof(int half, int rows) {
+        boolean glass = spec.key().equals("apiary") || spec.key().equals("allay_gathering");
+        boolean metal = style == CivsStyle.GOTICO || style == CivsStyle.CASTELO || style == CivsStyle.INDUSTRIAL;
+        String tile = glass ? "glass" : "@wood_slab[type=bottom]";
+        String rim = metal ? "iron_bars" : "@wood_fence";
+        for (int x = -half; x <= half; x++) {
+            for (int z = -half; z <= half; z++) {
+                boolean edge = Math.max(Math.abs(x), Math.abs(z)) == half;
+                c.set(x, rows, z, glass && edge ? rim : tile);
+            }
+        }
+    }
+
     /** Beams with leaves over a high fence: apiaries and the like. */
     private void pergola(int half, int rows) {
         for (int x = -half; x <= half; x++) {
@@ -476,7 +531,9 @@ final class CivsGrounds {
             }
         }
         c.set(0, top, half - 1, "lantern[hanging=true]");
-        for (int x = 1 - half; x < half; x++) {
+        int from = isMobFarm() ? 2 - half : 1 - half;
+        int to = isMobFarm() ? half - 2 : half - 1;
+        for (int x = from; x <= to; x++) {
             if (x != 0 && c.chance(.3)) {
                 c.decorate(x, 0, half - 1, "hay_block");
             }

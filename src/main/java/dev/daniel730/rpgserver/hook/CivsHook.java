@@ -1035,6 +1035,25 @@ public final class CivsHook {
         return false;
     }
 
+    /** True when outside any town, or when the player is owner/recruiter of the town at {@code at}. */
+    public boolean isTownOwnerOrRecruiterAt(Player player, org.bukkit.Location at) {
+        if (!ensureCivsReady() || player == null || at == null) {
+            return true;
+        }
+        return withCivs(() -> {
+            Town town = TownManager.getInstance().getTownAt(at);
+            if (town == null) {
+                return true;
+            }
+            String role = town.getRawPeople().get(player.getUniqueId());
+            if (role == null) {
+                return false;
+            }
+            String lower = role.toLowerCase(Locale.ROOT);
+            return lower.contains(Constants.OWNER) || lower.contains(Constants.RECRUITER);
+        }, true);
+    }
+
     /** Number of other players (non-owner) in any town the player belongs to. */
     public int countTownCoMembers(Player player) {
         if (!ensureCivsReady() || player == null) {

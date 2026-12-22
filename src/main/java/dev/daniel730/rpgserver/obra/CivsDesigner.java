@@ -1223,6 +1223,16 @@ public final class CivsDesigner {
         return enabled ? built.getOrDefault(block.getWorld().getName(), Map.of()).get(block.getBlockKey()) : null;
     }
 
+    /** Stops tracking a block after it was broken and dropped normally (prevents duplication on dismantle). */
+    void forgetBuilt(Block block) {
+        if (enabled && block != null) {
+            Map<Long, Material> map = built.get(block.getWorld().getName());
+            if (map != null) {
+                map.remove(block.getBlockKey());
+            }
+        }
+    }
+
     private void index(Job job) {
         ObraModel model = model(job);
         if (model == null) {

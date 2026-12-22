@@ -32,6 +32,13 @@ final class ObraItems {
             Material.KELP, Material.KELP_PLANT, Material.NETHER_WART, Material.COCOA, Material.SWEET_BERRY_BUSH,
             Material.MELON, Material.PUMPKIN, Material.BROWN_MUSHROOM, Material.RED_MUSHROOM, Material.LILY_PAD);
 
+    private static final Set<Material> UTILITY_DROPS = Set.of(Material.CHEST, Material.TRAPPED_CHEST, Material.BARREL,
+            Material.CRAFTING_TABLE, Material.FURNACE, Material.SMOKER, Material.BLAST_FURNACE, Material.TORCH,
+            Material.WALL_TORCH, Material.LANTERN, Material.SOUL_TORCH, Material.SOUL_WALL_TORCH, Material.SOUL_LANTERN,
+            Material.HAY_BLOCK, Material.COMPOSTER, Material.CAULDRON, Material.LOOM, Material.STONECUTTER,
+            Material.GRINDSTONE, Material.LECTERN, Material.SMITHING_TABLE, Material.CARTOGRAPHY_TABLE,
+            Material.FLETCHING_TABLE, Material.BEEHIVE, Material.BEE_NEST);
+
     private ObraItems() {
     }
 
@@ -131,6 +138,17 @@ final class ObraItems {
         return m != Material.LAVA && (m.isAir() || Tag.REPLACEABLE.isTagged(m) || Tag.DIRT.isTagged(m)
                 || Tag.FLOWERS.isTagged(m) || Tag.SAPLINGS.isTagged(m) || Tag.CROPS.isTagged(m)
                 || GROWN.contains(m));
+    }
+
+    /** Common utility blocks, beds and leaves that always drop normally when broken. */
+    static boolean isUtilityDrop(Material m) {
+        String name = m.name();
+        return UTILITY_DROPS.contains(m) || name.endsWith("_BED") || name.endsWith("_LEAVES");
+    }
+
+    /** Blocks that drop normally when broken (harvestable plants/ground plus common utilities, beds and leaves). */
+    static boolean droppable(Material m) {
+        return isUtilityDrop(m) || harvest(m);
     }
 
     /** Terrain that a building may replace. Anything else is treated as somebody's work and kept. */
