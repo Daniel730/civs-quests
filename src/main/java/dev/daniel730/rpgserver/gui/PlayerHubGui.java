@@ -39,7 +39,7 @@ public final class PlayerHubGui {
     private static final int CONTENT_END = 44;
     static final int[] QUEST_TREE_SLOTS = {11, 20, 29, 38};
     static final int[] INICIO_SLOTS = {13, 19, 21, 23, 25, 29, 31, 33};
-    static final int[] CIVS_SLOTS = {10, 12, 14, 16, 19, 21, 23, 25, 28, 30, 32, 34};
+    static final int[] CIVS_SLOTS = {10, 12, 14, 16, 19, 21, 23, 25, 28, 30, 32, 34, 38, 42};
     static final int[] RPG_SLOTS = {11, 13, 15, 20, 22, 24, 31};
     static final int[] CONFIG_SLOTS = {11, 13, 15, 20, 22, 24, 31};
     static final int[] INNER_QUEST_SLOTS = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25};
@@ -387,6 +387,14 @@ public final class PlayerHubGui {
                 "<gold><bold>Caixa do Mestre</bold></gold>",
                 crateCount > 0 ? "<yellow>" + crateCount + " itens guardados para receber.</yellow>"
                         : "<gray>Itens devolvidos de obras/terraformação.</gray>", "obra caixa");
+
+        // Row 4: Gestão automática da vila
+        placeCommandAction(holder, content, 38, Material.BARREL,
+                "<gold><bold>Organizar Baús (/baus)</bold></gold>",
+                "<gray>Separa e organiza os baús da vila automaticamente.</gray>", "baus");
+        placeCommandAction(holder, content, 42, Material.SCAFFOLDING,
+                "<green><bold>Reorganizar Vila</bold></green>",
+                "<gray>Move construções e abre espaço para grandes obras.</gray>", "obra reorganizar");
     }
 
     private static void renderTeleportsView(RpgServerPlugin plugin, Player player,
