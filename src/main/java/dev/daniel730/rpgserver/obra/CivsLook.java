@@ -47,6 +47,17 @@ record CivsLook(String id, String name, String icon, Map<String, String> blocks)
         };
     }
 
+    /** Stairs and slabs that go with the footing, by their name without the ending. */
+    private static String step(String base) {
+        return switch (base) {
+            case "mud_bricks" -> "mud_brick";
+            case "light_gray_concrete" -> "andesite";
+            case "snow_block" -> "quartz";
+            case "purple_concrete" -> "purpur";
+            default -> base; // stones have their own
+        };
+    }
+
     /** Real block state of a role; anything that is not a role comes back unchanged. */
     String block(String state) {
         if (!state.startsWith("@")) {
@@ -54,7 +65,10 @@ record CivsLook(String id, String name, String icon, Map<String, String> blocks)
         }
         String name = ObraGrid.name(state);
         String rest = state.substring(name.length());
-        if (name.equals("@roof")) {
+        if (name.startsWith("@step")) {
+            return step(blocks.get("base")) + name.substring(5) + rest;
+        }
+        if (name.equals("@roof") || name.equals("@rib")) {
             return full(blocks.get("roof"));
         }
         if (name.equals("@trim")) {

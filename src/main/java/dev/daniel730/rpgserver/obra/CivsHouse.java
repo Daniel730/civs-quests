@@ -65,6 +65,7 @@ final class CivsHouse {
         porches();
         mark();
         lights();
+        new CivsRelief(c, wings, owner, door).build();
         surroundings();
         furnish();
     }
@@ -106,7 +107,7 @@ final class CivsHouse {
     }
 
     private void compose() {
-        int reach = Math.min(r - overhang, 11);
+        int reach = Math.min(r - Math.max(overhang, r < 4 ? 0 : 1), 11); // room for what stands out of the walls
         switch (c.spec.key()) {
             case "mill" -> tower(reach, false);
             case "bell_tower" -> tower(reach, true);
