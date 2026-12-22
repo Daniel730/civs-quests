@@ -158,6 +158,47 @@ public final class ObraService {
         }
     }
 
+    public record WorkPoint(String town, String id, String name, Material icon, Location location, int done, int total) {
+    }
+
+    static boolean isPlacedAt(Work work) {
+        return work != null && work.placed && !(work.x == 0 && work.y == 0 && work.z == 0);
+    }
+
+    public List<WorkPoint> teleportPoints(Player player) {
+        World w = world();
+        if (!enabled() || w == null || player == null || state == null) {
+            return List.of();
+        }
+        List<WorkPoint> points = new ArrayList<>();
+        UUID uuid = player.getUniqueId();
+        for (TownSnapshot town : plugin.getCivsHook().listTowns()) {
+            if (!town.members().contains(uuid)) {
+                continue;
+            }
+            for (Work work : state.works(town.name())) {
+                if (!isPlacedAt(work)) {
+                    continue;
+                }
+                ObraDefinition def = obra(work.id);
+                if (def == null) {
+                    continue;
+                }
+                int safeY;
+                if (work.y > w.getMinHeight()
+                        && w.getBlockAt(work.x, work.y, work.z).isPassable()
+                        && w.getBlockAt(work.x, work.y + 1, work.z).isPassable()) {
+                    safeY = work.y;
+                } else {
+                    safeY = w.getHighestBlockYAt(work.x, work.z) + 1;
+                }
+                Location loc = new Location(w, work.x + 0.5, safeY, work.z + 0.5);
+                points.add(new WorkPoint(work.town, work.id, def.name(), def.icon(), loc, work.done, def.stages().size()));
+            }
+        }
+        return points;
+    }
+
     boolean enabled() {
         return task != null;
     }

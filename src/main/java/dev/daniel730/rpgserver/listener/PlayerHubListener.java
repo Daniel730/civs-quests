@@ -10,6 +10,9 @@ import dev.daniel730.rpgserver.quest.Quest;
 import dev.daniel730.rpgserver.quest.QuestManager;
 import dev.daniel730.rpgserver.quest.QuestProgressSync;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -48,9 +51,12 @@ public final class PlayerHubListener implements Listener {
         }
         event.setCancelled(true);
         Player player = event.getPlayer();
-        if (player.isSneaking() && plugin.getCivsHook().openLocationsMenu(player)) {
-            civsReturnToHub.add(player.getUniqueId());
-            plugin.getQuestFeedbackService().playJournalOpen(player);
+        if (player.isSneaking()) {
+            plugin.getPlayerHubService().openHub(player);
+            if (player.getOpenInventory().getTopInventory().getHolder() instanceof PlayerHubHolder holder) {
+                holder.pushScreen(PlayerHubHolder.HubScreen.TELEPORTS);
+                PlayerHubGui.render(plugin, player, holder);
+            }
             return;
         }
         plugin.getPlayerHubService().openHub(player);
@@ -112,10 +118,10 @@ public final class PlayerHubListener implements Listener {
         }
 
         plugin.getQuestFeedbackService().playJournalClick(player);
-        handleAction(player, holder, click);
+        handleAction(player, holder, slot, click);
     }
 
-    private void handleAction(Player player, PlayerHubHolder holder, PlayerHubHolder.HubClick click) {
+    private void handleAction(Player player, PlayerHubHolder holder, int slot, PlayerHubHolder.HubClick click) {
         switch (click.action()) {
             case TAB -> {
                 PlayerHubHolder.HubTab tab = PlayerHubHolder.HubTab.valueOf(click.payload());
@@ -139,6 +145,13 @@ public final class PlayerHubListener implements Listener {
                 }
             }
             case OPEN_CIVS_MENU -> openCivsMenu(player, click.payload());
+            case TELEPORT_LOCATION -> teleportToLocation(player, holder.getTeleportTarget(slot), click.payload());
+            case WARP -> {
+                player.closeInventory();
+                if (plugin.getEssentialsHook() != null) {
+                    plugin.getEssentialsHook().teleportToWarp(player, click.payload());
+                }
+            }
             case COMMAND -> {
                 String cmd = stripSlash(click.payload());
                 player.closeInventory();
@@ -205,6 +218,23 @@ public final class PlayerHubListener implements Listener {
             case CLOSE -> player.closeInventory();
             case REFRESH -> PlayerHubGui.render(plugin, player, holder);
         }
+    }
+
+    private void teleportToLocation(Player player, Location target, String label) {
+        player.closeInventory();
+        if (target == null || target.getWorld() == null) {
+            plugin.getMessageUtil().send(player, "<red>Destino indisponível no momento.</red>");
+            return;
+        }
+        player.teleportAsync(target).whenComplete((ok, error) -> {
+            if (error != null || !Boolean.TRUE.equals(ok)) {
+                plugin.getMessageUtil().send(player, "<red>Não foi possível teleportar agora.</red>");
+                return;
+            }
+            player.playSound(target, Sound.ENTITY_ENDERMAN_TELEPORT, 0.7f, 1.15f);
+            target.getWorld().spawnParticle(Particle.PORTAL, target.clone().add(0, 1, 0), 35, 0.4, 0.8, 0.4, 0.2);
+            plugin.getMessageUtil().send(player, "<aqua>✦ Teleportado para <white>" + label + "</white>.</aqua>");
+        });
     }
 
     private void openCivsMenu(Player player, String menuRef) {

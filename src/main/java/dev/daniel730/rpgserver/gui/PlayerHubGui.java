@@ -2,6 +2,8 @@ package dev.daniel730.rpgserver.gui;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.config.PluginConfig;
+import dev.daniel730.rpgserver.hook.CivsHook;
+import dev.daniel730.rpgserver.obra.ObraService;
 import dev.daniel730.rpgserver.profile.PlayerProfile;
 import dev.daniel730.rpgserver.progression.SkillTreeManager;
 import dev.daniel730.rpgserver.quest.Quest;
@@ -10,9 +12,13 @@ import dev.daniel730.rpgserver.quest.QuestSchedule;
 import dev.daniel730.rpgserver.util.ArchetypeUtil;
 import dev.daniel730.rpgserver.util.MessageUtil;
 import dev.daniel730.rpgserver.util.ProgressBarUtil;
+import dev.daniel730.rpgserver.world.NewcomerService;
+import dev.daniel730.rpgserver.world.PortalService;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -83,6 +89,7 @@ public final class PlayerHubGui {
             case PATH_PICKER -> renderPathPickerTab(plugin, player, profileData, holder, messages, config, content);
             case PATH_DETAIL -> renderPathDetailView(plugin, player, profileData, holder, messages, config, content);
             case QUEST_TREE -> renderQuestTreeView(plugin, player, profileData, holder, messages, config, content);
+            case TELEPORTS -> renderTeleportsView(plugin, player, holder, messages, content);
             case TAB -> renderActiveTab(plugin, player, profileData, holder, messages, config, content);
         }
 
@@ -179,13 +186,11 @@ public final class PlayerHubGui {
                     List.of(messages.parse("<dark_gray>Nenhuma missão pendente.</dark_gray>"))));
         }
 
-        if (plugin.getCivsHook().isEnabled()) {
-            holder.mapAction(25, PlayerHubHolder.HubClick.civsMenu("port"));
-            inventorySet(holder, content, 25, actionItem(Material.ENDER_PEARL,
-                    messages.parse(config.getHubCivsLocationsTitle()),
-                    List.of(messages.parse(config.getHubCivsLocationsLore()),
-                            messages.parse("<yellow>▶ Abrir locais Civs</yellow>")), true));
-        }
+        holder.mapAction(25, PlayerHubHolder.HubClick.subview(PlayerHubHolder.HubScreen.TELEPORTS));
+        inventorySet(holder, content, 25, actionItem(Material.ENDER_PEARL,
+                messages.parse(config.getHubCivsLocationsTitle()),
+                List.of(messages.parse("<gray>Lobby, vilas, warps, obras e portos Civs.</gray>"),
+                        messages.parse("<yellow>▶ Abrir Locais e Teleportes</yellow>")), true));
 
         holder.mapAction(29, PlayerHubHolder.HubClick.command("obra modelos"));
         inventorySet(holder, content, 29, actionItem(Material.WRITABLE_BOOK,
@@ -362,8 +367,11 @@ public final class PlayerHubGui {
                     config.getHubCivsRegionsLore(), "region-list");
 
             // Row 3: Serviços
-            placeCivsMenuAction(holder, content, 28, Material.ENDER_PEARL, config.getHubCivsLocationsTitle(),
-                    config.getHubCivsLocationsLore(), "port");
+            holder.mapAction(28, PlayerHubHolder.HubClick.subview(PlayerHubHolder.HubScreen.TELEPORTS));
+            inventorySet(holder, content, 28, actionItem(Material.ENDER_PEARL,
+                    messages.parse(config.getHubCivsLocationsTitle()),
+                    List.of(messages.parse("<gray>Lobby, vilas, warps, obras e portos Civs.</gray>"),
+                            messages.parse("<yellow>▶ Abrir Locais e Teleportes</yellow>")), true));
             placeCivsMenuAction(holder, content, 30, Material.ENCHANTING_TABLE, config.getHubCivsSpellsTitle(),
                     config.getHubCivsSpellsLore(), "class");
             placeCivsMenuAction(holder, content, 32, Material.GOLD_INGOT, config.getHubCivsAuctionTitle(),
@@ -379,6 +387,144 @@ public final class PlayerHubGui {
                 "<gold><bold>Caixa do Mestre</bold></gold>",
                 crateCount > 0 ? "<yellow>" + crateCount + " itens guardados para receber.</yellow>"
                         : "<gray>Itens devolvidos de obras/terraformação.</gray>", "obra caixa");
+    }
+
+    private static void renderTeleportsView(RpgServerPlugin plugin, Player player,
+                                            PlayerHubHolder holder, MessageUtil messages,
+                                            List<GuiMotion.SlotItem> content) {
+        inventorySet(holder, content, 4, infoItem(Material.ENDER_PEARL,
+                messages.parse("<aqua><bold>Locais e Teleportes</bold></aqua>"),
+                List.of(messages.parse("<gray>Clique em um destino para viajar imediatamente.</gray>"))));
+
+        int globalSlot = 10;
+        int globalEnd = 16;
+        java.util.Set<String> archNames = new java.util.HashSet<>();
+
+        String lobbyRaw = plugin.getConfig().getString("newcomers.location", "");
+        Location lobby = lobbyRaw.isBlank() ? null : NewcomerService.parsePoint(lobbyRaw);
+        if (lobby != null && globalSlot <= globalEnd) {
+            placeTeleportItem(holder, content, globalSlot++, Material.LANTERN, "Taverna dos Amigos",
+                    "<gray>Lobby inicial do servidor</gray>", lobby, messages);
+        }
+
+        if (plugin.getPortalService() != null) {
+            for (PortalService.Destination dest : plugin.getPortalService().destinations()) {
+                if (globalSlot > globalEnd) {
+                    break;
+                }
+                Location target = NewcomerService.parsePoint(dest.targetSpec());
+                if (target != null) {
+                    archNames.add(dest.name().toLowerCase(Locale.ROOT));
+                    placeTeleportItem(holder, content, globalSlot++, Material.LODESTONE, dest.name(),
+                            "<gray>Portal da Taverna</gray>", target, messages);
+                }
+            }
+        }
+
+        Location bed = player.getRespawnLocation();
+        if (bed != null && globalSlot <= globalEnd) {
+            placeTeleportItem(holder, content, globalSlot++, Material.RED_BED, "Cama / Respawn",
+                    "<gray>Seu ponto de renascimento</gray>", bed, messages);
+        }
+
+        if (plugin.getCivsHook() != null && plugin.getCivsHook().isEnabled()) {
+            for (CivsHook.TownSnapshot town : plugin.getCivsHook().listTowns()) {
+                if (globalSlot > globalEnd) {
+                    break;
+                }
+                if (!town.members().contains(player.getUniqueId())) {
+                    continue;
+                }
+                if (archNames.contains(town.name().toLowerCase(Locale.ROOT))) {
+                    continue;
+                }
+                Location center = town.center();
+                if (center != null && center.getWorld() != null) {
+                    Location safe = safeSurfaceLocation(center);
+                    placeTeleportItem(holder, content, globalSlot++, Material.BELL, "Vila: " + town.name(),
+                            "<gray>Centro da sua vila</gray>", safe, messages);
+                }
+            }
+        }
+
+        int warpSlot = 19;
+        int warpEnd = 25;
+        if (plugin.getEssentialsHook() != null && plugin.getEssentialsHook().isEnabled()) {
+            for (String warp : plugin.getEssentialsHook().listWarps()) {
+                if (warpSlot > warpEnd) {
+                    break;
+                }
+                String label = formatWarpName(warp);
+                holder.mapAction(warpSlot, PlayerHubHolder.HubClick.warp(warp));
+                inventorySet(holder, content, warpSlot++, actionItem(Material.ENDER_EYE,
+                        messages.parse("<light_purple><bold>" + label + "</bold></light_purple>"),
+                        List.of(messages.parse("<gray>Warp do servidor</gray>"),
+                                messages.parse("<yellow>▶ Clique para viajar</yellow>")), true));
+            }
+        }
+
+        int workSlot = 28;
+        int workEnd = 33;
+        if (plugin.getObraService() != null) {
+            for (ObraService.WorkPoint point : plugin.getObraService().teleportPoints(player)) {
+                if (workSlot > workEnd) {
+                    break;
+                }
+                String stages = "<gray>Etapas:</gray> <white>" + point.done() + "/" + point.total() + "</white>";
+                placeTeleportItem(holder, content, workSlot++, point.icon(), point.name(), stages,
+                        point.location(), messages);
+            }
+        }
+
+        boolean hasCivsPort = plugin.getCivsHook() != null && plugin.getCivsHook().isEnabled();
+        if (hasCivsPort) {
+            holder.mapAction(34, PlayerHubHolder.HubClick.civsMenu("port"));
+            inventorySet(holder, content, 34, actionItem(Material.OBSIDIAN,
+                    messages.parse("<gold><bold>Portos do Civs</bold></gold>"),
+                    List.of(messages.parse("<gray>Sala de Conselho, Prefeitura e outros.</gray>"),
+                            messages.parse("<yellow>▶ Abrir menu do Civs</yellow>")), true));
+        }
+
+        if (globalSlot == 10 && warpSlot == 19 && workSlot == 28 && !hasCivsPort) {
+            inventorySet(holder, content, 22, infoItem(Material.GRAY_DYE,
+                    messages.parse("<gray>Nenhum destino disponível</gray>"),
+                    List.of(messages.parse("<dark_gray>Portais, warps e obras aparecerão aqui.</dark_gray>"))));
+        }
+    }
+
+    private static void placeTeleportItem(PlayerHubHolder holder, List<GuiMotion.SlotItem> content,
+                                          int slot, Material icon, String label, String subtitle,
+                                          Location target, MessageUtil messages) {
+        holder.mapAction(slot, PlayerHubHolder.HubClick.teleport(label));
+        holder.mapTeleport(slot, target);
+        String coords = "<dark_gray>" + target.getWorld().getName() + " • "
+                + target.getBlockX() + ", " + target.getBlockY() + ", " + target.getBlockZ() + "</dark_gray>";
+        inventorySet(holder, content, slot, actionItem(icon != null ? icon : Material.COMPASS,
+                messages.parse("<aqua><bold>" + label + "</bold></aqua>"),
+                List.of(messages.parse(subtitle),
+                        messages.parse(coords),
+                        messages.parse("<yellow>▶ Clique para viajar</yellow>")), true));
+    }
+
+    private static Location safeSurfaceLocation(Location loc) {
+        World world = loc.getWorld();
+        int x = loc.getBlockX();
+        int y = loc.getBlockY();
+        int z = loc.getBlockZ();
+        int safeY = (y > world.getMinHeight()
+                && world.getBlockAt(x, y, z).isPassable()
+                && world.getBlockAt(x, y + 1, z).isPassable())
+                ? y
+                : world.getHighestBlockYAt(x, z) + 1;
+        return new Location(world, x + 0.5, safeY, z + 0.5, loc.getYaw(), loc.getPitch());
+    }
+
+    private static String formatWarpName(String warp) {
+        if (warp == null || warp.isBlank()) {
+            return "Warp";
+        }
+        String spaced = warp.replace('_', ' ').replace('-', ' ').trim();
+        return Character.toUpperCase(spaced.charAt(0)) + spaced.substring(1);
     }
 
     private static void placeCommandAction(PlayerHubHolder holder, List<GuiMotion.SlotItem> content,
