@@ -466,7 +466,8 @@ public final class CivsDesigner {
             }
             ObraShape shape = draft.shape();
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-                List<Spot> spots = shape.suggest(terrain, cx, cz, reach, tolerance, SUGGESTIONS);
+                List<Spot> spots = shape.suggest(terrain, cx, cz, reach, wholeTown ? reach : 0, tolerance,
+                        SUGGESTIONS);
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (suggest && spots.isEmpty()) {
                         player.sendMessage("§eO mestre não achou espaço livre e plano de " + draft.side() + "x"
@@ -781,7 +782,7 @@ public final class CivsDesigner {
         obras.smallChanged(job.town, true);
     }
 
-    /** Free place to stand beside the way in, looking away from the building. */
+    /** Free place to stand beside the way in, looking away from the building; on a slope, the closest one around. */
     private static String post(Job job, ObraModel model) {
         World world = Bukkit.getWorld(job.world);
         int[] front = ObraGrid.STEP[Math.floorMod(job.turns, 4)];
@@ -789,19 +790,40 @@ public final class CivsDesigner {
                 || e.getValue().contains("_fence_gate")).map(Map.Entry::getKey).min(Comparator.comparingInt((Pos p) ->
                         -(p.x() - job.x) * front[0] - (p.z() - job.z) * front[1]).thenComparingInt(Pos::y))
                 .orElse(new Pos(job.x, job.y, job.z));
+        List<Pos> places = new ArrayList<>();
         for (int[] step : new int[][]{{1, 1}, {1, -1}, {1, 2}, {1, -2}, {2, 1}, {2, -1}, {-2, 0}, {-2, 1}, {-2, -1},
             {2, 0}, {3, 0}}) { // forward and sideways
-            int x = door.x() + front[0] * step[0] - front[1] * step[1];
-            int z = door.z() + front[1] * step[0] + front[0] * step[1];
-            for (int y = door.y() + 1; y >= door.y() - 2; y--) {
-                Block feet = world.getBlockAt(x, y, z);
-                if (feet.isPassable() && !feet.isLiquid() && feet.getRelative(0, 1, 0).isPassable()
-                        && feet.getRelative(0, -1, 0).getType().isOccluding()) {
-                    return (x + .5) + "," + y + "," + (z + .5) + "," + new int[]{180, -90, 0, 90}[Math.floorMod(job.turns, 4)];
+            places.add(new Pos(door.x() + front[0] * step[0] - front[1] * step[1], door.y() + 1,
+                    door.z() + front[1] * step[0] + front[0] * step[1]));
+        }
+        List<Pos> around = new ArrayList<>();
+        int out = job.radius + 3;
+        for (int x = job.x - out; x <= job.x + out; x++) {
+            for (int z = job.z - out; z <= job.z + out; z++) {
+                if (Math.max(Math.abs(x - job.x), Math.abs(z - job.z)) > job.radius) {
+                    around.add(new Pos(x, door.y() + 1, z));
+                }
+            }
+        }
+        around.sort(Comparator.comparingInt(p -> (p.x() - door.x()) * (p.x() - door.x())
+                + (p.z() - door.z()) * (p.z() - door.z())));
+        for (int far = 0; far < 2; far++) {
+            for (Pos p : far == 0 ? places : around) {
+                for (int y = p.y() + far * 3; y >= p.y() - 3 - far * 5; y--) {
+                    if (standable(world.getBlockAt(p.x(), y, p.z()))) {
+                        return (p.x() + .5) + "," + y + "," + (p.z() + .5) + ","
+                                + new int[]{180, -90, 0, 90}[Math.floorMod(job.turns, 4)];
+                    }
                 }
             }
         }
         return null;
+    }
+
+    private static boolean standable(Block feet) {
+        Material floor = feet.getRelative(0, -1, 0).getType();
+        return feet.isPassable() && !feet.isLiquid() && feet.getRelative(0, 1, 0).isPassable()
+                && !feet.getRelative(0, 1, 0).isLiquid() && (floor.isOccluding() || floor == Material.DIRT_PATH);
     }
 
     /** Buildings finished while the player was away, and things kept for them. */

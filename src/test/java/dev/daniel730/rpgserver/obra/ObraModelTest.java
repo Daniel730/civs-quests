@@ -151,13 +151,32 @@ public class ObraModelTest {
         }
         ObraShape shape = ObraShape.of(new ObraModel(List.of("minecraft:stone"),
                 List.of(List.of(new ObraModel.Entry(0, 0, 0, 0), new ObraModel.Entry(12, 5, 10, 0)))));
-        List<ObraShape.Spot> spots = shape.suggest(land, 0, 0, 60, 3, 3);
+        List<ObraShape.Spot> spots = shape.suggest(land, 0, 0, 60, 0, 3, 3);
         assertFalse(spots.isEmpty());
         for (ObraShape.Spot s : spots) {
             ObraShape.Rect r = shape.rect(s);
             assertEquals(0, land.takenIn(r.minX(), r.minZ(), r.maxX(), r.maxZ()));
             assertEquals(65, s.y());
         }
+    }
+
+    @Test
+    public void suggestionsLeaveTheBorderToTheWall() {
+        ObraTerrain land = new ObraTerrain(-64, -64, 129);
+        for (int x = -64; x <= 64; x++) {
+            for (int z = -64; z <= 64; z++) {
+                int y = Math.hypot(x, z) < 52 && Math.floorMod(x + z, 2) == 0 ? 65 : 64;
+                land.set(x, z, y, y, Math.max(Math.abs(x), Math.abs(z)) < 26);
+            }
+        }
+        ObraShape shape = ObraShape.of(new ObraModel(List.of("minecraft:stone"),
+                List.of(List.of(new ObraModel.Entry(0, 0, 0, 0), new ObraModel.Entry(12, 5, 10, 0)))));
+        for (ObraShape.Spot s : shape.suggest(land, 0, 0, 60, 60, 6, 3)) {
+            ObraShape.Rect r = shape.rect(s);
+            assertTrue(s.toString(), Math.hypot(Math.max(-r.minX(), r.maxX()), Math.max(-r.minZ(), r.maxZ())) < 53);
+        }
+        land.take(-46, -46, 46, 46);
+        assertFalse("sem lugar dentro, serve a borda", shape.suggest(land, 0, 0, 64, 60, 6, 3).isEmpty());
     }
 
     @Test

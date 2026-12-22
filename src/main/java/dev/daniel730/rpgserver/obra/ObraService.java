@@ -603,7 +603,7 @@ public final class ObraService {
             }
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 List<Spot> spots = shape.suggest(terrain, town.center().getBlockX(), town.center().getBlockZ(),
-                        town.radius() + obra.beyond(), obra.tolerance(), SUGGESTIONS);
+                        town.radius() + obra.beyond(), town.radius(), obra.tolerance(), SUGGESTIONS);
                 Bukkit.getScheduler().runTask(plugin, () -> then.accept(terrain, shape, spots));
             });
         });

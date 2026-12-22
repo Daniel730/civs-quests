@@ -181,8 +181,19 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
         return out;
     }
 
-    /** Best places around a town's middle, front turned to it, apart from each other. */
-    List<Spot> suggest(ObraTerrain terrain, int cx, int cz, int radius, int tolerance, int count) {
+    /** How much of the way of the town's wall a building here takes. */
+    private static double onBorder(Rect r, int cx, int cz, int border) {
+        double far = Math.hypot(Math.max(cx - r.minX, r.maxX - cx), Math.max(cz - r.minZ, r.maxZ - cz));
+        double near = Math.hypot(Math.max(0, Math.max(r.minX - cx, cx - r.maxX)),
+                Math.max(0, Math.max(r.minZ - cz, cz - r.maxZ)));
+        return near > border + 4 ? 8 : Math.clamp((far - border + 7) * 1.5, 0, 16);
+    }
+
+    /**
+     * Best places around a town's middle, front turned to it, apart from each other. The border of the town, where
+     * its wall goes, is only for buildings that fit nowhere else; {@code border} 0 means there is none.
+     */
+    List<Spot> suggest(ObraTerrain terrain, int cx, int cz, int radius, int border, int tolerance, int count) {
         record Candidate(Spot spot, double score) {
         }
         List<Candidate> found = new ArrayList<>();
@@ -200,7 +211,7 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
                 if (fit.spread() <= tolerance) {
                     found.add(new Candidate(new Spot(x, fit.level() + 1, z, turns),
                             fit.spread() * 4 + fit.water() * 0.3 + Math.hypot(dx, dz) * 0.15
-                                    + (Math.hypot(dx, dz) + (maxX - minX) / 2.0 > radius - 6 ? 8 : 0)));
+                                    + (border == 0 ? 0 : onBorder(r, cx, cz, border))));
                 }
             }
         }
