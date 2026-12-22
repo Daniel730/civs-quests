@@ -450,7 +450,7 @@ public final class CivsDesigner {
         int reach = draft.old != null ? draft.spec.radius() + 10 : wholeTown ? town.radius() : REACH;
         int cx = centre.getBlockX();
         int cz = centre.getBlockZ();
-        player.sendActionBar(Component.text("§6O mestre está medindo o terreno..."));
+        plugin.getHudMessageService().show(player, Component.text("§6O mestre está medindo o terreno..."));
         ObraTerrain.scan(plugin, world, cx, cz, reach + 3, terrain -> {
             if (terrain == null || !player.isOnline() || !player.getWorld().equals(world)) {
                 return;
