@@ -44,6 +44,10 @@ commands:
     description: Obras do reino, entregas e prévias
     usage: /obra
     aliases: [obras]
+  musica:
+    description: Liga ou desliga a música da taverna só para você
+    usage: /musica [on|off|status|pack]
+    aliases: [music, som]
 
 permissions:
   rpg.admin:

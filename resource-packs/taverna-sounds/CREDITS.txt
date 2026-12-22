@@ -1,0 +1,25 @@
+Taverna dos Amigos - Musicas da Taverna (resource pack)
+========================================================
+
+Todas as faixas abaixo foram convertidas para MONO OGG Vorbis 44.1 kHz
+(necessario para atenuacao 3D por distancia no Minecraft) e normalizadas
+em volume (-16 LUFS).
+
+Licenca: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Autor: Kevin MacLeod (https://incompetech.com)
+
+Faixas de Taverna / Folk:
+- "Minstrel Guild" Kevin MacLeod (incompetech.com) — 186 s
+  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Minstrel%20Guild.mp3
+- "The Britons" Kevin MacLeod (incompetech.com) — 307 s
+  https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Britons.mp3
+- "Folk Round" Kevin MacLeod (incompetech.com) — 184 s
+  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Folk%20Round.mp3
+
+Faixas de Rock:
+- "Big Rock" Kevin MacLeod (incompetech.com) — 231 s
+  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Big%20Rock.mp3
+- "Cool Rock" Kevin MacLeod (incompetech.com) — 209 s
+  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Cool%20Rock.mp3

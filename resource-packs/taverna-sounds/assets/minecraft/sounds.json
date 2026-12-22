@@ -1,0 +1,32 @@
+{
+  "taverna.minstrel_guild": {
+    "category": "record",
+    "sounds": [
+      { "name": "taverna/minstrel_guild", "stream": true, "attenuation_distance": 42 }
+    ]
+  },
+  "taverna.the_britons": {
+    "category": "record",
+    "sounds": [
+      { "name": "taverna/the_britons", "stream": true, "attenuation_distance": 42 }
+    ]
+  },
+  "taverna.folk_round": {
+    "category": "record",
+    "sounds": [
+      { "name": "taverna/folk_round", "stream": true, "attenuation_distance": 42 }
+    ]
+  },
+  "taverna.big_rock": {
+    "category": "record",
+    "sounds": [
+      { "name": "taverna/big_rock", "stream": true, "attenuation_distance": 42 }
+    ]
+  },
+  "taverna.cool_rock": {
+    "category": "record",
+    "sounds": [
+      { "name": "taverna/cool_rock", "stream": true, "attenuation_distance": 42 }
+    ]
+  }
+}

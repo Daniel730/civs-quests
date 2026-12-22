@@ -20,6 +20,8 @@ import dev.daniel730.rpgserver.hud.HeartStackService;
 import dev.daniel730.rpgserver.hud.HudMessageService;
 import dev.daniel730.rpgserver.hud.HideHeartsPackService;
 import dev.daniel730.rpgserver.light.LightModeService;
+import dev.daniel730.rpgserver.music.MusicCommand;
+import dev.daniel730.rpgserver.music.TavernMusicService;
 import dev.daniel730.rpgserver.listener.AuctionQuestListener;
 import dev.daniel730.rpgserver.listener.BukkitQuestListener;
 import dev.daniel730.rpgserver.listener.CivsInternalSkillListener;
@@ -105,6 +107,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private ReforestationService reforestationService;
     private PvpToggleService pvpToggleService;
     private LightModeService lightModeService;
+    private TavernMusicService tavernMusicService;
     private NewcomerService newcomerService;
     private ObraService obraService;
     private CivsDesigner civsDesigner;
@@ -218,6 +221,14 @@ public final class RpgServerPlugin extends JavaPlugin {
             getCommand("leve").setTabCompleter(lightModeService);
         }
         lightModeService.start();
+        tavernMusicService = new TavernMusicService(this);
+        getServer().getPluginManager().registerEvents(tavernMusicService, this);
+        if (getCommand("musica") != null) {
+            MusicCommand musicCommand = new MusicCommand(this, tavernMusicService);
+            getCommand("musica").setExecutor(musicCommand);
+            getCommand("musica").setTabCompleter(musicCommand);
+        }
+        tavernMusicService.start();
         newcomerService = new NewcomerService(this);
         getServer().getPluginManager().registerEvents(newcomerService, this);
         newcomerService.start();
@@ -298,6 +309,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         }
         if (lightModeService != null) {
             lightModeService.stop();
+        }
+        if (tavernMusicService != null) {
+            tavernMusicService.stop();
         }
         if (obraService != null) {
             obraService.stop();
@@ -386,6 +400,9 @@ public final class RpgServerPlugin extends JavaPlugin {
             worldEventService.start();
             abandonmentService.start();
             lightModeService.start();
+            if (tavernMusicService != null) {
+                tavernMusicService.start();
+            }
             newcomerService.start();
             foodService.start();
             monsterZones.start();
