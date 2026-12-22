@@ -54,7 +54,7 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
                 at.z + Math.max(a[1], b[1]));
     }
 
-    private static int[] turn(int x, int z, int turns) {
+    static int[] turn(int x, int z, int turns) {
         return switch (Math.floorMod(turns, 4)) {
             case 1 -> new int[]{-z, x};
             case 2 -> new int[]{-x, -z};

@@ -206,6 +206,43 @@ final class ObraBuilder {
     }
 
     /**
+     * Gets a place ready for a building that comes from elsewhere: everything of {@code model} but the blocks in
+     * {@code later}. What stands there now is kept for {@link #undo}, also at {@code beyond}.
+     */
+    void prepare(String site, ObraModel model, Set<Pos> later, Set<Pos> beyond, World world, int perTick,
+                 Location evacuation, Runnable whenDone) {
+        List<ObraModel.Entry> all = new ArrayList<>(model.stages().get(0));
+        beyond.forEach(p -> all.add(new ObraModel.Entry(p.x(), p.y(), p.z(), 0)));
+        String air = "minecraft:air";
+        List<ObraModel.Entry> now = model.stages().get(0).stream().filter(e -> model.palette().get(e.state())
+                .equals(air) || !later.contains(new Pos(e.x(), e.y(), e.z()))).toList();
+        withChunks(world, all, release -> {
+            File backup = backupFile(site, 0);
+            if (!backup.isFile()) {
+                saveBackup(backup, world, all);
+            }
+            place(world, now, states(model), perTick, evacuation, this::replaceable, () -> {
+                release.run();
+                whenDone.run();
+            });
+        });
+    }
+
+    boolean hasBackup(String site) {
+        return backupFile(site, 0).isFile();
+    }
+
+    /** Keeps the area loaded while {@code action} runs; it gets what lets go of it. */
+    void hold(World world, Set<Pos> places, Consumer<Runnable> action) {
+        withChunks(world, places.stream().map(p -> new ObraModel.Entry(p.x(), p.y(), p.z(), 0)).toList(), action);
+    }
+
+    /** Whether a building may take this block away. */
+    boolean free(Block block) {
+        return replaceable(block);
+    }
+
+    /**
      * Puts back what the stage replaced, except where players changed the building since. {@code looks} is the
      * building in every palette it may have had.
      */

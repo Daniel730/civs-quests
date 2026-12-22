@@ -1,0 +1,577 @@
+package dev.daniel730.rpgserver.obra;
+
+import dev.daniel730.rpgserver.RpgServerPlugin;
+import dev.daniel730.rpgserver.obra.CivsJobs.Job;
+import dev.daniel730.rpgserver.obra.CivsJobs.Move;
+import dev.daniel730.rpgserver.obra.CivsJobs.Place;
+import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
+import dev.daniel730.rpgserver.obra.ObraShape.Rect;
+import dev.daniel730.rpgserver.obra.ObraShape.Spot;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Tag;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.TileState;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Hanging;
+import org.bukkit.entity.LeashHitch;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Villager;
+import org.bukkit.entity.memory.MemoryKey;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.util.BoundingBox;
+
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+
+/**
+ * Carries a finished building to another place: the ground there is prepared first, then the building itself, as it
+ * stands (chests, signs, what players changed, who is inside), changes place in one tick, and at last the old place
+ * gets its ground back. Going back to where it was is the same trip with the ground it had there.
+ */
+final class CivsMover {
+
+    static final String LEVELLED = "-terreno";
+    /** Fields, ponds and floors reach this far under the floor; deeper there are only foundations. */
+    private static final int ROOTS = 4;
+    private static final int CELLAR = 3000;
+    private static final int[][] SIX = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+
+    private final RpgServerPlugin plugin;
+    private final CivsDesigner designer;
+    private final ObraBuilder builder;
+    private final CivsJobs state;
+    private final Set<String> busy = new HashSet<>();
+
+    CivsMover(RpgServerPlugin plugin, CivsDesigner designer, ObraBuilder builder, CivsJobs state) {
+        this.plugin = plugin;
+        this.designer = designer;
+        this.builder = builder;
+        this.state = state;
+    }
+
+    boolean busy(Job job) {
+        return busy.contains(job.id);
+    }
+
+    // ---- what goes along ----------------------------------------------------
+
+    /** Height right above the ground where the building stands. */
+    static int floor(Job job, ObraModel model) {
+        int air = model.palette().indexOf("minecraft:air");
+        return model.stages().get(0).stream().filter(e -> e.state() == air).mapToInt(ObraModel.Entry::y).min()
+                .orElse(job.y);
+    }
+
+    /** The building without its foundations, by world position. */
+    static Map<Pos, String> body(Job job, ObraModel model, int floor) {
+        Map<Pos, String> out = new LinkedHashMap<>();
+        model.blocks().forEach((p, s) -> {
+            if (p.y() >= floor - 1 || p.y() >= floor - ROOTS && !s.equals("dirt")) {
+                out.put(p, s);
+            }
+        });
+        out.putIfAbsent(new Pos(job.x, job.y, job.z), job.icon == null ? ObraGrid.AIR : job.icon);
+        return out;
+    }
+
+    /** The building as it was drawn, facing north, around the block that marks it. */
+    static ObraShape shape(Job job, ObraModel model) {
+        int floor = floor(job, model);
+        Map<Pos, String> local = new HashMap<>();
+        body(job, model, floor).forEach((p, s) -> {
+            if (!s.equals(ObraGrid.AIR)) {
+                int[] d = ObraShape.turn(p.x() - job.x, p.z() - job.z, 4 - Math.floorMod(job.turns, 4));
+                local.put(new Pos(d[0], p.y() - floor, d[1]), ObraGrid.rotate(s, 4 - Math.floorMod(job.turns, 4)));
+            }
+        });
+        ObraShape s = ObraShape.of(ObraGrid.model(List.of(local)));
+        return new ObraShape(s.model(), 0, 0, s.minX(), s.maxX(), s.minY(), s.maxY(), s.minZ(), s.maxZ());
+    }
+
+    /** The block that shows on the sides of its foundations. */
+    private String edge(Job job, ObraModel model, int floor) {
+        CivsLook look = job.look == null ? null : designer.looks().get(job.look);
+        if (look != null) {
+            return (job.color == null ? look : look.withColor(job.color)).block("@base");
+        }
+        Map<String, Integer> count = new HashMap<>();
+        model.blocks().forEach((p, s) -> {
+            if (p.y() < floor - 1 && ObraGrid.full(s) && !s.equals("dirt")) {
+                count.merge(s, 1, Integer::sum);
+            }
+        });
+        return count.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey)
+                .orElse("stone_bricks");
+    }
+
+    /** What players added around the drawing: more floors, a porch, a cellar. */
+    Set<Pos> additions(Job job, ObraModel model, int floor) {
+        World world = Bukkit.getWorld(job.world);
+        Set<Pos> drawn = new HashSet<>(model.blocks().keySet());
+        drawn.add(new Pos(job.x, job.y, job.z));
+        Set<Long> columns = new HashSet<>();
+        drawn.forEach(p -> columns.add(ObraTerraform.columnKey(p.x(), p.z())));
+        Rect box = new Rect(job.x - job.radius, job.z - job.radius, job.x + job.radius, job.z + job.radius);
+        Set<Pos> out = CivsSalvage.blocks(world, box, floor - 1 - ObraTerraform.MAX_FILL_DEPTH,
+                job.y + Math.max(job.radius, 6), floor - 1, box.grow(2), b -> drawn.contains(pos(b))
+                        || designer.taken(b) || outside(box, b) && plugin.getCivsHook().isInRegion(b.getLocation()));
+        out.removeIf(p -> !columns.contains(ObraTerraform.columnKey(p.x(), p.z()))
+                && ObraItems.natural(world.getType(p.x(), p.y(), p.z())) || drawn.contains(p));
+        Deque<Pos> queue = new ArrayDeque<>(out.stream().filter(p -> p.y() < floor - 1).toList());
+        while (!queue.isEmpty() && out.size() < CELLAR) { // the room between the walls of a cellar
+            Pos p = queue.poll();
+            for (int[] step : SIX) {
+                Pos n = new Pos(p.x() + step[0], p.y() + step[1], p.z() + step[2]);
+                if (n.y() < floor - 1 && n.y() >= floor - 1 - ObraTerraform.MAX_FILL_DEPTH && !drawn.contains(n)
+                        && n.x() >= box.minX() && n.x() <= box.maxX() && n.z() >= box.minZ() && n.z() <= box.maxZ()
+                        && !world.getType(n.x(), n.y(), n.z()).isOccluding() && out.add(n)) {
+                    queue.add(n);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean outside(Rect r, Block b) {
+        return b.getX() < r.minX() || b.getX() > r.maxX() || b.getZ() < r.minZ() || b.getZ() > r.maxZ();
+    }
+
+    private static Pos pos(Block b) {
+        return new Pos(b.getX(), b.getY(), b.getZ());
+    }
+
+    // ---- the trip -----------------------------------------------------------
+
+    /** Why the building cannot leave its place, or null. */
+    String refusal(Job job) {
+        World world = Bukkit.getWorld(job.world);
+        if (job.active() || busy(job) || designer.running(job)) {
+            return "ela ainda está em obra";
+        }
+        if (world == null) {
+            return "o mundo dela não está carregado";
+        }
+        if (!ObraSmall.is(job.type) && !job.type.equals(plugin.getCivsHook().buildingAt(CivsDesigner.mark(job)))) {
+            return "o Civs já não conta com ela";
+        }
+        return designer.model(job) == null ? "o desenho dela se perdeu" : null;
+    }
+
+    /** Takes the building to {@code at}. {@code done} gets why it stayed, or null when it is there. */
+    void move(Job job, Spot at, String batch, Consumer<String> done) {
+        String refusal = refusal(job);
+        if (refusal != null) {
+            done.accept(refusal);
+            return;
+        }
+        ObraModel old = designer.model(job);
+        int floor = floor(job, old);
+        ObraShape shape = shape(job, old);
+        World world = Bukkit.getWorld(job.world);
+        Place to = new Place(job.id + "~" + Long.toString(System.currentTimeMillis(), 36), at.x(),
+                at.y() + job.y - floor, at.z(), Math.floorMod(at.turns(), 4), null);
+        busy.add(job.id);
+        int reach = Math.max(shape.maxX() - shape.minX(), shape.maxZ() - shape.minZ()) + ObraTerraform.MARGIN + 6;
+        Integer cave = ObraTerrain.reference(world, at.x(), at.y() - 1, at.z());
+        ObraTerrain.scan(plugin, world, at.x(), at.z(), reach, cave, terrain -> {
+            if (terrain == null) {
+                leave(job, "não deu para ler o terreno", done);
+                return;
+            }
+            designer.survey(world, terrain);
+            Rect rect = shape.rect(at);
+            if (terrain.takenIn(rect.minX(), rect.minZ(), rect.maxX(), rect.maxZ()) > 0) {
+                leave(job, "já há algo construído no lugar novo", done);
+                return;
+            }
+            ObraTerraform.Plan plan = ObraTerraform.planInWorld(rect, at.y() - 1, world, terrain,
+                    ObraTerraform.MARGIN, shape.maxY() + 4, cave != null, builder::free);
+            plan.targetHeights().forEach((k, y) ->
+                    terrain.setGround(ObraTerraform.columnX(k), ObraTerraform.columnZ(k), y));
+            ObraModel model = shape.settled(at, s -> s, terrain, 1, edge(job, old, floor));
+            go(job, new Move(batch, job.id, job.place(), to), plan.isEmpty() ? null : plan.toModel(), model, done);
+        });
+    }
+
+    /** Takes the building back to where it was before {@code move}. */
+    void back(Job job, Move move, String batch, Consumer<String> done) {
+        String refusal = refusal(job);
+        try {
+            ObraModel model = builder.instance(move.from.site());
+            if (refusal == null && !job.site.equals(move.to.site())) {
+                refusal = "ela mudou de lugar depois disso";
+            } else if (refusal == null && model == null) {
+                refusal = "o registro do lugar antigo se perdeu";
+            }
+            if (refusal != null) {
+                done.accept(refusal);
+                return;
+            }
+            busy.add(job.id);
+            go(job, new Move(batch, job.id, job.place(), move.from), builder.instance(move.from.site() + LEVELLED),
+                    model, done);
+        } catch (IOException e) {
+            leave(job, e.getMessage(), done);
+        }
+    }
+
+    private void leave(Job job, String why, Consumer<String> done) {
+        busy.remove(job.id);
+        done.accept(why);
+    }
+
+    private void go(Job job, Move move, ObraModel ground, ObraModel model, Consumer<String> done) {
+        World world = Bukkit.getWorld(job.world);
+        ObraModel old = designer.model(job);
+        Set<Pos> going = going(job, old);
+        ObraTurn turn = ObraTurn.of(move.from, move.to);
+        Set<Pos> places = new LinkedHashSet<>();
+        going.forEach(p -> places.add(turn.map(p)));
+        Set<Pos> all = new HashSet<>(going);
+        all.addAll(places);
+        builder.hold(world, all, release -> {
+            String inTheWay = blocked(world, going, turn);
+            if (inTheWay != null) {
+                release.run();
+                leave(job, inTheWay, done);
+                return;
+            }
+            try {
+                if (ground != null) {
+                    builder.saveInstance(move.to.site() + LEVELLED, ground);
+                }
+                builder.saveInstance(move.to.site(), model);
+            } catch (IOException e) {
+                release.run();
+                leave(job, e.getMessage(), done);
+                return;
+            }
+            move.phase = Move.PREPARING;
+            state.moves.add(move);
+            designer.save();
+            Set<Pos> beyond = new LinkedHashSet<>(places);
+            beyond.removeAll(model.blocks().keySet());
+            Location aside = CivsDesigner.outside(job);
+            Runnable then = () -> builder.prepare(move.to.site(), model, places, beyond, world,
+                    designer.perTick(model), aside, () -> {
+                        String why = swap(job, move, old, turn, aside);
+                        if (why != null) {
+                            release.run();
+                            undoPlace(world, move.to.site(), aside, () -> {
+                                forget(move.to.site(), move);
+                                state.moves.remove(move);
+                                designer.save();
+                                leave(job, why, done);
+                            });
+                            return;
+                        }
+                        clean(job, move, () -> {
+                            release.run();
+                            leave(job, null, done);
+                        });
+                    });
+            if (ground == null) {
+                then.run();
+            } else {
+                builder.build(move.to.site() + LEVELLED, ground, 0, world, designer.perTick(ground), aside, then);
+            }
+        });
+    }
+
+    private Set<Pos> going(Job job, ObraModel model) {
+        int floor = floor(job, model);
+        Set<Pos> out = new LinkedHashSet<>(body(job, model, floor).keySet());
+        out.addAll(additions(job, model, floor));
+        return out;
+    }
+
+    private String blocked(World world, Set<Pos> going, ObraTurn turn) {
+        for (Pos p : going) {
+            Pos to = turn.map(p);
+            Block there = world.getBlockAt(to.x(), to.y(), to.z());
+            if (going.contains(to)) {
+                return "o lugar novo encosta no antigo";
+            }
+            if (!builder.free(there) && !world.getType(p.x(), p.y(), p.z()).isAir()) {
+                return "já há algo construído em " + to.x() + ", " + to.y() + ", " + to.z();
+            }
+        }
+        return null;
+    }
+
+    /** The building itself changes place. Nothing here waits, so nobody can take or leave anything in between. */
+    private String swap(Job job, Move move, ObraModel old, ObraTurn turn, Location aside) {
+        World world = Bukkit.getWorld(job.world);
+        Set<Pos> going = going(job, old);
+        ObraModel model;
+        ObraModel before;
+        try {
+            model = builder.instance(move.to.site());
+            before = builder.before(job.site, 0);
+        } catch (IOException e) {
+            return e.getMessage();
+        }
+        Set<Pos> prepared = model.blocks().keySet();
+        Map<Pos, Pos> places = new LinkedHashMap<>();
+        for (Pos p : going) {
+            Pos to = turn.map(p);
+            if (!builder.free(world.getBlockAt(to.x(), to.y(), to.z())) && !prepared.contains(to)) {
+                if (world.getType(p.x(), p.y(), p.z()).isAir()) {
+                    continue;
+                }
+                return "alguém construiu no lugar novo";
+            }
+            places.put(p, to);
+        }
+        int floor = floor(job, old);
+        List<Entity> inside = inside(world, going, floor, false);
+        Set<Pos> there = new HashSet<>(places.values());
+        inside(world, there, floor + move.to.y() - job.y, true).forEach(e -> e.teleport(aside));
+
+        Map<Pos, BlockState> tiles = new LinkedHashMap<>();
+        Map<Pos, BlockData> blocks = new LinkedHashMap<>();
+        Map<Location, Location> chests = new HashMap<>();
+        places.forEach((from, to) -> {
+            Block block = world.getBlockAt(from.x(), from.y(), from.z());
+            BlockData data = block.getBlockData().clone();
+            data.rotate(turn.rotation());
+            blocks.put(to, data);
+            if (block.getState(false) instanceof TileState live) {
+                if (live instanceof InventoryHolder holder) {
+                    new ArrayList<>(holder.getInventory().getViewers()).forEach(v -> v.closeInventory());
+                    chests.put(block.getLocation(), turn.block(block.getLocation()));
+                }
+                BlockState copy = block.getState().copy(new Location(world, to.x(), to.y(), to.z()));
+                copy.setBlockData(data);
+                tiles.put(to, copy);
+            }
+            if (Tag.BEDS.isTagged(block.getType()) || block.getType() == Material.RESPAWN_ANCHOR) {
+                move.beds.put(text(from), text(to));
+            }
+        });
+        Set<Pos> known = before == null ? Set.of() : before.blocks().keySet();
+        BlockData air = Material.AIR.createBlockData();
+        BlockData dirt = Material.DIRT.createBlockData();
+        places.keySet().forEach(p -> {
+            Block block = world.getBlockAt(p.x(), p.y(), p.z());
+            if (block.getState(false) instanceof InventoryHolder holder) {
+                holder.getInventory().clear(); // its copy has everything
+            }
+            block.setBlockData(p.y() < floor && !known.contains(p) ? dirt : air, false);
+        });
+        blocks.forEach((p, data) -> {
+            if (tiles.containsKey(p)) {
+                tiles.get(p).update(true, false);
+            } else {
+                world.getBlockAt(p.x(), p.y(), p.z()).setBlockData(data, false);
+            }
+        });
+        for (Entity e : inside) {
+            carry(e, turn);
+        }
+        Bukkit.getOnlinePlayers().forEach(p -> sleepAgain(p, List.of(move)));
+
+        Location mark = CivsDesigner.mark(job);
+        if (!ObraSmall.is(job.type) && !plugin.getCivsHook().moveBuilding(mark, turn::block, turn.turns())) {
+            plugin.getLogger().severe("O Civs não mudou " + job.type + " de " + mark.toVector() + " para "
+                    + turn.to());
+        }
+        places.keySet().forEach(p -> plugin.getCivsHook().moveLoggedBlock(new Location(world, p.x(), p.y(), p.z()),
+                turn.block(new Location(world, p.x(), p.y(), p.z()))));
+        designer.unindex(job);
+        String post = move.to.post();
+        job.place(move.to);
+        if (job.who != null && post == null) {
+            job.post = CivsDesigner.post(job, model);
+            move.to = job.place();
+        }
+        designer.index(job);
+        move.phase = Move.CLEANING;
+        designer.save();
+        world.save();
+        designer.moved(job);
+        Bukkit.getPluginManager().callEvent(new BuildingMovedEvent(chests));
+        return null;
+    }
+
+    private static String text(Pos p) {
+        return p.x() + "," + p.y() + "," + p.z();
+    }
+
+    /** Whoever and whatever is in the building: pictures on its walls, animals, people, things on the floor. */
+    private List<Entity> inside(World world, Set<Pos> places, int floor, boolean living) {
+        BoundingBox box = null;
+        for (Pos p : places) {
+            BoundingBox one = new BoundingBox(p.x(), p.y(), p.z(), p.x() + 1, p.y() + 1, p.z() + 1);
+            box = box == null ? one : box.union(one);
+        }
+        List<Entity> out = new ArrayList<>();
+        for (Entity e : world.getNearbyEntities(box.clone().expand(1))) {
+            Location at = e.getLocation();
+            boolean here = e instanceof Hanging hanging
+                    ? places.contains(pos(at.getBlock().getRelative(hanging.getAttachedFace())))
+                    : at.getY() >= floor - ROOTS && box.contains(at.toVector());
+            if (here && !(e instanceof LeashHitch) && !e.isInsideVehicle() && designer.stranger(e)
+                    && (!living || !(e instanceof Hanging))) {
+                out.add(e);
+            }
+        }
+        return out;
+    }
+
+    private static void carry(Entity e, ObraTurn turn) {
+        List<Entity> riders = List.copyOf(e.getPassengers());
+        riders.forEach(e::removePassenger);
+        if (e instanceof Hanging hanging) {
+            org.bukkit.block.BlockFace facing = turn.map(hanging.getFacing());
+            hanging.teleport(turn.map(hanging.getLocation()));
+            hanging.setFacingDirection(facing, true);
+        } else {
+            e.teleport(turn.map(e.getLocation()));
+        }
+        riders.forEach(r -> {
+            r.teleport(e.getLocation());
+            e.addPassenger(r);
+        });
+        if (e instanceof Villager villager) {
+            for (MemoryKey<Location> key : List.of(MemoryKey.HOME, MemoryKey.JOB_SITE, MemoryKey.MEETING_POINT)) {
+                Location known = villager.getMemory(key);
+                if (known != null) { // only what moved with it stands there now
+                    Location there = turn.block(known);
+                    if (known.getBlock().getType().isAir() && !there.getBlock().getType().isAir()) {
+                        villager.setMemory(key, there);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Players who sleep in a bed that moved keep waking up in it. */
+    void sleepAgain(Player player) {
+        sleepAgain(player, state.moves);
+    }
+
+    private static void sleepAgain(Player player, List<Move> moves) {
+        Location bed = player.getRespawnLocation(false);
+        if (bed == null) {
+            return;
+        }
+        Pos at = new Pos(bed.getBlockX(), bed.getBlockY(), bed.getBlockZ());
+        boolean changed = false;
+        for (Move move : moves) {
+            for (int dy = 0; dy >= -1; dy--) { // Minecraft may give the block or the place above it
+                String to = move.beds.get(text(new Pos(at.x(), at.y() + dy, at.z())));
+                if (to != null && !Tag.BEDS.isTagged(bed.getWorld().getType(at.x(), at.y() + dy, at.z()))) {
+                    String[] p = to.split(",");
+                    at = new Pos(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]));
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if (changed) {
+            player.setRespawnLocation(new Location(bed.getWorld(), at.x(), at.y(), at.z(), bed.getYaw(), 0), false);
+        }
+    }
+
+    // ---- the old place ------------------------------------------------------
+
+    private void clean(Job job, Move move, Runnable done) {
+        World world = Bukkit.getWorld(job.world);
+        undoPlace(world, move.from.site(), CivsDesigner.outside(job), () -> {
+            move.phase = null;
+            designer.save();
+            done.run();
+        });
+    }
+
+    /** Gives a place back its ground, first under the building and then around it. The drawings stay on record. */
+    private void undoPlace(World world, String site, Location aside, Runnable done) {
+        undoOne(world, site, aside, () -> undoOne(world, site + LEVELLED, aside, done));
+    }
+
+    private void undoOne(World world, String site, Location aside, Runnable done) {
+        try {
+            ObraModel model = builder.instance(site);
+            builder.forget(site);
+            if (model == null || !builder.hasBackup(site)
+                    || !builder.undo(site, model, List.of(), 0, world, designer.perTick(model), aside, done)) {
+                done.run();
+            }
+        } catch (IOException e) {
+            plugin.getLogger().warning("Terreno de " + site + ": " + e.getMessage());
+            done.run();
+        }
+    }
+
+    /** Finishes or takes back the trips that a restart interrupted. */
+    void resume() {
+        for (Move move : List.copyOf(state.moves)) {
+            Job job = state.jobs.get(move.job);
+            World world = job == null ? null : Bukkit.getWorld(job.world);
+            if (move.phase == null || world == null) {
+                continue;
+            }
+            busy.add(job.id);
+            if (move.phase.equals(Move.CLEANING)) {
+                clean(job, move, () -> busy.remove(job.id));
+            } else {
+                undoPlace(world, move.to.site(), CivsDesigner.outside(job), () -> {
+                    forget(move.to.site(), move);
+                    state.moves.remove(move);
+                    busy.remove(job.id);
+                    designer.save();
+                });
+            }
+        }
+    }
+
+    /** Drops the files of a place that no other trip needs. */
+    private void forget(String site, Move except) {
+        if (state.moves.stream().noneMatch(m -> m != except && (m.from.site().equals(site)
+                || m.to.site().equals(site))) && state.jobs.values().stream().noneMatch(j -> j.site.equals(site))) {
+            builder.dropInstance(site);
+            builder.dropInstance(site + LEVELLED);
+            builder.dropBackup(site, 0);
+            builder.dropBackup(site + LEVELLED, 0);
+        }
+    }
+
+    /** The building is gone or was rebuilt, or its trips are too old to undo. */
+    void drop(List<Move> old) {
+        state.moves.removeAll(old);
+        old.forEach(m -> {
+            forget(m.from.site(), null);
+            forget(m.to.site(), null);
+        });
+    }
+
+    /** Places in use besides the ones where buildings stand. */
+    List<Rect> reserved(World world) {
+        List<Rect> out = new ArrayList<>();
+        for (Move move : state.moves) {
+            Job job = state.jobs.get(move.job);
+            if (move.phase != null && job != null && job.world.equals(world.getName())) {
+                for (Place p : List.of(move.from, move.to)) {
+                    out.add(new Rect(p.x() - job.radius, p.z() - job.radius, p.x() + job.radius, p.z() + job.radius));
+                }
+            }
+        }
+        return out;
+    }
+}
