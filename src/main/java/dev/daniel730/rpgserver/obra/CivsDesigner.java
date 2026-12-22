@@ -81,6 +81,8 @@ public final class CivsDesigner {
     private YamlConfiguration config = new YamlConfiguration();
     private Map<String, CivsLook> looks = Map.of();
     private CivsJobs state;
+    private CivsMover mover;
+    private CivsTown planner;
     private boolean enabled;
 
     public CivsDesigner(RpgServerPlugin plugin, ObraPlacement placement, ObraService obras) {
@@ -104,6 +106,8 @@ public final class CivsDesigner {
         looks = CivsLook.parse(config.getConfigurationSection("palettes"));
         if (state == null) {
             state = new CivsJobs(new File(plugin.getDataFolder(), "construcoes-state.yml"));
+            mover = new CivsMover(plugin, this, builder, state);
+            planner = new CivsTown(plugin, this, obras, builder, state, placement);
         }
         drafts.clear();
         enabled = config.getBoolean("enabled", false) && !looks.isEmpty();
@@ -119,7 +123,43 @@ public final class CivsDesigner {
                 takeDown(job);
             }
         }
+        mover.resume();
+        planner.resume();
         obras.ensureNpcs();
+    }
+
+    CivsTown planner() {
+        return planner;
+    }
+
+    CivsMover mover() {
+        return mover;
+    }
+
+    boolean running(Job job) {
+        return running.contains(job.id);
+    }
+
+    /** Part of a ready-made building or of a work of the town. */
+    boolean taken(Block block) {
+        return built(block) != null || obras.built(block) != null;
+    }
+
+    /** Not one of the people of the town, who find their own way. */
+    boolean stranger(org.bukkit.entity.Entity e) {
+        return obras.people().tag(e) == null;
+    }
+
+    /** People follow the building where they live. */
+    void moved(Job job) {
+        obras.ensureNpcs();
+    }
+
+    /** Marks everything that has to stay. */
+    void survey(World world, ObraTerrain terrain) {
+        civs().regionRects(world).forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
+        obras.reserve(world, terrain);
+        reserve(world, terrain, Set.of());
     }
 
     public void stop() {
@@ -149,7 +189,7 @@ public final class CivsDesigner {
         return plugin.getCivsHook();
     }
 
-    private void save() {
+    void save() {
         try {
             state.save();
         } catch (IOException e) {
@@ -365,9 +405,18 @@ public final class CivsDesigner {
     /** Marks the ground of the little buildings, and of whatever is still being built. */
     void reserve(World world, ObraTerrain terrain) {
         if (state != null) {
-            state.jobs.values().stream().filter(j -> (j.active() || ObraSmall.is(j.type))
+            reserve(world, terrain, Set.of());
+            planner.reserved(world).forEach(r -> terrain.take(r.minX(), r.minZ(), r.maxX(), r.maxZ()));
+        }
+    }
+
+    /** Same, without the buildings in {@code except} and the places that a plan of the town still has to fill. */
+    void reserve(World world, ObraTerrain terrain, Set<Job> except) {
+        if (state != null) {
+            state.jobs.values().stream().filter(j -> !except.contains(j) && (j.active() || ObraSmall.is(j.type))
                     && j.world.equals(world.getName())).forEach(j ->
                             terrain.take(j.x - j.radius, j.z - j.radius, j.x + j.radius, j.z + j.radius));
+            mover.reserved(world).forEach(r -> terrain.take(r.minX(), r.minZ(), r.maxX(), r.maxZ()));
         }
     }
 
@@ -653,7 +702,7 @@ public final class CivsDesigner {
         Spot at = draft.spot;
         String refusal = !enabled || at == null ? "escolha o lugar de novo" : refusal(player, draft, at);
         Job before = draft.old == null ? null : jobAt(draft.old.at());
-        if (refusal == null && draft.old != null && (before != null && before.active()
+        if (refusal == null && draft.old != null && (before != null && (before.active() || mover.busy(before))
                 || !draft.old.key().equals(civs().buildingAt(draft.old.at())))) {
             refusal = "a construção antiga mudou, comece de novo";
         }
@@ -718,7 +767,7 @@ public final class CivsDesigner {
                 if (model == null) {
                     throw new IOException("terreno indisponível");
                 }
-                builder.saveInstance(job.id, model);
+                builder.saveInstance(job.site, model);
                 index(job);
                 if (tfPlan != null && !tfPlan.isEmpty()) {
                     builder.terraform(tfPlan.toModel(), world, perTick(model), outside(job), tfPlan.filledDirt(),
@@ -775,12 +824,12 @@ public final class CivsDesigner {
             job.old = before.id;
         }
         try {
-            ObraModel terrain = before == null ? null : builder.before(before.id, 0);
+            ObraModel terrain = before == null ? null : builder.before(before.site, 0);
             if (terrain != null) {
                 ground.putAll(terrain.blocks());
             }
             ground.put(new Pos(job.x, job.y, job.z), ObraGrid.AIR);
-            builder.saveInstance(job.id + GROUND, ObraGrid.model(List.of(ground)));
+            builder.saveInstance(job.site + GROUND, ObraGrid.model(List.of(ground)));
         } catch (IOException e) {
             plugin.getLogger().warning("Construção " + job.id + " sem o terreno de origem: " + e.getMessage());
         }
@@ -831,12 +880,12 @@ public final class CivsDesigner {
         });
     }
 
-    private int perTick(ObraModel model) {
+    int perTick(ObraModel model) {
         return Math.max(Math.max(1, config.getInt("blocks-per-tick", 25)), model.stages().get(0).size() / 300);
     }
 
     /** In front of the door. */
-    private static Location outside(Job job) {
+    static Location outside(Job job) {
         int[] front = ObraGrid.STEP[Math.floorMod(job.turns, 4)];
         int x = job.x + front[0] * (job.radius + 3);
         int z = job.z + front[1] * (job.radius + 3);
@@ -853,11 +902,11 @@ public final class CivsDesigner {
             return;
         }
         try {
-            ObraModel model = builder.instance(job.id);
+            ObraModel model = builder.instance(job.site);
             if (model == null) {
                 throw new IOException("sem o modelo");
             }
-            builder.build(job.id, model, 0, world, perTick(model), outside(job), job.replaces, () -> {
+            builder.build(job.site, model, 0, world, perTick(model), outside(job), job.replaces, () -> {
                 running.remove(job.id);
                 if (ObraSmall.is(job.type)) {
                     settleIn(job, model);
@@ -891,7 +940,7 @@ public final class CivsDesigner {
         }
         job.stage = CivsJobs.READY;
         sign(job, model, job.who != null ? job.who : owner == null ? job.town : owner);
-        builder.forget(job.id);
+        builder.forget(job.site);
         save();
         Bukkit.broadcast(Component.text("§6⚒ " + job.town + " ganhou " + job.name + (owner == null ? ""
                 : "§f, obra de §e" + owner) + (job.who == null ? "§f." : "§f. §6" + job.who + "§f mudou-se para lá!")));
@@ -908,7 +957,7 @@ public final class CivsDesigner {
         }
     }
 
-    private static ObraPather.Style pathStyle(Job job) {
+    static ObraPather.Style pathStyle(Job job) {
         if (job.style != null) {
             try {
                 return ObraPather.Style.forStyle(CivsStyle.valueOf(job.style));
@@ -920,7 +969,7 @@ public final class CivsDesigner {
     }
 
     /** Free place to stand beside the way in, looking away from the building; on a slope, the closest one around. */
-    private static String post(Job job, ObraModel model) {
+    static String post(Job job, ObraModel model) {
         World world = Bukkit.getWorld(job.world);
         int[] front = ObraGrid.STEP[Math.floorMod(job.turns, 4)];
         Pos door = model.blocks().entrySet().stream().filter(e -> e.getValue().contains("half=lower")
@@ -965,6 +1014,9 @@ public final class CivsDesigner {
 
     /** Buildings finished while the player was away, and things kept for them. */
     void welcome(Player player) {
+        if (enabled) {
+            mover.sleepAgain(player);
+        }
         if (!enabled || !civs().isEnabled()) {
             return;
         }
@@ -1029,7 +1081,7 @@ public final class CivsDesigner {
             job.contents.clear();
             give(job.player, left);
         }
-        builder.forget(job.id);
+        builder.forget(job.site);
         save();
         player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.1f);
         player.sendMessage(Component.text("§a⚒ " + job.name + " está de pé! §7Quebrar os blocos dela à mão não dá"
@@ -1048,10 +1100,10 @@ public final class CivsDesigner {
     /** The new building answers for the ground and for the payment of the one it replaced. */
     private void settleOld(Job job) {
         try {
-            ObraModel ground = job.replaces ? builder.instance(job.id + GROUND) : null;
+            ObraModel ground = job.replaces ? builder.instance(job.site + GROUND) : null;
             if (ground != null) {
-                builder.remember(job.id, 0, ground);
-                builder.dropInstance(job.id + GROUND);
+                builder.remember(job.site, 0, ground);
+                builder.dropInstance(job.site + GROUND);
             }
         } catch (IOException e) {
             plugin.getLogger().warning("Construção " + job.id + ": " + e.getMessage());
@@ -1063,16 +1115,17 @@ public final class CivsDesigner {
             job.coins += before.coins;
             job.help += before.help;
             unindex(before);
-            builder.dropInstance(before.id);
-            builder.dropBackup(before.id, 0);
+            mover.drop(state.moves.stream().filter(m -> m.job.equals(before.id)).toList());
+            builder.dropInstance(before.site);
+            builder.dropBackup(before.site, 0);
             index(job);
         }
         job.old = null;
     }
 
-    private ObraModel model(Job job) {
+    ObraModel model(Job job) {
         try {
-            return builder.instance(job.id);
+            return builder.instance(job.site);
         } catch (IOException e) {
             plugin.getLogger().warning("Construção " + job.id + ": " + e.getMessage());
             return null;
@@ -1131,7 +1184,7 @@ public final class CivsDesigner {
 
     /** Why this building cannot be taken down, or null. */
     String dismantle(Player player, Job job) {
-        if (job.active() || !enabled) {
+        if (job.active() || mover.busy(job) || !enabled) {
             return "a obra ainda está em andamento";
         }
         Location mark = mark(job);
@@ -1155,6 +1208,7 @@ public final class CivsDesigner {
             job.paid.removeIf(i -> civs().blueprint(i, player) != null); // it came back when the block was broken
         }
         job.stage = CivsJobs.UNDO;
+        mover.drop(state.moves.stream().filter(m -> m.job.equals(job.id)).toList());
         save();
         if (ObraSmall.is(job.type)) {
             obras.smallChanged(job.town, false);
@@ -1173,9 +1227,9 @@ public final class CivsDesigner {
             refund(job);
         };
         try {
-            ObraModel model = builder.instance(job.id);
+            ObraModel model = builder.instance(job.site);
             if (model == null
-                    || !builder.undo(job.id, model, List.of(), 0, world, perTick(model), outside(job), done)) {
+                    || !builder.undo(job.site, model, List.of(), 0, world, perTick(model), outside(job), done)) {
                 done.run();
             }
         } catch (IOException e) {
@@ -1188,9 +1242,11 @@ public final class CivsDesigner {
     private void refund(Job job) {
         unindex(job);
         state.jobs.remove(job.id);
-        builder.dropInstance(job.id);
-        builder.dropInstance(job.id + GROUND);
-        builder.dropBackup(job.id, 0);
+        builder.dropInstance(job.site);
+        builder.dropInstance(job.site + GROUND);
+        builder.dropBackup(job.site, 0);
+        builder.dropInstance(job.site + CivsMover.LEVELLED);
+        builder.dropBackup(job.site + CivsMover.LEVELLED, 0);
         if (job.old != null && state.jobs.get(job.old) != null) {
             index(state.jobs.get(job.old)); // it stands again
         }
@@ -1223,7 +1279,7 @@ public final class CivsDesigner {
         return enabled ? built.getOrDefault(block.getWorld().getName(), Map.of()).get(block.getBlockKey()) : null;
     }
 
-    private void index(Job job) {
+    void index(Job job) {
         ObraModel model = model(job);
         if (model == null) {
             return;
@@ -1233,11 +1289,11 @@ public final class CivsDesigner {
         model.stages().get(0).stream().filter(e -> !materials.get(e.state()).isAir()).forEach(e ->
                 blocks.put(ObraBuilder.key(e.x(), e.y(), e.z()), materials.get(e.state())));
         if (!running.contains(job.id) && !job.active()) {
-            builder.forget(job.id);
+            builder.forget(job.site);
         }
     }
 
-    private void unindex(Job job) {
+    void unindex(Job job) {
         ObraModel model = model(job);
         Map<Long, Material> blocks = built.get(job.world);
         if (model != null && blocks != null) {
@@ -1266,10 +1322,10 @@ public final class CivsDesigner {
             checked++;
             List<Pos> list = byWorld.computeIfAbsent(job.world, k -> new ArrayList<>());
             try {
-                ObraModel raw = builder.instance(job.id);
+                ObraModel raw = builder.instance(job.site);
                 if (raw != null) {
                     ObraModel upgraded = ObraGrid.pairChestsInModel(raw);
-                    builder.saveInstance(job.id, upgraded);
+                    builder.saveInstance(job.site, upgraded);
                     modelsUpdated++;
                     upgraded.blocks().forEach((p, stateName) -> {
                         String n = ObraGrid.name(stateName);
@@ -1277,7 +1333,7 @@ public final class CivsDesigner {
                             list.add(p);
                         }
                     });
-                    builder.forget(job.id);
+                    builder.forget(job.site);
                 } else {
                     int r = Math.max(2, job.radius);
                     for (int x = job.x - r; x <= job.x + r; x++) {
@@ -1334,7 +1390,7 @@ public final class CivsDesigner {
         }
         String f = filter == null || filter.isBlank() ? "todos" : filter.trim();
         List<Job> targets = state.jobs.values().stream()
-                .filter(j -> !j.active() && !running.contains(j.id))
+                .filter(j -> !j.active() && !running.contains(j.id) && !mover.busy(j))
                 .filter(j -> f.equalsIgnoreCase("todos")
                         || j.id.equalsIgnoreCase(f)
                         || (j.town != null && j.town.equalsIgnoreCase(f)))
@@ -1380,7 +1436,7 @@ public final class CivsDesigner {
             return;
         }
         try {
-            ObraModel oldModel = builder.instance(job.id);
+            ObraModel oldModel = builder.instance(job.site);
             CivsLook drawn = looks.get(job.look);
             if (oldModel == null || drawn == null) {
                 throw new IOException("sem o modelo ou a paleta");
@@ -1433,7 +1489,7 @@ public final class CivsDesigner {
 
                 unindex(job);
                 try {
-                    builder.saveInstance(job.id, fresh);
+                    builder.saveInstance(job.site, fresh);
                     save();
                 } catch (IOException e) {
                     plugin.getLogger().warning("Atualizar modelo " + job.id + ": " + e.getMessage());
@@ -1442,7 +1498,7 @@ public final class CivsDesigner {
                     return;
                 }
 
-                builder.build(job.id + "-upg", merged, 0, world, perTick(merged), outside(job), true, () -> {
+                builder.build(job.site + "-upg", merged, 0, world, perTick(merged), outside(job), true, () -> {
                     keepGround(job);
                     index(job);
                     OfflinePlayer owner = Bukkit.getOfflinePlayer(job.player);
@@ -1468,16 +1524,16 @@ public final class CivsDesigner {
     /** What the new model covered for the first time joins the memory of the ground, for when it is taken down. */
     private void keepGround(Job job) {
         try {
-            ObraModel before = builder.before(job.id, 0);
-            ObraModel covered = builder.before(job.id + "-upg", 0);
+            ObraModel before = builder.before(job.site, 0);
+            ObraModel covered = builder.before(job.site + "-upg", 0);
             if (before != null && covered != null) {
                 Map<Pos, String> added = covered.blocks();
                 added.keySet().removeAll(before.blocks().keySet());
                 if (!added.isEmpty()) {
-                    builder.remember(job.id, 0, ObraGrid.model(List.of(added)));
+                    builder.remember(job.site, 0, ObraGrid.model(List.of(added)));
                 }
             }
-            builder.dropBackup(job.id + "-upg", 0);
+            builder.dropBackup(job.site + "-upg", 0);
         } catch (IOException e) {
             plugin.getLogger().warning("Terreno de " + job.id + ": " + e.getMessage());
         }

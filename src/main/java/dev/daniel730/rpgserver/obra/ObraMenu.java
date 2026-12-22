@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /** Chest menus of the master builder: the town's buildings with their levels, choices and deliveries. */
@@ -37,6 +38,9 @@ final class ObraMenu {
 
     private final ObraService service;
     private final CivsDesigner designer;
+
+    /** Plans that players went to look at. */
+    private final Map<UUID, CivsTown.Proposal> plans = new HashMap<>();
 
     ObraMenu(ObraService service, CivsDesigner designer) {
         this.service = service;
@@ -112,6 +116,11 @@ final class ObraMenu {
                             openLots(player, town);
                         }
                     }));
+        }
+        if (designer.enabled() && service.mayChoose(player, town)) {
+            button(holder, size - 3, item(Material.PISTON, "§aReorganizar a vila", List.of(
+                    "§7O mestre muda as construções de lugar", "§7e abre espaço para as obras grandes.",
+                    "§7Nada se perde e dá para desfazer.", "§8Clique para ver")), shift -> openTidy(player, town));
         }
         boolean autoOn = service.prefersAutoPath(player);
         button(holder, size - 5, item(Material.DIRT_PATH, "§aCaminhos da vila", List.of(
@@ -237,6 +246,91 @@ final class ObraMenu {
         }
         button(holder, 18, item(Material.ARROW, "§7Voltar", List.of()), shift -> openList(player, town));
         player.openInventory(holder.inventory);
+    }
+
+    /** The master moves the buildings of the town: two ways, and the way back. */
+    void openTidy(Player player, String town) {
+        Holder holder = create("Reorganizar " + town, 27);
+        CivsTown planner = designer.planner();
+        button(holder, 11, item(Material.IRON_SHOVEL, "§eSó abrir espaço", List.of(
+                "§7Muda de lugar só o que atrapalha", "§7as obras grandes que faltam.", "§8Clique para ver o plano")),
+                shift -> propose(player, town, false));
+        button(holder, 13, item(Material.FILLED_MAP, "§aArrumar a vila toda", List.of(
+                "§7Construções em ruas, vizinhas por tipo,", "§7terreno nivelado e caminhos novos,",
+                "§7com lugar para as obras grandes.", "§8Clique para ver o plano")),
+                shift -> propose(player, town, true));
+        CivsJobs.Batch last = planner.last(town);
+        if (last != null) {
+            button(holder, 15, item(Material.CLOCK, "§6Desfazer a última mudança", List.of(
+                    "§7" + planner.moved(last) + " construções voltam para onde", "§7estavam, com os caminhos antigos.")),
+                    shift -> {
+                        player.closeInventory();
+                        planner.undo(player, town);
+                    });
+        }
+        button(holder, 18, item(Material.ARROW, "§7Voltar", List.of()), shift -> openList(player, town));
+        player.openInventory(holder.inventory);
+    }
+
+    private void propose(Player player, String town, boolean tidy) {
+        player.closeInventory();
+        designer.planner().propose(player, town, tidy, p -> {
+            if (player.isOnline()) {
+                openPlan(player, p);
+            }
+        });
+    }
+
+    private void openPlan(Player player, CivsTown.Proposal p) {
+        CivsTown planner = designer.planner();
+        String town = p.town().name();
+        Holder holder = create("Plano para " + town, 27);
+        List<String> lore = new ArrayList<>(List.of("§f" + p.moving() + "§7 construções mudam de lugar,",
+                "§7com baús, camas e moradores."));
+        p.plan().lots().forEach((kind, at) -> lore.add("§a✔ §7Lugar para §f" + service.kind(kind).one() + "§7 em "
+                + at.x() + ", " + at.z()));
+        p.designs().keySet().stream().filter(k -> !p.plan().lots().containsKey(k)).forEach(k ->
+                lore.add("§c✖ §7Não coube " + service.kind(k).one()));
+        holder.inventory.setItem(4, item(Material.FILLED_MAP, "§ePlano do mestre", lore));
+        button(holder, 11, item(Material.SPYGLASS, "§bVer no chão", List.of("§aVerde§7: lugar novo das construções",
+                "§6Ouro§7: lugar das obras grandes", "§7Só você vê. Volte com §f/obra reorganizar plano")), shift -> {
+                    player.closeInventory();
+                    plans.put(player.getUniqueId(), p);
+                    planner.show(player, p);
+                });
+        if (p.moving() > 0 || !p.plan().lots().isEmpty()) {
+            button(holder, 13, item(Material.LIME_CONCRETE, "§a§lComeçar", List.of("§7Leva alguns minutos.",
+                    "§7Dá para desfazer tudo depois.")), shift -> {
+                        player.closeInventory();
+                        plans.remove(player.getUniqueId());
+                        planner.accept(player, p);
+                    });
+        }
+        button(holder, 15, item(Material.RED_CONCRETE, "§cDeixar como está", List.of()), shift -> {
+            player.closeInventory();
+            plans.remove(player.getUniqueId());
+            planner.hide(player);
+        });
+        player.openInventory(holder.inventory);
+    }
+
+    /** "/obra reorganizar [plano | desfazer]". */
+    void tidy(Player player, String town, String word) {
+        CivsTown.Proposal plan = plans.get(player.getUniqueId());
+        if (word.equalsIgnoreCase("desfazer")) {
+            designer.planner().undo(player, town);
+        } else if (word.equalsIgnoreCase("plano") && plan != null) {
+            openPlan(player, plan);
+        } else {
+            openTidy(player, town);
+        }
+    }
+
+    void forget(Player player) {
+        plans.remove(player.getUniqueId());
+        if (designer.enabled()) {
+            designer.planner().forget(player);
+        }
     }
 
     /** The town's little buildings. */

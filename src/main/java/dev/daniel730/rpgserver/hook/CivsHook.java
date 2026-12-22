@@ -51,6 +51,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 public final class CivsHook {
 
@@ -415,6 +416,11 @@ public final class CivsHook {
 
     /** Same, leaving out the region marked by the block at {@code except}. */
     public List<int[]> regionRects(org.bukkit.World world, org.bukkit.Location except) {
+        return regionRectsExcept(world, except == null ? Set.of() : Set.of(except.toBlockLocation()));
+    }
+
+    /** Same, leaving out every region marked by one of the blocks. */
+    public List<int[]> regionRectsExcept(org.bukkit.World world, Set<org.bukkit.Location> except) {
         if (!ensureCivsReady() || world == null) {
             return List.of();
         }
@@ -423,7 +429,8 @@ public final class CivsHook {
             for (Region region : RegionManager.getInstance().getAllRegions()) {
                 org.bukkit.Location at = region.getLocation();
                 if (at != null && world.equals(at.getWorld())
-                        && (except == null || !at.toBlockLocation().equals(except.toBlockLocation()))) {
+                        && !except.contains(new org.bukkit.Location(world, at.getBlockX(), at.getBlockY(),
+                                at.getBlockZ()))) {
                     out.add(new int[]{at.getBlockX() - region.getRadiusXN(), at.getBlockZ() - region.getRadiusZN(),
                         at.getBlockX() + region.getRadiusXP(), at.getBlockZ() + region.getRadiusZP()});
                 }
@@ -770,6 +777,14 @@ public final class CivsHook {
         }, List.of());
     }
 
+    /** Whether the player owns the building marked by exactly this block. */
+    public boolean ownsBuilding(UUID player, org.bukkit.Location at) {
+        return ensureCivsReady() && withCivs(() -> {
+            Region region = regionMarkedBy(at);
+            return region != null && region.getOwners().contains(player);
+        }, false);
+    }
+
     /** Civs type of the building marked by exactly this block, or null. */
     public String buildingAt(org.bukkit.Location at) {
         if (!ensureCivsReady()) {
@@ -788,6 +803,73 @@ public final class CivsHook {
                 Region region = regionMarkedBy(at);
                 if (region != null) {
                     RegionManager.getInstance().removeRegion(region, false, true);
+                }
+                return null;
+            }, null);
+        }
+    }
+
+    /**
+     * The building marked by {@code from} now stands where {@code map} says, turned clockwise. Same people, stock
+     * order, experience and history; the town counts it once, as before. Its blocks have to be there already.
+     */
+    public boolean moveBuilding(org.bukkit.Location from, UnaryOperator<org.bukkit.Location> map, int turns) {
+        if (!ensureCivsReady()) {
+            return false;
+        }
+        return withCivs(() -> {
+            Region old = regionMarkedBy(from);
+            if (old == null) {
+                return false;
+            }
+            org.bukkit.Location to = map.apply(from.toBlockLocation()).toBlockLocation().add(0.5, 0.5, 0.5);
+            int[] side = {old.getRadiusZN(), old.getRadiusXP(), old.getRadiusZP(), old.getRadiusXN()}; // N E S W
+            int t = Math.floorMod(turns, 4);
+            int[] radii = {side[(5 - t) % 4], side[(6 - t) % 4], side[(7 - t) % 4], side[(4 - t) % 4],
+                old.getRadiusYP(), old.getRadiusYN()};
+            Region moved = new Region(old.getType(), new HashMap<>(old.getRawPeople()), to, radii,
+                    new HashMap<>(old.getEffects()), old.getExp());
+            moved.getUpkeepHistory().putAll(old.getUpkeepHistory());
+            moved.setFailingUpkeeps(new HashSet<>(old.getFailingUpkeeps()));
+            moved.setLastActive(old.getLastActive());
+            moved.setForSale(old.getForSale());
+            moved.setDisplayName(old.getDisplayName());
+            moved.setWarehouseEnabled(old.isWarehouseEnabled());
+            moved.setMissingBlocks(old.getMissingBlocks());
+            moved.setIdle(old.isIdle());
+            for (String chest : old.getChests()) {
+                org.bukkit.Location at = Region.idToLocation(chest);
+                if (at != null) {
+                    moved.getChests().add(Region.locationToString(map.apply(at.toBlockLocation())));
+                }
+            }
+            CVItem stored = BlockLogger.getInstance().getBlock(from);
+            Town town = TownManager.getInstance().getTownAt(from);
+            int[] counts = town == null ? null : new int[]{town.getHousing(), town.getVillagers(),
+                town.getMaxPower()};
+            RegionManager.getInstance().removeRegion(old, false, false);
+            RegionManager.getInstance().addRegion(moved);
+            if (stored != null) {
+                BlockLogger.getInstance().putBlock(to, stored);
+            }
+            if (town != null && town.equals(TownManager.getInstance().getTownAt(to))) {
+                town.setHousing(counts[0]);
+                town.setVillagers(counts[1]);
+                town.setMaxPower(counts[2]);
+                TownManager.getInstance().saveTown(town);
+            }
+            return true;
+        }, false);
+    }
+
+    /** What Civs remembers about a block that was placed from one of its items goes along with it. */
+    public void moveLoggedBlock(org.bukkit.Location from, org.bukkit.Location to) {
+        if (ensureCivsReady()) {
+            withCivs(() -> {
+                CVItem stored = BlockLogger.getInstance().getBlock(from);
+                if (stored != null) {
+                    BlockLogger.getInstance().removeBlock(from);
+                    BlockLogger.getInstance().putBlock(to, stored);
                 }
                 return null;
             }, null);

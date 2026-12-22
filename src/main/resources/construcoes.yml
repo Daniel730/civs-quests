@@ -2,6 +2,8 @@
 # paleta, cor e planta, e entrega os mesmos blocos que o Civs exige. O que faltar pode ser pago em moedas.
 enabled: false
 blocks-per-tick: 25
+# Ritmo ao mudar construções de lugar, no terreno e nos caminhos.
+move-blocks-per-tick: 150
 # Moedas para trocar o visual de uma construção que já existe (estilo, blocos, cor ou planta).
 reform-price: 50
 
