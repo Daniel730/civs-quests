@@ -315,14 +315,12 @@ public final class PlayerHubGui {
                     config.getHubCivsTownInfoLore(), "select-town");
             placeCivsMenuAction(holder, content, 16, Material.BRICKS, config.getHubCivsRegionsTitle(),
                     config.getHubCivsRegionsLore(), "region-list");
-            placeCivsMenuAction(holder, content, 19, Material.GOLD_INGOT, config.getHubCivsAuctionTitle(),
+            placeCivsMenuAction(holder, content, 20, Material.GOLD_INGOT, config.getHubCivsAuctionTitle(),
                     config.getHubCivsAuctionLore(), "auction-browse");
-            placeCivsMenuAction(holder, content, 21, Material.ENCHANTING_TABLE, config.getHubCivsSpellsTitle(),
+            placeCivsMenuAction(holder, content, 22, Material.ENCHANTING_TABLE, config.getHubCivsSpellsTitle(),
                     config.getHubCivsSpellsLore(), "class");
-            placeCivsMenuAction(holder, content, 23, Material.MAP, config.getHubCivsFarmsTitle(),
+            placeCivsMenuAction(holder, content, 24, Material.MAP, config.getHubCivsFarmsTitle(),
                     config.getHubCivsFarmsLore(), "blueprints");
-            placeCivsMenuAction(holder, content, 25, Material.IRON_SWORD, config.getHubCivsCombatTitle(),
-                    config.getHubCivsCombatLore(), "class-list");
         } else {
             inventorySet(holder, content, 22, infoItem(Material.BARRIER,
                     messages.parse("<red>Civs indisponível</red>"),

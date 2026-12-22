@@ -989,6 +989,12 @@ public final class QuestManager {
             } else if (profile.getArchetype() == null || profile.getArchetype().isBlank()) {
                 profile.setArchetype(quest.getArchetype());
             }
+            if (plugin.getCivsHook().isEnabled()) {
+                org.bukkit.entity.Player online = org.bukkit.Bukkit.getPlayer(profile.getUuid());
+                if (online != null) {
+                    plugin.getCivsHook().syncPlayerClass(online, profile.getArchetype());
+                }
+            }
         }
         profile.addActiveQuest(quest.getId());
     }

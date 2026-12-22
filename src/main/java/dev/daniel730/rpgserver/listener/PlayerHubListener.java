@@ -177,6 +177,12 @@ public final class PlayerHubListener implements Listener {
         if (menuRef == null || menuRef.isBlank() || !plugin.getCivsHook().isEnabled()) {
             return;
         }
+        String normalized = menuRef.trim().toLowerCase(java.util.Locale.ROOT);
+        if (normalized.startsWith("class-list") || normalized.startsWith("class-type-list")) {
+            plugin.getMessageUtil().send(player,
+                    "<yellow>Sua classe segue seu caminho no RPG. Use a aba Magias para configurar habilidades.</yellow>");
+            return;
+        }
         boolean opened;
         if ("select-town".equals(menuRef)) {
             opened = plugin.getCivsHook().openMenu(player, menuRef, Map.of(

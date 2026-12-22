@@ -20,7 +20,13 @@ public final class PathTraitService {
     }
 
     public void applyPathTraits(Player player, String archetype) {
-        if (player == null || archetype == null || archetype.isBlank()) {
+        if (player == null) {
+            return;
+        }
+        if (plugin.getCivsHook().isEnabled()) {
+            plugin.getCivsHook().syncPlayerClass(player, archetype);
+        }
+        if (archetype == null || archetype.isBlank()) {
             return;
         }
         PluginConfig.PathTraitConfig trait = plugin.getPluginConfig().getPathTrait(archetype);
@@ -33,9 +39,7 @@ public final class PathTraitService {
 
     public void reapplyPathTraits(Player player) {
         var profile = plugin.getProfileManager().getOrCreate(player);
-        if (profile.getArchetype() != null && !profile.getArchetype().isBlank()) {
-            applyPathTraits(player, profile.getArchetype());
-        }
+        applyPathTraits(player, profile.getArchetype());
     }
 
     public void onPathQuestComplete(Player player, Quest quest) {
