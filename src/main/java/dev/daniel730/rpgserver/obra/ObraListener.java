@@ -326,10 +326,26 @@ public final class ObraListener implements Listener, TabExecutor {
     }
 
     /**
-     * "admin concluir <vila> <obra>", "admin desfazer <vila> <obra>", "admin por <vila> <obra> <paleta> ..." and
-     * "admin end <abrir | fechar>"
+     * "admin concluir <vila> <obra>", "admin desfazer <vila> <obra>", "admin por <vila> <obra> <paleta> ...",
+     * "admin end <abrir | fechar>" and "admin atualizar [baus | modelos [id|vila|todos]]"
      */
     private String admin(CommandSender sender, String[] args) {
+        if (args[1].equalsIgnoreCase("atualizar")) {
+            String what = args.length > 2 ? args[2].toLowerCase(Locale.ROOT) : "baus";
+            if (what.equals("baus")) {
+                service.upgradeExistingChests(sender);
+                return "§6⚒ Verificando e emparelhando baús duplos nas construções existentes...";
+            }
+            if (what.equals("modelos")) {
+                if (!designer.enabled()) {
+                    return "§cConstruções prontas estão desligadas.";
+                }
+                String filter = args.length > 3 ? args[3] : "todos";
+                designer.upgradeExistingModels(sender, filter);
+                return "§6⚒ Atualizando modelos existentes (" + filter + ")...";
+            }
+            return "§eUse: /obra admin atualizar <baus | modelos [id|vila|todos]>";
+        }
         if (args[1].equalsIgnoreCase("end") && args.length > 2) {
             boolean open = args[2].equalsIgnoreCase("abrir");
             if (open && sender instanceof Player player) {
@@ -377,10 +393,15 @@ public final class ObraListener implements Listener, TabExecutor {
                     .filter(o -> o.equals("mestre") || o.equals("caminhos") || o.equals("cancelar")
                             || (o.equals("admin") ? admin : designer.enabled())).toList();
             case 2 -> args[0].equalsIgnoreCase("caminhos") ? List.of("conectar", "desfazer", "auto")
-                    : admin ? List.of("por", "concluir", "desfazer", "end") : List.<String>of();
-            case 3 -> !admin ? List.<String>of() : args[1].equalsIgnoreCase("end") ? List.of("abrir", "fechar")
+                    : admin ? List.of("por", "concluir", "desfazer", "end", "atualizar") : List.<String>of();
+            case 3 -> !admin ? List.<String>of()
+                    : args[1].equalsIgnoreCase("end") ? List.of("abrir", "fechar")
+                    : args[1].equalsIgnoreCase("atualizar") ? List.of("baus", "modelos")
                     : service.towns().stream().map(t -> t.name()).toList();
-            case 4 -> admin ? service.obras().stream().map(ObraDefinition::id).toList() : List.<String>of();
+            case 4 -> !admin ? List.<String>of()
+                    : args[1].equalsIgnoreCase("atualizar") && args[2].equalsIgnoreCase("modelos")
+                    ? Stream.concat(Stream.of("todos"), service.towns().stream().map(t -> t.name())).toList()
+                    : service.obras().stream().map(ObraDefinition::id).toList();
             default -> List.<String>of();
         };
         return options.stream().filter(o -> o.startsWith(args[args.length - 1])).toList();

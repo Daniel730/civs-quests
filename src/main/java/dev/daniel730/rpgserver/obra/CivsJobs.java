@@ -36,6 +36,9 @@ final class CivsJobs {
         boolean terraform;
         boolean autoPath;
         String style;
+        String look;
+        String color;
+        long plan;
         /** Job of the ready-made building that stood there. */
         String old;
         /** Little buildings only: the town it belongs to, who lives there and where they stand ("x,y,z,yaw"). */
@@ -113,6 +116,9 @@ final class CivsJobs {
         job.terraform = s.getBoolean("terraform");
         job.autoPath = s.getBoolean("auto-path");
         job.style = s.getString("style");
+        job.look = s.getString("look");
+        job.color = s.getString("color");
+        job.plan = s.getLong("plan");
         job.town = s.getString("town");
         job.who = s.getString("who");
         job.post = s.getString("post");
@@ -156,6 +162,9 @@ final class CivsJobs {
             s.set("terraform", job.terraform ? true : null);
             s.set("auto-path", job.autoPath ? true : null);
             s.set("style", job.style);
+            s.set("look", job.look);
+            s.set("color", job.color);
+            s.set("plan", job.plan == 0 ? null : job.plan);
             s.set("town", job.town);
             s.set("who", job.who);
             s.set("post", job.post);

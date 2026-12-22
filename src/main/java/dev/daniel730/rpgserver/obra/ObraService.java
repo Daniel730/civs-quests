@@ -1206,6 +1206,50 @@ public final class ObraService {
         }
     }
 
+    /** Upgrades saved models and pairs adjacent single chests across all kingdom works and player buildings. */
+    void upgradeExistingChests(org.bukkit.command.CommandSender sender) {
+        int kingdomCount = 0;
+        List<ObraGrid.Pos> kingdomChests = new ArrayList<>();
+        for (Work work : state.all()) {
+            ObraDefinition obra = obra(work.id);
+            if (obra == null || work.done == 0 || obra.fixedTown() != null) {
+                continue;
+            }
+            try {
+                ObraModel raw = builder.instance(work.key());
+                if (raw == null) {
+                    continue;
+                }
+                ObraModel upgraded = ObraGrid.pairChestsInModel(raw);
+                builder.saveInstance(work.key(), upgraded);
+                upgraded.blocks().forEach((p, stateName) -> {
+                    String n = ObraGrid.name(stateName);
+                    if (n.equals("chest") || n.equals("trapped_chest")) {
+                        kingdomChests.add(p);
+                    }
+                });
+                kingdomCount++;
+            } catch (IOException e) {
+                plugin.getLogger().warning("Atualizar baús de " + work.key() + ": " + e.getMessage());
+            }
+        }
+        int finalKingdomCount = kingdomCount;
+        Runnable next = () -> {
+            if (designer != null) {
+                designer.upgradeExistingChests(sender);
+            }
+        };
+        if (!kingdomChests.isEmpty() && world() != null) {
+            builder.pairChestsInArea(world(), kingdomChests, paired -> {
+                sender.sendMessage("§a⚒ Obras da vila: §f" + finalKingdomCount + " verificadas, §e" + paired
+                        + "§f baús duplos formados.");
+                next.run();
+            });
+        } else {
+            next.run();
+        }
+    }
+
     /** Called when something that counts for the ring was finished. */
     private void announceRing(String town, int ring) {
         if (ringFinished(town, ring)) {
