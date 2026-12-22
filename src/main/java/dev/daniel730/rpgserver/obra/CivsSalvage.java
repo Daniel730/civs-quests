@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -143,6 +144,28 @@ final class CivsSalvage {
     static boolean altered(Map<Pos, String> model, Pos mark, Function<Pos, String> now) {
         return model.entrySet().stream().anyMatch(e -> !e.getKey().equals(mark)
                 && !same(ObraGrid.name(e.getValue()), now.apply(e.getKey())));
+    }
+
+    /** Items of the utility blocks in {@code model} that are gone from the world; those drop when broken. */
+    static Map<Material, Integer> kept(Map<Pos, String> model, Pos mark, Function<Pos, Material> now) {
+        Map<Material, Integer> out = new HashMap<>();
+        model.forEach((pos, state) -> {
+            Material was = Material.matchMaterial(ObraGrid.name(state));
+            if (was == null || pos.equals(mark) || !ObraItems.isUtilityDrop(was) || was.name().endsWith("_LEAVES")
+                    || state.contains("part=foot") || stands(was, now.apply(pos))) {
+                return;
+            }
+            out.merge(switch (was) {
+                case WALL_TORCH -> Material.TORCH;
+                case SOUL_WALL_TORCH -> Material.SOUL_TORCH;
+                default -> was;
+            }, 1, Integer::sum);
+        });
+        return out;
+    }
+
+    private static boolean stands(Material was, Material is) {
+        return was == is || was == Material.CAULDRON && is.name().endsWith("_CAULDRON"); // somebody filled it
     }
 
     private static boolean same(String was, String is) {

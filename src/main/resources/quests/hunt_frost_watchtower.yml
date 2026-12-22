@@ -14,13 +14,13 @@ objectives:
   - id: discover_frost_watchtower
     type: discover_poi
     poi: frost_watchtower
-    description: "Descubra a Torre de Gelo (frost_watchtower)"
+    description: "Descubra a Torre de Gelo"
   - id: slay_frost_wraith
     type: custom_mob_kill
     mob: frost_wraith
     amount: 1
     spawn-on-accept: true
-    description: "Derrote o Espectro Gelado (frost_wraith)"
+    description: "Derrote o Espectro Gelado"
 rewards:
   money: 200
   skill-xp:

@@ -98,7 +98,7 @@ public final class ErrorReportService {
         report("log4j", pluginName, threadName, throwable, message);
     }
 
-    private static boolean shouldIgnore(Throwable throwable, String message) {
+    static boolean shouldIgnore(Throwable throwable, String message) {
         if (message != null && message.contains("Command exception: /stop")) {
             return true;
         }
@@ -107,17 +107,16 @@ public final class ErrorReportService {
         }
         Throwable current = throwable;
         while (current != null) {
+            // A console command typed before the worlds are loaded; the class is only named in the message
+            if (current instanceof NullPointerException && current.getMessage() != null
+                    && current.getMessage().contains("CommandSourceStack.getLevel()")) {
+                return true;
+            }
             for (StackTraceElement element : current.getStackTrace()) {
                 String className = element.getClassName();
                 if (className.startsWith("net.minecraft.commands.Commands.")
                         && element.getMethodName().contains("performCommand")) {
                     if (message != null && message.toLowerCase().contains("/stop")) {
-                        return true;
-                    }
-                }
-                if (className.contains("CommandSourceStack") && current instanceof NullPointerException) {
-                    String npeMessage = current.getMessage();
-                    if (npeMessage != null && npeMessage.contains("getLevel()")) {
                         return true;
                     }
                 }

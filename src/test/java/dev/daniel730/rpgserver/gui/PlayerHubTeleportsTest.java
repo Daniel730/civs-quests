@@ -6,8 +6,10 @@ import org.junit.Test;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public class PlayerHubTeleportsTest {
 
@@ -19,18 +21,20 @@ public class PlayerHubTeleportsTest {
         assertEquals("Taverna dos Amigos", holder.getAction(10).payload());
 
         // Null target is safely ignored
-        holder.mapTeleport(10, null);
+        holder.mapTeleport(10, null, true);
         assertNull(holder.getTeleportTarget(10));
 
         // Non-null target stored and cleared
         org.bukkit.Location loc = new org.bukkit.Location(null, 10.5, 64.0, -20.5);
-        holder.mapTeleport(10, loc);
+        holder.mapTeleport(10, loc, true);
+        assertTrue(holder.isExactTarget(10));
         assertNotNull(holder.getTeleportTarget(10));
         assertEquals(10.5, holder.getTeleportTarget(10).getX(), 0.001);
 
         holder.clearActions();
         assertNull(holder.getAction(10));
         assertNull(holder.getTeleportTarget(10));
+        assertFalse(holder.isExactTarget(10));
     }
 
     @Test

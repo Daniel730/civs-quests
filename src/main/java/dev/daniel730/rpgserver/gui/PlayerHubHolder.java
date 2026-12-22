@@ -8,7 +8,9 @@ import org.jetbrains.annotations.NotNull;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 public final class PlayerHubHolder implements InventoryHolder {
 
@@ -28,6 +30,7 @@ public final class PlayerHubHolder implements InventoryHolder {
     private final Deque<HubScreen> screenStack = new ArrayDeque<>();
     private final Map<Integer, HubClick> slotActions = new HashMap<>();
     private final Map<Integer, Location> teleportTargets = new HashMap<>();
+    private final Set<Integer> exactTargets = new HashSet<>();
 
     public void setInventory(Inventory inventory) {
         this.inventory = inventory;
@@ -84,12 +87,21 @@ public final class PlayerHubHolder implements InventoryHolder {
     public void clearActions() {
         slotActions.clear();
         teleportTargets.clear();
+        exactTargets.clear();
     }
 
-    public void mapTeleport(int slot, Location target) {
+    public void mapTeleport(int slot, Location target, boolean exact) {
         if (target != null) {
             teleportTargets.put(slot, target);
+            if (exact) {
+                exactTargets.add(slot);
+            }
         }
+    }
+
+    /** Whether the target is a chosen spot, and not just the middle of a town or a building. */
+    public boolean isExactTarget(int slot) {
+        return exactTargets.contains(slot);
     }
 
     public Location getTeleportTarget(int slot) {

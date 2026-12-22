@@ -11,7 +11,7 @@ objectives:
   - id: build_council_room
     type: build_region
     region: council_room
-    description: "Construa uma sala do conselho (council_room)"
+    description: "Construa uma sala do conselho"
 rewards:
   money: 75
   civs-skill-xp:
