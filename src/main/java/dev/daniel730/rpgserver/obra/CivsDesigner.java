@@ -515,7 +515,7 @@ public final class CivsDesigner {
         int cx = centre.getBlockX();
         int cz = centre.getBlockZ();
         plugin.getHudMessageService().show(player, Component.text("§6O mestre está medindo o terreno..."));
-        ObraTerrain.scan(plugin, world, cx, cz, reach + 3, player.getLocation().getBlockY(), terrain -> {
+        ObraTerrain.scan(plugin, world, cx, cz, reach + 3, ObraTerrain.reference(player.getLocation()), terrain -> {
             if (terrain == null || !player.isOnline() || !player.getWorld().equals(world)) {
                 return;
             }
@@ -787,7 +787,8 @@ public final class CivsDesigner {
         ObraShape shape = draft.shape();
         String edge = draft.palette().block("@base");
         int scanReach = job.radius + 6 + (job.terraform ? ObraTerraform.MARGIN : 0);
-        ObraTerrain.scan(plugin, world, at.x(), at.z(), scanReach, at.y() - 1, terrain -> {
+        Integer cave = ObraTerrain.reference(world, at.x(), at.y() - 1, at.z());
+        ObraTerrain.scan(plugin, world, at.x(), at.z(), scanReach, cave, terrain -> {
             if (terrain == null) {
                 then.accept(null, null);
                 return;
@@ -795,9 +796,8 @@ public final class CivsDesigner {
             survey(world, terrain, draft);
             ObraTerraform.Plan tfPlan = null;
             if (job.terraform) {
-                boolean preserveCeiling = ObraPlacement.hasCeiling(world, at.x(), at.y() - 1, at.z());
                 tfPlan = ObraTerraform.planInWorld(shape.rect(at), at.y() - 1, world, terrain, ObraTerraform.MARGIN,
-                        shape.maxY() + 4, preserveCeiling,
+                        shape.maxY() + 4, cave != null,
                         b -> ObraItems.natural(b.getType()) && !civs().isInRegion(b.getLocation()));
                 tfPlan.targetHeights().forEach((k, targetY) ->
                         terrain.setGround(ObraTerraform.columnX(k), ObraTerraform.columnZ(k), targetY));
@@ -824,7 +824,7 @@ public final class CivsDesigner {
         int x = job.x + front[0] * (job.radius + 3);
         int z = job.z + front[1] * (job.radius + 3);
         World world = Bukkit.getWorld(job.world);
-        if (ObraPlacement.hasCeiling(world, job.x, job.y - 1, job.z)) {
+        if (ObraTerrain.underground(world, job.x, job.y - 1, job.z)) {
             return new Location(world, x + 0.5, job.y, z + 0.5);
         }
         return new Location(world, x + 0.5, world.getHighestBlockYAt(x, z) + 1, z + 0.5);
@@ -1230,41 +1230,6 @@ public final class CivsDesigner {
 
     // ---- upgrade existing buildings -----------------------------------------
 
-    /** Infers the closest configured {@link CivsLook} from a saved building model's wall/base/floor blocks. */
-    static String inferLook(ObraModel model, Map<String, CivsLook> looks) {
-        if (looks == null || looks.isEmpty()) {
-            return null;
-        }
-        String fallback = looks.keySet().iterator().next();
-        if (model == null) {
-            return fallback;
-        }
-        Map<String, Integer> counts = new HashMap<>();
-        for (ObraModel.Entry e : model.stages().get(0)) {
-            String name = ObraGrid.name(model.palette().get(e.state()));
-            name = name.startsWith("minecraft:") ? name.substring("minecraft:".length()) : name;
-            if (!name.equals(ObraGrid.AIR) && !name.equals("dirt") && !name.equals("grass_block")) {
-                counts.merge(name, 1, Integer::sum);
-            }
-        }
-        String bestId = fallback;
-        int bestScore = -1;
-        for (CivsLook look : looks.values()) {
-            int score = 0;
-            for (String role : List.of("wall", "wall2", "base", "floor", "frame")) {
-                String mat = look.blocks().get(role);
-                if (mat != null && !mat.isEmpty()) {
-                    score += counts.getOrDefault(mat, 0);
-                }
-            }
-            if (score > bestScore) {
-                bestScore = score;
-                bestId = look.id();
-            }
-        }
-        return bestId;
-    }
-
     /** Upgrades saved `.obra.gz` models and pairs adjacent single chests across all standing player buildings. */
     void upgradeExistingChests(org.bukkit.command.CommandSender sender) {
         if (state == null) {
@@ -1342,7 +1307,10 @@ public final class CivsDesigner {
         });
     }
 
-    /** Rebuilds matching standing player buildings in-place with the latest generator while keeping contents/Civs. */
+    /**
+     * Rebuilds standing ready-made buildings in place with the latest generator, keeping their contents and their
+     * place in Civs. Only those whose drawing is on record and that nobody changed since.
+     */
     void upgradeExistingModels(org.bukkit.command.CommandSender sender, String filter) {
         if (state == null) {
             return;
@@ -1358,15 +1326,32 @@ public final class CivsDesigner {
             sender.sendMessage("§eNenhuma construção pronta encontrada para '" + f + "'.");
             return;
         }
-        sender.sendMessage("§6⚒ Iniciando atualização de §f" + targets.size() + "§6 construções...");
-        runModelUpgradeQueue(targets, 0, new int[]{0}, sender);
+        List<Job> known = targets.stream().filter(CivsDesigner::drawingKnown).toList();
+        if (known.size() < targets.size()) {
+            sender.sendMessage("§e" + (targets.size() - known.size()) + " construções são de antes de o desenho ficar"
+                    + " guardado e continuam como estão. Para mudar uma delas, use §f/obra modelos§e.");
+        }
+        if (known.isEmpty()) {
+            return;
+        }
+        sender.sendMessage("§6⚒ Iniciando atualização de §f" + known.size() + "§6 construções...");
+        runModelUpgradeQueue(known, 0, new int[2], sender);
     }
 
+    /** Without its style and palette on record, a redrawn building would come out as another one. */
+    static boolean drawingKnown(Job job) {
+        return job.style != null && job.look != null && job.color != null
+                && Arrays.stream(CivsStyle.values()).anyMatch(s -> s.name().equals(job.style));
+    }
+
+    /** {@code doneCount}: rebuilt, and left alone because somebody changed them. */
     private void runModelUpgradeQueue(List<Job> targets, int idx, int[] doneCount,
                                       org.bukkit.command.CommandSender sender) {
         if (idx >= targets.size()) {
             sender.sendMessage("§a⚒ Atualização concluída: §f" + doneCount[0] + "/" + targets.size()
-                    + "§a construções reconstruídas com o novo modelo.");
+                    + "§a construções reconstruídas com o novo modelo."
+                    + (doneCount[1] == 0 ? "" : " §e" + doneCount[1] + " têm mudanças de jogadores e ficaram como"
+                    + " estão."));
             return;
         }
         Job job = targets.get(idx);
@@ -1379,12 +1364,16 @@ public final class CivsDesigner {
         }
         try {
             ObraModel oldModel = builder.instance(job.id);
-            CivsStyle style = resolveStyle(job.style);
-            String lookId = (job.look != null && looks.containsKey(job.look)) ? job.look : inferLook(oldModel, looks);
-            String color = (job.color != null && CivsLook.COLORS.contains(job.color)) ? job.color : "red";
-            CivsLook look = looks.get(lookId).withColor(color);
+            CivsLook drawn = looks.get(job.look);
+            if (oldModel == null || drawn == null) {
+                throw new IOException("sem o modelo ou a paleta");
+            }
+            CivsLook look = drawn.withColor(job.color);
             CivsSpec spec = small != null ? small.spec() : CivsDraftSpec(bp);
-            CivsArchitect.Design design = CivsArchitect.draw(spec, style, look, job.plan);
+            CivsArchitect.Design design = CivsArchitect.draw(spec, CivsStyle.valueOf(job.style), look, job.plan);
+            if (!design.missing().isEmpty()) {
+                throw new IOException("o desenho novo não chega ao que o Civs pede");
+            }
             ObraShape shape = CivsArchitect.shape(design, spec);
             Spot at = new Spot(job.x, job.y - design.centerY(), job.z, job.turns);
 
@@ -1394,8 +1383,15 @@ public final class CivsDesigner {
                     runModelUpgradeQueue(targets, idx + 1, doneCount, sender);
                     return;
                 }
-                List<Pos> oldBlocks = oldModel != null ? new ArrayList<>(oldModel.blocks().keySet()) : List.of();
-                List<Pos> contentPositions = new ArrayList<>(oldBlocks);
+                Map<Pos, String> old = oldModel.blocks();
+                if (CivsSalvage.altered(old, new Pos(job.x, job.y, job.z),
+                        p -> world.getType(p.x(), p.y(), p.z()).getKey().getKey())) {
+                    doneCount[1]++;
+                    running.remove(job.id);
+                    runModelUpgradeQueue(targets, idx + 1, doneCount, sender);
+                    return;
+                }
+                List<Pos> contentPositions = new ArrayList<>(old.keySet());
                 contentPositions.add(new Pos(job.x, job.y, job.z));
                 List<ItemStack> savedContents = CivsSalvage.contents(world, contentPositions);
                 Rect box = new Rect(job.x - job.radius - 1, job.z - job.radius - 1,
@@ -1404,20 +1400,22 @@ public final class CivsDesigner {
                         job.y + job.radius + 8));
 
                 Map<Pos, String> combined = new HashMap<>();
-                for (Pos p : oldBlocks) {
-                    combined.put(p, p.y() < at.y() ? "dirt" : ObraGrid.AIR);
-                }
-                ObraModel fresh = shape.settled(at, s -> s, terrain, 1, look.block("@base"));
-                combined.putAll(fresh.blocks());
+                Map<Pos, String> standing = new HashMap<>();
+                old.forEach((p, was) -> {
+                    if (p.y() < at.y()) {
+                        standing.put(p, was); // the foundations hold the new one too
+                    } else {
+                        combined.put(p, ObraGrid.AIR);
+                    }
+                });
+                standing.putAll(shape.settled(at, s -> s, terrain, 1, look.block("@base")).blocks());
+                ObraModel fresh = ObraGrid.model(List.of(standing));
+                combined.putAll(standing);
                 combined.remove(new Pos(job.x, job.y, job.z)); // keep Civs marking block intact
                 ObraModel merged = ObraGrid.model(List.of(combined));
 
                 unindex(job);
-                job.style = style.name();
-                job.look = lookId;
-                job.color = color;
                 try {
-                    builder.dropBackup(job.id, 0);
                     builder.saveInstance(job.id, fresh);
                     save();
                 } catch (IOException e) {
@@ -1428,7 +1426,7 @@ public final class CivsDesigner {
                 }
 
                 builder.build(job.id + "-upg", merged, 0, world, perTick(merged), outside(job), true, () -> {
-                    builder.dropBackup(job.id + "-upg", 0);
+                    keepGround(job);
                     index(job);
                     OfflinePlayer owner = Bukkit.getOfflinePlayer(job.player);
                     sign(job, fresh, job.who != null ? job.who : owner.getName() == null ? job.name : owner.getName());
@@ -1450,15 +1448,22 @@ public final class CivsDesigner {
         }
     }
 
-    private static CivsStyle resolveStyle(String name) {
-        if (name != null) {
-            try {
-                return CivsStyle.valueOf(name);
-            } catch (IllegalArgumentException ignored) {
-                // fallback below
+    /** What the new model covered for the first time joins the memory of the ground, for when it is taken down. */
+    private void keepGround(Job job) {
+        try {
+            ObraModel before = builder.before(job.id, 0);
+            ObraModel covered = builder.before(job.id + "-upg", 0);
+            if (before != null && covered != null) {
+                Map<Pos, String> added = covered.blocks();
+                added.keySet().removeAll(before.blocks().keySet());
+                if (!added.isEmpty()) {
+                    builder.remember(job.id, 0, ObraGrid.model(List.of(added)));
+                }
             }
+            builder.dropBackup(job.id + "-upg", 0);
+        } catch (IOException e) {
+            plugin.getLogger().warning("Terreno de " + job.id + ": " + e.getMessage());
         }
-        return CivsStyle.MEDIEVAL;
     }
 
     private static CivsSpec CivsDraftSpec(Blueprint b) {

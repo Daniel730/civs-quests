@@ -386,20 +386,10 @@ public final class ObraPlacement implements Listener {
         int x = hit.getHitBlock().getX();
         int y = hit.getHitBlock().getY();
         int z = hit.getHitBlock().getZ();
-        if (hasCeiling(s.world, x, y, z)) {
+        if (s.request.area.terraform && ObraTerrain.underground(s.world, x, y, z)) {
             return new Spot(x, y + 1, z, s.turns);
         }
         return grounded(s, x, z);
-    }
-
-    static boolean hasCeiling(World world, int x, int groundY, int z) {
-        int max = Math.min(world.getMaxHeight() - 1, groundY + 18);
-        for (int y = groundY + 3; y <= max; y++) {
-            if (world.getBlockAt(x, y, z).getType().isSolid()) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** Same place after the building turned or changed. */
@@ -427,7 +417,7 @@ public final class ObraPlacement implements Listener {
             return "já há construção neste espaço";
         }
         boolean embedded = a.terrain.overhead(at.x(), at.z())
-                || at.y() - 1 < a.terrain.surface(at.x(), at.z()) - 3;
+                || at.y() - 1 < a.terrain.surface(at.x(), at.z()) - ObraTerraform.MAX_SPREAD;
         if (embedded) {
             if (!a.terraform) {
                 return "há montanha/desnível aqui — ligue Terraformar para embutir";

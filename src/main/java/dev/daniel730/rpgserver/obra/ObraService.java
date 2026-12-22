@@ -714,7 +714,7 @@ public final class ObraService {
             return;
         }
         plugin.getHudMessageService().show(player, Component.text("§6O mestre está medindo o terreno..."));
-        survey(town, town.radius() + obra.beyond() + 4, work, player.getLocation().getBlockY(), terrain -> {
+        survey(town, town.radius() + obra.beyond() + 4, work, ObraTerrain.reference(player.getLocation()), terrain -> {
             if (terrain == null) {
                 return;
             }
@@ -960,14 +960,14 @@ public final class ObraService {
         ObraShape shape = ObraShape.of(builder.model(obra.model()));
         Spot at = spot(work);
         int reach = Math.max(shape.maxX() - shape.minX(), shape.maxZ() - shape.minZ()) / 2 + 3 + ObraTerraform.MARGIN;
-        ObraTerrain.scan(plugin, world(), work.x, work.z, reach, work.y - 1, terrain -> {
+        Integer cave = ObraTerrain.reference(world(), work.x, work.y - 1, work.z);
+        ObraTerrain.scan(plugin, world(), work.x, work.z, reach, cave, terrain -> {
             try {
                 if (terrain == null) {
                     throw new IOException("terreno indisponível");
                 }
-                boolean preserveCeiling = ObraPlacement.hasCeiling(world(), work.x, work.y - 1, work.z);
                 ObraTerraform.Plan tfPlan = ObraTerraform.planInWorld(shape.rect(at), at.y() - 1, world(), terrain,
-                        ObraTerraform.MARGIN, shape.maxY() + 4, preserveCeiling,
+                        ObraTerraform.MARGIN, shape.maxY() + 4, cave != null,
                         b -> ObraItems.natural(b.getType()) && built(b) == null
                                 && (designer == null || designer.built(b) == null)
                                 && !(plugin.getCivsHook() != null && plugin.getCivsHook().isInRegion(b.getLocation())));
@@ -1073,7 +1073,7 @@ public final class ObraService {
             return;
         }
         int radius = ObraPather.DEFAULT_MAX_DISTANCE;
-        Integer refY = requester != null ? requester.getLocation().getBlockY() : null;
+        Integer refY = requester != null ? ObraTerrain.reference(requester.getLocation()) : null;
         ObraTerrain.scan(plugin, targetWorld, start.x(), start.z(), radius + 4, refY, terrain -> {
             if (terrain == null) {
                 if (requester != null && requester.isOnline()) {
