@@ -297,12 +297,24 @@ public final class ObraListener implements Listener, TabExecutor {
         return "§aO Mestre de Obras de " + here + " agora fica aqui.";
     }
 
-    /** "admin concluir <vila> <obra>", "admin desfazer <vila> <obra>", "admin por <vila> <obra> <paleta> ..." */
+    /**
+     * "admin concluir <vila> <obra>", "admin desfazer <vila> <obra>", "admin por <vila> <obra> <paleta> ..." and
+     * "admin end <abrir | fechar>"
+     */
     private String admin(CommandSender sender, String[] args) {
+        if (args[1].equalsIgnoreCase("end") && args.length > 2) {
+            boolean open = args[2].equalsIgnoreCase("abrir");
+            if (open && sender instanceof Player player) {
+                service.dragon().summon(player);
+            } else {
+                service.openEnd(open);
+            }
+            return open ? "§aO End está aberto." : "§aO End fecha até as vilas juntarem as sete esferas.";
+        }
         ObraDefinition obra = args.length > 3 ? service.obra(args[3]) : null;
         if (obra == null || service.town(args[2]) == null) {
             return "§eUse: /obra admin <concluir | desfazer> <vila> <obra>, ou /obra admin por <vila> <obra> <paleta>"
-                    + " <x y z giros | redonda | quadrada>";
+                    + " <x y z giros | redonda | quadrada>, ou /obra admin end <abrir | fechar>";
         }
         ObraState.Work work = service.work(service.town(args[2]).name(), obra);
         try {
@@ -335,8 +347,9 @@ public final class ObraListener implements Listener, TabExecutor {
         List<String> options = switch (args.length) {
             case 1 -> Stream.of("mestre", "pequenas", "modelos", "caixa", "desmontar", "admin")
                     .filter(o -> o.equals("mestre") || (o.equals("admin") ? admin : designer.enabled())).toList();
-            case 2 -> admin ? List.of("por", "concluir", "desfazer") : List.<String>of();
-            case 3 -> admin ? service.towns().stream().map(t -> t.name()).toList() : List.<String>of();
+            case 2 -> admin ? List.of("por", "concluir", "desfazer", "end") : List.<String>of();
+            case 3 -> !admin ? List.<String>of() : args[1].equalsIgnoreCase("end") ? List.of("abrir", "fechar")
+                    : service.towns().stream().map(t -> t.name()).toList();
             case 4 -> admin ? service.obras().stream().map(ObraDefinition::id).toList() : List.<String>of();
             default -> List.<String>of();
         };

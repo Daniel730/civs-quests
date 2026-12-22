@@ -54,7 +54,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Tournaments under the training houses: waves of monsters where nobody dies or loses anything. */
+/** Fights under the training houses: waves of monsters where nobody dies or loses anything. */
 final class ObraArena implements Listener {
 
     /** Daily record of who already got the prize. */
@@ -68,6 +68,8 @@ final class ObraArena implements Listener {
     private static final class Fight {
         final String town;
         final Location middle;
+        final String title;
+        final List<ConfigurationSection> waves;
         /** Who fights, and where each one came from. */
         final Map<UUID, Location> fighters = new LinkedHashMap<>();
         final Set<LivingEntity> monsters = new HashSet<>();
@@ -76,9 +78,11 @@ final class ObraArena implements Listener {
         boolean fighting;
         boolean over;
 
-        Fight(String town, Location middle) {
+        Fight(String town, Location middle, String title, List<ConfigurationSection> waves) {
             this.town = town;
             this.middle = middle;
+            this.title = title;
+            this.waves = waves;
         }
 
         boolean holds(Location at) {
@@ -115,22 +119,24 @@ final class ObraArena implements Listener {
                 .filter(f -> f.fighters.containsKey(player.getUniqueId())).findFirst().orElse(null);
     }
 
-    private List<ConfigurationSection> waves() {
+    /** The waves of each training house, from its own section. */
+    private static List<ConfigurationSection> waves(ConfigurationSection event) {
         List<ConfigurationSection> out = new ArrayList<>();
-        service.config().getMapList("arena.waves").forEach(raw ->
-                out.add(new MemoryConfiguration().createSection("w", raw)));
+        event.getMapList("waves").forEach(raw -> out.add(new MemoryConfiguration().createSection("w", raw)));
         return out;
     }
 
     /** Takes the player down to the arena. Returns why not, or null. */
     String enter(Player player, Person host) {
         Location middle = service.arenaOf(host);
-        if (middle == null || waves().isEmpty() || fightOf(player) != null) {
+        ConfigurationSection event = ObraDefinition.section(service.config(), "arena." + host.place());
+        if (middle == null || waves(event).isEmpty() || fightOf(player) != null) {
             return "A arena ainda está fechada.";
         }
-        Fight fight = fights.computeIfAbsent(middle, k -> new Fight(host.town(), middle));
+        Fight fight = fights.computeIfAbsent(middle, k -> new Fight(host.town(), middle, event.getString("title"),
+                waves(event)));
         if (fight.wave > 0) {
-            return "Já tem um torneio acontecendo. Espere só um pouco!";
+            return "Já tem gente lutando lá dentro. Espere só um pouco!";
         }
         if (fight.fighters.isEmpty()) {
             fight.clock = service.config().getInt("arena.wait", 15);
@@ -144,12 +150,12 @@ final class ObraArena implements Listener {
         player.getPersistentDataContainer().set(backKey, PersistentDataType.STRING, String.format(Locale.ROOT,
                 "%s,%.2f,%.2f,%.2f,%.0f", back.getWorld().getName(), back.getX(), back.getY(), back.getZ(),
                 back.getYaw()));
-        title(player, "§6Torneio de artes marciais", "§fQuem cair sai sem perder nada");
+        title(player, "§6" + fight.title, "§fQuem cair sai sem perder nada");
         if (fight.fighters.size() == 1) {
             for (Player other : middle.getWorld().getPlayers()) {
                 if (other != player && other.getLocation().distanceSquared(back) < 100 * 100) {
-                    other.sendMessage("§6⚔ " + player.getName() + " entrou no torneio! §fFale com " + host.name()
-                            + " nos próximos " + fight.clock + " segundos para lutar junto.");
+                    other.sendMessage("§6⚔ " + player.getName() + " vai lutar: " + fight.title + "! §fFale com "
+                            + host.name() + " nos próximos " + fight.clock + " segundos para ir junto.");
                 }
             }
         }
@@ -180,7 +186,7 @@ final class ObraArena implements Listener {
             close(fight);
             return;
         }
-        List<ConfigurationSection> waves = waves();
+        List<ConfigurationSection> waves = fight.waves;
         if (!fight.fighting) {
             if (--fight.clock > 0) {
                 players(fight).forEach(p -> p.sendActionBar(Component.text(fight.over ? "§6Voltando em "
@@ -312,7 +318,7 @@ final class ObraArena implements Listener {
     // ---- ends ---------------------------------------------------------------
 
     private void win(Fight fight, Player player) {
-        title(player, "§6★ Campeão! ★", "§fVocê venceu o torneio");
+        title(player, "§6★ Vitória! ★", "§f" + fight.title);
         Firework rocket = player.getWorld().spawn(fight.middle, Firework.class);
         var meta = rocket.getFireworkMeta();
         meta.addEffect(FireworkEffect.builder().withColor(Color.ORANGE, Color.YELLOW)

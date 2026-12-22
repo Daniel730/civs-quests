@@ -9,16 +9,25 @@ town: Kingdomshow
 # Ajustes por vila, todos opcionais:
 #   master: onde fica o mestre ("x,y,z,yaw"). Sem isto ele escolhe um canto livre; o dono muda com /obra mestre.
 #   keep: caixas "x1,y1,z1,x2,y2,z2" em que a muralha não mexe.
-#   gates: portão de um lado da muralha, deslocado ao longo do muro (shift) e com meia largura (half-width).
+#   gates: por anel, portão de um lado da muralha, deslocado ao longo do muro (shift) e com meia largura (half-width).
 towns:
   Kingdomshow:
     master: "2050.5,66,-2005.5,90"
     keep: ["2038,0,-1931,2042,71,-1922"]
     gates:
-      muralha: {west: {shift: 1}}
-      muralha2: {south: {shift: 2, half-width: 5}, west: {shift: 1}}
+      1: {west: {shift: 1}}
+      2: {south: {shift: 2, half-width: 5}, west: {shift: 1}}
 
 blocks-per-tick: 25
+
+# Trocar os blocos (paleta) de uma obra que já começou custa esta parte das moedas das etapas prontas.
+repaint-share: 0.25
+
+# O End fica fechado até as vilas juntarem, todas somadas, as sete esferas do dragão: uma por anel e por vila para cada
+# tipo de obra com sphere. Com as sete, qualquer jogador chama o Shenlong no menu do Mestre de Obras e ele abre o End
+# para todos, de vez. locked: false deixa o End aberto como no jogo normal.
+end:
+  locked: true
 
 # Para "town" evoluir para o tipo indicado, este anel precisa de uma obra pronta de cada categoria
 # e de small-per-ring obras pequenas ou modelos do Civs por anel (contam os de toda a vila: 6 no primeiro,
@@ -93,36 +102,42 @@ palettes:
 categories:
   cozinha:
     name: "Cozinhas"
+    one: "uma cozinha"
     levels:
       - {role: cozinheiro, title: "Cozinha", gives: "Pratos com bônus para a aventura"}
       - {role: ajudante, title: "Troca de colheita", gives: "Troca a sua colheita por pratos prontos"}
       - {role: banquete, title: "Banquetes", gives: "Um banquete por dia que dá bônus à vila inteira"}
   loja:
     name: "Lojas"
+    one: "uma loja"
     levels:
       - {role: vendedor, title: "Loja de blocos", gives: "Vende blocos de construção por moedas"}
       - {role: comprador, title: "Encomendas", gives: "Três encomendas por dia, pagas em moedas"}
       - {role: mensageiro, title: "Missões de mercador", gives: "As missões do caminho do mercador"}
   treino:
     name: "Casas de treino"
+    one: "uma casa de treino"
     levels:
       - {role: treinador, title: "Treino", gives: "Um treino por dia, com bônus de meia hora"}
       - {role: veterano, title: "Missões de guerreiro", gives: "As missões do caminho do guerreiro"}
       - {role: arena, title: "Torneio", gives: "Uma arena com ondas de inimigos, sozinho ou com amigos"}
   castelo:
     name: "Castelos"
+    one: "um castelo"
     levels:
       - {role: conselheiro, title: "Conselho do reino", gives: "Missões da vila e do caminho do construtor"}
       - {role: ferreiro, title: "Forja", gives: "Conserta ferramentas e armaduras por moedas"}
       - {role: tesoureiro, title: "Tesouro", gives: "Moedas todos os dias para o banco da vila"}
   muralha:
     name: "Muralhas"
+    one: "uma muralha"
     levels:
       - {role: capitao, title: "Caçadas do dia", gives: "Três caçadas por dia, pagas em moedas"}
       - {role: guarda, title: "Guardas", gives: "Guardas nos portões que atacam monstros"}
       - {role: torre, title: "Torres armadas", gives: "Balistas nas torres que atiram em monstros"}
   monumento:
     name: "Monumentos"
+    one: "um monumento"
     levels:
       - {role: "", title: "Monumento", gives: "Um símbolo da vila"}
       - {role: historiador, title: "História da vila", gives: "Conquistas da vila, com prêmios para o banco"}
@@ -139,7 +154,8 @@ categories:
 #   profession: cat é um gato preto. Nas muralhas os lugares saem do próprio muro.
 # arena: chão do torneio, no modelo (só casas de treino).
 # tolerance: desnível máximo do terreno. beyond: quantos blocos pode sair do anel (obras grandes).
-# wall/radius: muralha gerada à volta da vila.
+# wall/radius: muralha gerada à volta da vila, no estilo pedra ou seireitei. Só cabe uma por anel.
+# sphere: a primeira obra pronta deste tipo no anel dá uma esfera do dragão.
 # fixed-town: obra que só existe nessa vila, com modelo já em coordenadas do mundo.
 # Quem ajuda numa etapa divide skill-xp quando ela fica pronta.
 obras:
@@ -198,6 +214,67 @@ obras:
     upgrades:
       - {name: "Dojo", items: {PLANKS: 96, WOOL: 24, HAY_BLOCK: 8}, coins: 500, hunt: 20, skill-xp: {building: 350}, label: {text: "§4道場", at: "-0.5,4.1,4.95,180", scale: 3}}
       - {name: "Arena do torneio", items: {STONE: 320, LOGS: 48, GLASS: 32}, coins: 1000, hunt: 40, skill-xp: {building: 500}, label: {text: "§4§l天下一武道会", at: "9.5,5.1,-3.05,180", scale: 3.4}}
+  baratie:
+    name: "Restaurante Baratie"
+    ring: 1
+    icon: TROPICAL_FISH
+    description: "Um navio com cabeça de peixe, ancorado na vila."
+    category: cozinha
+    model: baratie
+    tolerance: 8
+    beyond: 8
+    label: {text: "§4§lBARATIE", at: "14.5,6.1,4.95,180", scale: 5.6}
+    npcs:
+      1: {name: "Sanji", at: "14.5,2,11.5,180", says: "Aqui ninguém passa fome. Sente-se que eu já trago.", look: {skin: sunny, body: "#17171c", legs: "#17171c", feet: "#17171c", hand: COOKED_COD}}
+      2: {name: "Zeff", at: "20.5,2,8,180", says: "Comida não se joga fora, pirralho! Traga a colheita e aprenda.", look: {skin: sunny, head: "#fbfbfb", body: "#f4f1ea", legs: "#2a2a34", feet: "#a3262a", hand: IRON_AXE}}
+      3: {name: "Brook", at: "20.5,2.5,2.8,180", says: "Yohohoho! Banquete sem música não é banquete. Arrepiou até a minha pele... mas eu não tenho pele!", look: {skin: zuri, head: SKELETON_SKULL, body: "#1d1b26", legs: "#d7a23c", feet: "#1d1b26", hand: MUSIC_DISC_CAT}}
+    stages:
+      - {name: "Casco e lago", items: {LOGS: 64, PLANKS: 128}, coins: 150, hunt: 0, skill-xp: {building: 250}}
+      - {name: "Salão, mastro e vela", items: {PLANKS: 64, WOOL: 32, FOOD: 24}, coins: 200, hunt: 0, skill-xp: {building: 250}}
+    upgrades:
+      - {name: "Cozinha do Zeff", items: {STONE: 64, PLANKS: 64, FOOD: 24}, coins: 400, hunt: 0, skill-xp: {building: 300}}
+      - {name: "Barbatanas dos banquetes", items: {LOGS: 48, PLANKS: 128, COPPER_INGOT: 16}, coins: 800, hunt: 0, skill-xp: {building: 400}}
+  mercado:
+    name: "Mercado medieval"
+    ring: 1
+    icon: EMERALD
+    description: "Barracas de toldo listrado à volta de um salão antigo."
+    category: loja
+    model: mercado
+    tolerance: 8
+    beyond: 8
+    label: {text: "§4§lMERCADO", at: "9.5,4.1,1.95,180", scale: 3.4}
+    npcs:
+      1: {name: "Lawrence", at: "9.5,0,9.5,180", says: "Bom negócio é aquele em que os dois lados saem sorrindo. O que vai levar?", look: {skin: ari, body: "#6a5638", legs: "#39443a", feet: "#3b2a1a", hand: GOLD_INGOT}}
+      2: {name: "Beedle", at: "23.5,0,0.7,180", says: "Oooooh, um cliente! Hoje eu compro estas três coisas. Obrigaaado!", look: {skin: efe, head: "#6b8f4a", body: "#c98a3a", legs: "#3f5a7a", feet: "#5a4632", hand: BUNDLE}}
+      3: {name: "Holo", at: "17.5,0,10.5,180", says: "Traga maçãs e a Sábia Loba conta quem está precisando de um mercador.", look: {skin: alex, body: "#7a2f3a", legs: "#4a3040", feet: "#8a6a3c", hand: APPLE}}
+    stages:
+      - {name: "Barracas e calçada", items: {STONE: 128, WOOL: 32}, coins: 250, hunt: 0, skill-xp: {building: 250}}
+      - {name: "Salão do mercado", items: {LOGS: 64, PLANKS: 128, GLASS: 16}, coins: 350, hunt: 15, skill-xp: {building: 300}}
+    upgrades:
+      - {name: "Carroça do Beedle", items: {PLANKS: 96, WOOL: 24, BARREL: 8}, coins: 500, hunt: 0, skill-xp: {building: 350}}
+      - {name: "Moinho da Holo", items: {STONE: 128, LOGS: 48, WHEAT: 48}, coins: 900, hunt: 20, skill-xp: {building: 450}}
+  dojo:
+    name: "Dojo dos Shinigami"
+    ring: 1
+    icon: IRON_SWORD
+    description: "Salão de treino, casa de chá e um segredo debaixo do chão."
+    category: treino
+    model: dojo
+    tolerance: 8
+    beyond: 8
+    label: {text: "§0道場", at: "14.5,4.1,-0.05,180", scale: 3.4}
+    npcs:
+      1: {name: "Yamamoto", at: "14.5,1,19.5,180", says: "Mil anos de treino e ainda não parei. Escolha o seu e não reclame.", look: {skin: steve, head: "#f0cfae", body: "#f4f1ea", legs: "#15151a", feet: "#e9e2cf", hand: STICK}}
+      2: {name: "Rukia", at: "7.5,1,6.5,-90", says: "Idiota! Um Shinigami não fica à espera do perigo. Tenho missões para você.", look: {skin: noor, body: "#15151a", legs: "#15151a", feet: "#e9e2cf", hand: IRON_SWORD}}
+      3: {name: "Kenpachi", at: "18.5,0,6.5,90", says: "Finalmente alguém com cara de quem aguenta! Os Hollows estão lá embaixo. Divirta-me.", look: {skin: kai, body: "#f4f1ea", legs: "#15151a", feet: "#e9e2cf", hand: NETHERITE_SWORD}}
+    arena: "14.5,-19,13.5,180"
+    stages:
+      - {name: "Pátio e fundação", items: {STONE: 128, LOGS: 48}, coins: 150, hunt: 20, skill-xp: {building: 250}}
+      - {name: "Salão do dojo", items: {PLANKS: 128, PAPER: 24, WOOL: 16}, coins: 250, hunt: 20, skill-xp: {building: 300}}
+    upgrades:
+      - {name: "Casa de chá", items: {PLANKS: 96, LOGS: 32, WOOL: 16}, coins: 500, hunt: 20, skill-xp: {building: 350}}
+      - {name: "Campo de treino secreto", items: {STONE: 384, LOGS: 48, GLASS: 32}, coins: 1000, hunt: 40, skill-xp: {building: 500}, label: {text: "§0勉強部屋", at: "22.5,4.15,2.95,180", scale: 3}}
   castelo:
     name: "Castelo do Reino"
     ring: 1
@@ -221,6 +298,30 @@ obras:
     upgrades:
       - {name: "Forja real", items: {STONE: 192, IRON_INGOT: 32, COAL: 48}, coins: 800, hunt: 0, skill-xp: {building: 600}, label: {text: "§6FORJA", at: "7,4.15,8.05,0", scale: 3}}
       - {name: "Casa do tesouro", items: {STONE: 256, GOLD_INGOT: 24, GLASS: 32}, coins: 1500, hunt: 40, skill-xp: {building: 800}, label: {text: "§6TESOURO", at: "28,4.15,8.05,0", scale: 2.6}}
+  castelo-japones:
+    name: "Castelo japonês"
+    ring: 1
+    icon: CHERRY_SAPLING
+    description: "Torre de telhados curvos entre cerejeiras. Dá uma esfera do dragão."
+    sphere: true
+    category: castelo
+    model: castelo-japones
+    tolerance: 14
+    beyond: 20
+    label: {text: "§0天守閣", at: "17.5,4.1,-0.05,180", scale: 3.4}
+    npcs:
+      1: {name: "Kenshin", at: "17.5,5.07,26.5,180", says: "Oro! O castelo precisa de mãos, não de espadas.", look: {skin: alex, body: "#b5303a", legs: "#e9e2cf", feet: "#8a6a3c", hand: IRON_SWORD}}
+      2: {name: "Haganezuka", at: "5.5,0,10.5,-90", says: "Você quebrou a minha espada?! EU VOU... consertar. Por moedas.", look: {skin: steve, head: "#e2b08a", body: "#3a5a8a", legs: "#3a3a44", feet: "#8a5a2c", hand: MACE}}
+      3: {name: "Kakuzu", at: "29.5,0,10.5,90", says: "O dinheiro é a única coisa em que se pode confiar.", look: {skin: makena, head: "#2a2a34", body: "#1b1b20", legs: "#1b1b20", feet: "#3a3a44", hand: GOLD_INGOT}}
+    stages:
+      - {name: "Muros de pedra e jardim", items: {STONE: 640, LOGS: 64}, coins: 500, hunt: 25, skill-xp: {building: 500}}
+      - {name: "Portão e torreões", items: {LOGS: 96, STONE: 256, IRON_INGOT: 32}, coins: 750, hunt: 40, skill-xp: {building: 600}}
+      - {name: "Base e primeiro andar", items: {STONE: 512, PLANKS: 192}, coins: 1000, hunt: 40, skill-xp: {building: 800}}
+      - {name: "Segundo andar e varanda", items: {LOGS: 96, PLANKS: 192, GLASS: 48}, coins: 1000, hunt: 40, skill-xp: {building: 700}}
+      - {name: "Último andar e peixes dourados", items: {STONE: 384, PLANKS: 128, GOLD_INGOT: 32}, coins: 1000, hunt: 60, skill-xp: {building: 800}}
+    upgrades:
+      - {name: "Forja da aldeia oculta", items: {STONE: 192, IRON_INGOT: 32, COAL: 48}, coins: 800, hunt: 0, skill-xp: {building: 600}}
+      - {name: "Casa-forte", items: {STONE: 256, GOLD_INGOT: 24, LOGS: 48}, coins: 1500, hunt: 40, skill-xp: {building: 800}, label: {text: "§0蔵", at: "25.95,4,10.5,90", scale: 6}}
   muralha:
     name: "Muralha do primeiro anel"
     ring: 1
@@ -228,7 +329,7 @@ obras:
     description: "Redonda ou quadrada, acompanha o terreno. Dá uma esfera do dragão."
     sphere: true
     category: muralha
-    wall: true
+    wall: pedra
     radius: 58
     npcs:
       1: {name: "Capitão Levi", says: "Três alvos por dia. Faça direito e volte inteiro.", look: {skin: kai, body: "#c8b391", legs: "#f1efe9", feet: "#4a2f1b", hand: IRON_SWORD}}
@@ -238,6 +339,26 @@ obras:
       - {name: "Muro leste", items: {STONE: 512}, coins: 400, hunt: 40, skill-xp: {building: 500}}
       - {name: "Muro sul", items: {STONE: 512}, coins: 400, hunt: 40, skill-xp: {building: 500}}
       - {name: "Muro oeste", items: {STONE: 640}, coins: 600, hunt: 60, skill-xp: {building: 600}}
+    upgrades:
+      - {name: "Casas da guarda", items: {STONE: 384, LOGS: 64, IRON_INGOT: 16}, coins: 800, hunt: 40, skill-xp: {building: 600}}
+      - {name: "Balistas nas torres", items: {LOGS: 96, IRON_INGOT: 48, STRING: 24}, coins: 1200, hunt: 60, skill-xp: {building: 800}}
+  seireitei:
+    name: "Muralha Seireitei"
+    ring: 1
+    icon: CALCITE
+    description: "Panos brancos, quatro portões com nome e as 13 divisões. Dá uma esfera do dragão."
+    sphere: true
+    category: muralha
+    wall: seireitei
+    radius: 58
+    npcs:
+      1: {name: "Capitão Hitsugaya", says: "É capitão Hitsugaya! Três alvos por dia, sem desculpas.", look: {skin: sunny, head: "#eef3f7", body: "#f4f1ea", legs: "#15151a", feet: "#e9e2cf", hand: IRON_SWORD}}
+      2: {name: "Shinigami de guarda", says: "Nenhum Hollow entra no Seireitei no meu turno.", look: {skin: ari, body: "#15151a", legs: "#15151a", feet: "#e9e2cf", hand: IRON_SWORD}}
+    stages:
+      - {name: "Norte: Portão da Serra Negra", items: {STONE: 448, PLANKS: 64}, coins: 400, hunt: 40, skill-xp: {building: 500}}
+      - {name: "Leste: Portão da Corrente Azul", items: {STONE: 448, PLANKS: 64}, coins: 400, hunt: 40, skill-xp: {building: 500}}
+      - {name: "Sul: Portão do Vale Vermelho", items: {STONE: 448, PLANKS: 64}, coins: 400, hunt: 40, skill-xp: {building: 500}}
+      - {name: "Oeste: Portão do Caminho Branco", items: {STONE: 512, PLANKS: 96}, coins: 600, hunt: 60, skill-xp: {building: 600}}
     upgrades:
       - {name: "Casas da guarda", items: {STONE: 384, LOGS: 64, IRON_INGOT: 16}, coins: 800, hunt: 40, skill-xp: {building: 600}}
       - {name: "Balistas nas torres", items: {LOGS: 96, IRON_INGOT: 48, STRING: 24}, coins: 1200, hunt: 60, skill-xp: {building: 800}}
@@ -260,6 +381,26 @@ obras:
     upgrades:
       - {name: "Arquivo da vila", items: {STONE: 256, BOOK: 24, LANTERN: 8}, coins: 800, hunt: 0, skill-xp: {building: 700}, label: {text: "§6ARQUIVO", at: "1967,123.15,-2002.05,180", scale: 2.5}}
       - {name: "Vontade do Fogo", items: {STONE: 128, GLASS: 96, GOLD_INGOT: 32}, coins: 1500, hunt: 60, skill-xp: {building: 900}, label: {text: "§c§l火", at: "1970.05,162.1,-2004.5,-90", scale: 5}}
+  shenlong:
+    name: "Estátua do Shenlong"
+    ring: 2
+    icon: DRAGON_HEAD
+    description: "O dragão sobe da praça dos sete pedestais. Dá uma esfera do dragão."
+    sphere: true
+    category: monumento
+    model: shenlong
+    tolerance: 10
+    beyond: 8
+    npcs:
+      2: {name: "Dende", at: "5.5,1,16.5,-90", says: "As esferas se lembram de tudo o que esta vila fez. Quer ver?", look: {skin: kai, head: "#5fae3f", body: "#e9e2cf", legs: "#e9e2cf", feet: "#b5762c", hand: BOOK}}
+    stages:
+      - {name: "Praça dos sete pedestais", items: {STONE: 512, FLOWERS: 32}, coins: 500, hunt: 0, skill-xp: {building: 500}}
+      - {name: "Cauda do dragão", items: {WOOL: 96, LOGS: 64, GREEN_DYE: 16}, coins: 1000, hunt: 40, skill-xp: {building: 700}}
+      - {name: "Corpo entre as nuvens", items: {WOOL: 128, STONE: 384}, coins: 1000, hunt: 60, skill-xp: {building: 900}}
+      - {name: "Cabeça do Shenlong", items: {WOOL: 48, IRON_INGOT: 48, GOLD_INGOT: 16}, coins: 1000, hunt: 60, skill-xp: {building: 700}}
+    upgrades:
+      - {name: "Pavilhão do Dende", items: {STONE: 256, BOOK: 24, LANTERN: 8}, coins: 800, hunt: 0, skill-xp: {building: 700}}
+      - {name: "As sete esferas", items: {GLASS: 128, GOLD_INGOT: 32, GLOWSTONE_DUST: 32}, coins: 1500, hunt: 60, skill-xp: {building: 900}}
   muralha2:
     name: "Muralha do segundo anel"
     ring: 2
@@ -267,16 +408,36 @@ obras:
     description: "Redonda ou quadrada, para a vila maior. Dá uma esfera do dragão."
     sphere: true
     category: muralha
-    wall: true
+    wall: pedra
     radius: 78
     npcs:
       1: {name: "Comandante Erwin", says: "Para lá deste muro ainda é território deles. Entregue o seu coração!", look: {skin: sunny, body: "#c8b391", legs: "#f1efe9", feet: "#4a2f1b", hand: IRON_SWORD}}
-      2: {name: "Ceifador do Gotei 13", says: "Nenhum Hollow entra no Seireitei no meu turno.", look: {skin: zuri, body: "#15151a", legs: "#15151a", feet: "#e9e2cf", hand: IRON_SWORD}}
+      2: {name: "Soldado da Tropa de Exploração", says: "Se um Titã aparecer, eu aviso. Correndo.", look: {skin: zuri, body: "#c8b391", legs: "#f1efe9", feet: "#4a2f1b", hand: IRON_SWORD}}
     stages:
       - {name: "Muro norte", items: {STONE: 768}, coins: 600, hunt: 60, skill-xp: {building: 700}}
       - {name: "Muro leste", items: {STONE: 768}, coins: 600, hunt: 60, skill-xp: {building: 700}}
       - {name: "Muro sul", items: {STONE: 768}, coins: 600, hunt: 60, skill-xp: {building: 700}}
       - {name: "Muro oeste", items: {STONE: 512}, coins: 600, hunt: 60, skill-xp: {building: 700}}
+    upgrades:
+      - {name: "Casas da guarda", items: {STONE: 512, LOGS: 96, IRON_INGOT: 24}, coins: 1000, hunt: 60, skill-xp: {building: 800}}
+      - {name: "Balistas nas torres", items: {LOGS: 128, IRON_INGOT: 64, STRING: 32}, coins: 1500, hunt: 80, skill-xp: {building: 1000}}
+  seireitei2:
+    name: "Muralha Seireitei do segundo anel"
+    ring: 2
+    icon: CALCITE
+    description: "O mesmo desenho, para a vila maior. Dá uma esfera do dragão."
+    sphere: true
+    category: muralha
+    wall: seireitei
+    radius: 78
+    npcs:
+      1: {name: "Capitão Byakuya", says: "A sua pressão espiritual é... aceitável. Eis os alvos de hoje.", look: {skin: kai, body: "#f4f1ea", legs: "#15151a", feet: "#e9e2cf", hand: IRON_SWORD}}
+      2: {name: "Shinigami de guarda", says: "Senbonzakura? Não, senhor, é só o vento nas cerejeiras.", look: {skin: zuri, body: "#15151a", legs: "#15151a", feet: "#e9e2cf", hand: IRON_SWORD}}
+    stages:
+      - {name: "Norte: Portão da Serra Negra", items: {STONE: 640, PLANKS: 96}, coins: 600, hunt: 60, skill-xp: {building: 700}}
+      - {name: "Leste: Portão da Corrente Azul", items: {STONE: 640, PLANKS: 96}, coins: 600, hunt: 60, skill-xp: {building: 700}}
+      - {name: "Sul: Portão do Vale Vermelho", items: {STONE: 640, PLANKS: 96}, coins: 600, hunt: 60, skill-xp: {building: 700}}
+      - {name: "Oeste: Portão do Caminho Branco", items: {STONE: 448, PLANKS: 64}, coins: 600, hunt: 60, skill-xp: {building: 700}}
     upgrades:
       - {name: "Casas da guarda", items: {STONE: 512, LOGS: 96, IRON_INGOT: 24}, coins: 1000, hunt: 60, skill-xp: {building: 800}}
       - {name: "Balistas nas torres", items: {LOGS: 128, IRON_INGOT: 64, STRING: 32}, coins: 1500, hunt: 80, skill-xp: {building: 1000}}
@@ -390,11 +551,16 @@ shop:
   - {item: SMOOTH_QUARTZ, amount: 64, price: 220, obras: 5}
   - {item: GOLD_BLOCK, amount: 4, price: 600, obras: 5}
 
-# Cozinheiro: pratos com efeitos (EFEITO:nível:segundos).
+# Cozinheiro: pratos de cada cozinha com efeitos (EFEITO:nível:segundos).
 menu:
-  - {name: "Lámen da casa", price: 25, effects: ["REGENERATION:1:20", "RESISTANCE:1:480"]}
-  - {name: "Lámen do Naruto", price: 40, effects: ["STRENGTH:1:480", "SPEED:1:480"]}
-  - {name: "Lámen do construtor", price: 40, effects: ["HASTE:2:600", "JUMP_BOOST:1:600"]}
+  ichiraku:
+    - {name: "Lámen da casa", price: 25, effects: ["REGENERATION:1:20", "RESISTANCE:1:480"]}
+    - {name: "Lámen do Naruto", price: 40, effects: ["STRENGTH:1:480", "SPEED:1:480"]}
+    - {name: "Lámen do construtor", price: 40, effects: ["HASTE:2:600", "JUMP_BOOST:1:600"]}
+  baratie:
+    - {name: "Sopa do Zeff", price: 25, effects: ["REGENERATION:1:20", "RESISTANCE:1:480"]}
+    - {name: "Carne do Luffy", price: 40, effects: ["STRENGTH:1:480", "SPEED:1:480"]}
+    - {name: "Arroz frito dos carpinteiros", price: 40, effects: ["HASTE:2:600", "JUMP_BOOST:1:600"]}
 
 # Casas de treino: um treino por dia real.
 training:
@@ -443,33 +609,61 @@ feast:
   coins: 150
   food: 24
 
-# Torneio: ondas de inimigos na arena por baixo da casa de treino. Quem cai sai sem perder nada.
+# Torneio: ondas de inimigos na arena por baixo de cada casa de treino. Quem cai sai sem perder nada.
 # amount 1 fica com mais vida quando há amigos; os outros vêm em maior número.
 arena:
   wait: 15
   prize: {coins: 150, skill-xp: {sword: 80}}
-  waves:
-    - name: "Capangas do Rei Pilaf"
-      mobs:
-        - {type: ZOMBIE, name: "Capanga do Pilaf", amount: 4, health: 14, damage: 2, head: "#3f7fbf", body: "#d9a441", legs: "#3f7fbf", feet: "#5a4632"}
-    - name: "Saibamen"
-      mobs:
-        - {type: ZOMBIE, name: "Saibaman", amount: 6, health: 10, damage: 2.5, scale: 0.6, speed: 0.3, head: "#5fae3f", body: "#5fae3f", legs: "#4a8f30", feet: "#4a8f30"}
-    - name: "Exército Red Ribbon"
-      mobs:
-        - {type: SKELETON, name: "Atirador Red Ribbon", amount: 3, health: 18, head: "#b3202a", body: "#6b6b3a", legs: "#6b6b3a", feet: "#1d1d20", hand: BOW}
-        - {type: ZOMBIE, name: "Soldado Red Ribbon", amount: 3, health: 22, damage: 3, head: "#b3202a", body: "#6b6b3a", legs: "#6b6b3a", feet: "#1d1d20", hand: IRON_SWORD}
-    - name: "Forças Especiais Ginyu"
-      mobs:
-        - {type: ZOMBIE, name: "Guldo", amount: 1, health: 24, damage: 3, scale: 0.7, head: "#4f8f3a", body: "#e9e2cf", legs: "#2a2a34", feet: "#e9e2cf"}
-        - {type: ZOMBIE, name: "Recoome", amount: 1, health: 45, damage: 5, scale: 1.25, speed: 0.22, head: "#e07a2c", body: "#e9e2cf", legs: "#2a2a34", feet: "#e9e2cf"}
-        - {type: ZOMBIE, name: "Burter", amount: 1, health: 28, damage: 3.5, scale: 1.1, speed: 0.36, head: "#2f55a4", body: "#e9e2cf", legs: "#2f55a4", feet: "#e9e2cf"}
-        - {type: SKELETON, name: "Jeice", amount: 1, health: 28, head: "#f4f1ea", body: "#c2452c", legs: "#2a2a34", feet: "#e9e2cf", hand: BOW}
-        - {type: ZOMBIE, name: "Capitão Ginyu", amount: 1, health: 40, damage: 4.5, speed: 0.28, head: "#7a4fa3", body: "#e9e2cf", legs: "#2a2a34", feet: "#e9e2cf", hand: IRON_AXE}
-    - name: "Freeza, a forma final"
-      mobs:
-        - {type: ZOMBIE, name: "Freeza", amount: 1, health: 130, damage: 7, scale: 1.15, speed: 0.31, head: "#f3eefb", body: "#8a4fc0", legs: "#f3eefb", feet: "#f3eefb"}
-        - {type: SKELETON, name: "Soldado do Freeza", amount: 2, health: 24, head: "#7a4fa3", body: "#e9e2cf", legs: "#2f55a4", feet: "#e9e2cf", hand: BOW}
+  kame:
+    title: "Torneio de artes marciais"
+    waves:
+      - name: "Capangas do Rei Pilaf"
+        mobs:
+          - {type: ZOMBIE, name: "Capanga do Pilaf", amount: 4, health: 14, damage: 2, head: "#3f7fbf", body: "#d9a441", legs: "#3f7fbf", feet: "#5a4632"}
+      - name: "Saibamen"
+        mobs:
+          - {type: ZOMBIE, name: "Saibaman", amount: 6, health: 10, damage: 2.5, scale: 0.6, speed: 0.3, head: "#5fae3f", body: "#5fae3f", legs: "#4a8f30", feet: "#4a8f30"}
+      - name: "Exército Red Ribbon"
+        mobs:
+          - {type: SKELETON, name: "Atirador Red Ribbon", amount: 3, health: 18, head: "#b3202a", body: "#6b6b3a", legs: "#6b6b3a", feet: "#1d1d20", hand: BOW}
+          - {type: ZOMBIE, name: "Soldado Red Ribbon", amount: 3, health: 22, damage: 3, head: "#b3202a", body: "#6b6b3a", legs: "#6b6b3a", feet: "#1d1d20", hand: IRON_SWORD}
+      - name: "Forças Especiais Ginyu"
+        mobs:
+          - {type: ZOMBIE, name: "Guldo", amount: 1, health: 24, damage: 3, scale: 0.7, head: "#4f8f3a", body: "#e9e2cf", legs: "#2a2a34", feet: "#e9e2cf"}
+          - {type: ZOMBIE, name: "Recoome", amount: 1, health: 45, damage: 5, scale: 1.25, speed: 0.22, head: "#e07a2c", body: "#e9e2cf", legs: "#2a2a34", feet: "#e9e2cf"}
+          - {type: ZOMBIE, name: "Burter", amount: 1, health: 28, damage: 3.5, scale: 1.1, speed: 0.36, head: "#2f55a4", body: "#e9e2cf", legs: "#2f55a4", feet: "#e9e2cf"}
+          - {type: SKELETON, name: "Jeice", amount: 1, health: 28, head: "#f4f1ea", body: "#c2452c", legs: "#2a2a34", feet: "#e9e2cf", hand: BOW}
+          - {type: ZOMBIE, name: "Capitão Ginyu", amount: 1, health: 40, damage: 4.5, speed: 0.28, head: "#7a4fa3", body: "#e9e2cf", legs: "#2a2a34", feet: "#e9e2cf", hand: IRON_AXE}
+      - name: "Freeza, a forma final"
+        mobs:
+          - {type: ZOMBIE, name: "Freeza", amount: 1, health: 130, damage: 7, scale: 1.15, speed: 0.31, head: "#f3eefb", body: "#8a4fc0", legs: "#f3eefb", feet: "#f3eefb"}
+          - {type: SKELETON, name: "Soldado do Freeza", amount: 2, health: 24, head: "#7a4fa3", body: "#e9e2cf", legs: "#2f55a4", feet: "#e9e2cf", hand: BOW}
+  dojo:
+    title: "Caçada aos Hollows"
+    waves:
+      - name: "Hollows famintos"
+        mobs:
+          - {type: ZOMBIE, name: "Hollow", amount: 4, health: 14, damage: 2, head: SKELETON_SKULL, body: "#e9e2cf", legs: "#2a2a34", feet: "#2a2a34"}
+      - name: "Grand Fisher"
+        mobs:
+          - {type: SPIDER, name: "Grand Fisher", amount: 1, health: 40, damage: 3, scale: 1.5, speed: 0.28}
+          - {type: ZOMBIE, name: "Isca do Grand Fisher", amount: 3, health: 10, damage: 2, scale: 0.7, speed: 0.3, head: SKELETON_SKULL, body: "#b5762c", legs: "#7a5a2e", feet: "#7a5a2e"}
+      - name: "Menos Grande"
+        mobs:
+          - {type: ZOMBIE, name: "Menos Grande", amount: 1, health: 60, damage: 5, scale: 2.4, speed: 0.2, head: SKELETON_SKULL, body: "#15151a", legs: "#15151a", feet: "#e9e2cf"}
+          - {type: SKELETON, name: "Hollow atirador", amount: 3, health: 16, head: SKELETON_SKULL, body: "#e9e2cf", legs: "#2a2a34", feet: "#2a2a34", hand: BOW}
+      - name: "Os Espadas"
+        mobs:
+          - {type: SKELETON, name: "Starrk", amount: 1, health: 28, head: "#5a4632", body: "#f4f1ea", legs: "#f4f1ea", feet: "#15151a", hand: BOW}
+          - {type: ZOMBIE, name: "Harribel", amount: 1, health: 28, damage: 3.5, speed: 0.32, head: "#e2c063", body: "#f4f1ea", legs: "#f4f1ea", feet: "#15151a", hand: IRON_SWORD}
+          - {type: ZOMBIE, name: "Ulquiorra", amount: 1, health: 40, damage: 4.5, speed: 0.28, head: "#1d2420", body: "#f4f1ea", legs: "#f4f1ea", feet: "#15151a", hand: IRON_SWORD}
+          - {type: ZOMBIE, name: "Nnoitra", amount: 1, health: 45, damage: 5, scale: 1.25, speed: 0.22, head: "#15151a", body: "#f4f1ea", legs: "#f4f1ea", feet: "#15151a", hand: IRON_HOE}
+          - {type: ZOMBIE, name: "Grimmjow", amount: 1, health: 28, damage: 3.5, scale: 1.1, speed: 0.36, head: "#6fc3e8", body: "#f4f1ea", legs: "#f4f1ea", feet: "#15151a"}
+      - name: "Aizen, o traidor"
+        mobs:
+          - {type: ZOMBIE, name: "Aizen", amount: 1, health: 130, damage: 7, scale: 1.15, speed: 0.31, head: "#6b4a2b", body: "#f4f1ea", legs: "#f4f1ea", feet: "#15151a", hand: DIAMOND_SWORD}
+          - {type: SKELETON, name: "Gin", amount: 1, health: 24, head: "#dfe3e8", body: "#f4f1ea", legs: "#f4f1ea", feet: "#15151a", hand: BOW}
+          - {type: ZOMBIE, name: "Tosen", amount: 1, health: 30, damage: 3.5, head: "#4a3040", body: "#f4f1ea", legs: "#f4f1ea", feet: "#15151a", hand: IRON_SWORD}
 
 # Forja: moedas por ponto de desgaste (uma picareta de diamante gasta até ao fim custa cerca de 125).
 smith:

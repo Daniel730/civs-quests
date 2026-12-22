@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -75,6 +76,11 @@ public record ObraModel(List<String> palette, List<List<Entry>> stages) {
                 }
             }
         }
+    }
+
+    /** The same building in other blocks. */
+    ObraModel painted(UnaryOperator<String> paint) {
+        return new ObraModel(palette.stream().map(paint).toList(), stages);
     }
 
     /** Block names by position, without "minecraft:", as the drawing tools use them. */

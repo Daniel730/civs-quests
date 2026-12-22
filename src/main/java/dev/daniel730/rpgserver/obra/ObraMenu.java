@@ -87,20 +87,19 @@ final class ObraMenu {
             int slot = (ring - 1) * 9 + Math.max(0, 5 - kinds.size());
             for (Map.Entry<String, List<ObraDefinition>> kind : kinds.entrySet()) {
                 List<ObraDefinition> designs = kind.getValue();
-                ObraDefinition first = designs.get(0);
+                ObraDefinition shown = designs.stream().filter(o -> service.begun(town, o)).findFirst()
+                        .orElse(designs.get(0));
                 if (designs.size() == 1) {
-                    button(holder, slot, item(first.icon(), "§6" + first.name(), listLore(town, first)),
-                            shift -> openObra(player, town, first));
+                    button(holder, slot, item(shown.icon(), "§6" + shown.name(), listLore(town, shown)),
+                            shift -> openObra(player, town, shown));
                 } else {
-                    button(holder, slot, item(first.icon(), "§6" + categoryName(kind.getKey()),
-                            List.of("§7" + designs.size() + " modelos para escolher", "§8Clique para ver")),
-                            shift -> openDesigns(player, town, kind.getKey(), designs));
+                    button(holder, slot, item(shown.icon(), "§6" + service.kind(kind.getKey()).name(),
+                            designLore(town, designs)), shift -> openDesigns(player, town, shown));
                 }
                 slot += kinds.size() > 5 ? 1 : 2;
             }
         }
-        holder.inventory.setItem(size - 2, item(Material.ORANGE_DYE, "§6Esferas do dragão: " + service.spheres()
-                + "/7", List.of("§7Algumas obras guardam uma esfera.", "§7Com as sete, o Shenlong abre o End.")));
+        spheres(player, holder, size - 2);
         holder.inventory.setItem(size - 4, ring(town));
         if (designer.enabled()) {
             button(holder, size - 8, item(Material.WRITABLE_BOOK, "§bConstruções do Civs", List.of(
@@ -115,6 +114,28 @@ final class ObraMenu {
                     shift -> openSmall(player, town));
         }
         player.openInventory(holder.inventory);
+    }
+
+    /** The dragon balls and, with all of them, the way to call Shenlong. */
+    private void spheres(Player player, Holder holder, int slot) {
+        int balls = service.spheres();
+        List<String> lore = new ArrayList<>(List.of("§7Castelos, muralhas e monumentos guardam uma",
+                "§7esfera por anel. Contam as de todas as vilas."));
+        service.towns().stream().filter(t -> service.spheres(t.name()) > 0)
+                .forEach(t -> lore.add("§8• §f" + t.name() + ": §6" + service.spheres(t.name())));
+        boolean locked = service.dragon().locked();
+        boolean ready = locked && balls >= ObraDragon.BALLS;
+        lore.add(ready ? "§aClique para chamar o Shenlong!" : locked ? "§7Com as sete, o Shenlong abre o End."
+                : "§aO End está aberto.");
+        ItemStack icon = item(ready ? Material.DRAGON_HEAD : Material.ORANGE_DYE, "§6Esferas do dragão: " + balls
+                + "/" + ObraDragon.BALLS, lore);
+        holder.inventory.setItem(slot, icon);
+        if (ready) {
+            holder.actions.put(slot, shift -> {
+                player.closeInventory();
+                service.dragon().summon(player);
+            });
+        }
     }
 
     /** What the town needs before it may grow. */
@@ -151,14 +172,23 @@ final class ObraMenu {
         player.openInventory(holder.inventory);
     }
 
-    private String categoryName(String category) {
-        return service.kind(category).name();
+    /** Every design with how far the town is in it. */
+    private List<String> designLore(String town, List<ObraDefinition> designs) {
+        List<String> lore = new ArrayList<>(List.of("§7" + designs.size() + " modelos para escolher:"));
+        for (ObraDefinition obra : designs) {
+            int level = service.level(town, obra);
+            lore.add((level > 0 ? "§a✔ " : service.begun(town, obra) ? "§e➤ " : "§8• ") + "§f" + obra.name()
+                    + (level > 0 ? " " + stars(level, obra.levels()) : ""));
+        }
+        lore.add("§8Clique para ver");
+        return lore;
     }
 
-    private void openDesigns(Player player, String town, String category, List<ObraDefinition> designs) {
-        Holder holder = create(categoryName(category), 27);
+    /** All the designs that serve the same purpose as this one. */
+    private void openDesigns(Player player, String town, ObraDefinition any) {
+        Holder holder = create(service.kind(any.category()).name(), 27);
         int slot = 9;
-        for (ObraDefinition obra : designs.stream().limit(9).toList()) {
+        for (ObraDefinition obra : service.designs(town, any).stream().limit(9).toList()) {
             button(holder, slot++, item(obra.icon(), "§6" + obra.name(), listLore(town, obra)),
                     shift -> openObra(player, town, obra));
         }
@@ -175,8 +205,10 @@ final class ObraMenu {
         for (int i = 1; i <= level; i++) {
             lore.add("§a✔ §7" + service.kind(obra.category()).level(i).gives());
         }
-        lore.add(work.building ? "§6⚒ Em construção" : work.done >= obra.stages().size() ? "§aNo nível máximo"
+        ObraDefinition rival = service.rival(town, obra);
+        lore.add(work.busy() ? "§6⚒ Em construção" : work.done >= obra.stages().size() ? "§aNo nível máximo"
                 : !open ? "§c✖ Abre quando a vila crescer até este anel"
+                : rival != null ? "§c✖ A vila já escolheu: " + rival.name()
                 : !work.placed ? "§bEscolha o visual e o lugar"
                 : level > 0 ? "§eNível " + (level + 1) + ": §f" + service.kind(obra.category()).level(level + 1).gives()
                 : "§eEtapa atual: §f" + obra.stages().get(work.done).name());
@@ -199,7 +231,8 @@ final class ObraMenu {
         holder.inventory.setItem(4, item(obra.icon(), "§6" + obra.name(), info));
         boolean open = service.ringOpen(town, obra.ring());
         boolean whole = work.done >= obra.stages().size();
-        if (open && work.untouched() && obra.fixedTown() == null) {
+        ObraDefinition rival = service.rival(town, obra);
+        if (open && rival == null && work.untouched() && obra.fixedTown() == null) {
             renderChoices(player, town, obra, work, holder);
         } else {
             renderLevels(obra, level, holder);
@@ -207,9 +240,13 @@ final class ObraMenu {
         if (!open && !whole) {
             holder.inventory.setItem(31, item(Material.BARRIER, "§cAinda fechada",
                     List.of("§7Abre quando a vila crescer até o anel " + obra.ring() + ".")));
-        } else if (whole || work.building) {
-            holder.inventory.setItem(31, item(work.building ? Material.SCAFFOLDING : Material.LIME_DYE,
-                    work.building ? "§6Em construção, vá ver!" : "§aNo nível máximo",
+        } else if (rival != null) {
+            holder.inventory.setItem(31, item(Material.BARRIER, "§cA vila já tem outra neste anel",
+                    List.of("§7" + rival.name(), "§7Só cabe uma muralha em cada anel.")));
+        } else if (whole || work.busy()) {
+            holder.inventory.setItem(31, item(work.busy() ? Material.SCAFFOLDING : Material.LIME_DYE,
+                    work.building ? "§6Em construção, vá ver!" : work.busy() ? "§6Trocando os blocos, vá ver!"
+                            : "§aNo nível máximo",
                     obra.fixedTown() != null || obra.wall() ? List.of()
                             : List.of("§7Fica em " + work.x + ", " + work.z)));
         } else if (work.placed) {
@@ -218,13 +255,54 @@ final class ObraMenu {
             holder.inventory.setItem(40, item(Material.PAPER, "§eAs entregas abrem depois de escolher o "
                     + (obra.wall() ? "formato" : "lugar"), List.of()));
         }
-        button(holder, 45, item(Material.ARROW, "§7Voltar", List.of()), shift -> openList(player, town));
+        button(holder, 45, item(Material.ARROW, "§7Voltar", List.of()), shift -> {
+            if (service.designs(town, obra).size() > 1) {
+                openDesigns(player, town, obra);
+            } else {
+                openList(player, town);
+            }
+        });
+        if (!work.untouched() && obra.fixedTown() == null) {
+            button(holder, 53, item(Material.BRUSH, "§dTrocar os blocos", List.of(
+                    "§7Muda a paleta da obra, também do que já", "§7está de pé. O que os jogadores mudaram fica.",
+                    "§8Clique para ver")), shift -> openRepaint(player, town, obra));
+        }
         if (work.placed && !whole) {
             button(holder, 49, item(Material.SPYGLASS, "§bVer prévia no mundo", List.of(level == 0
                     ? "§7Mostra a obra pronta por 20 segundos, só para você."
                     : "§7Mostra o próximo nível por 20 segundos, só para você.")),
                     shift -> service.preview(player, work, obra));
         }
+        player.openInventory(holder.inventory);
+    }
+
+    /** Other blocks for a building that already began. */
+    private void openRepaint(Player player, String town, ObraDefinition obra) {
+        Holder holder = create("Trocar os blocos", 27);
+        Work work = service.work(town, obra);
+        int cost = service.repaintCost(work, obra);
+        int slot = 9;
+        for (Palette palette : service.palettes().values()) {
+            if (slot > 17) {
+                break;
+            }
+            if (palette.id().equals(work.palette)) {
+                holder.inventory.setItem(slot++, item(Material.LIME_DYE, "§e" + palette.name(),
+                        List.of("§aSão os blocos de agora")));
+                continue;
+            }
+            button(holder, slot++, item(palette.icon(), "§e" + palette.name(), List.of(
+                    "§7Clique: ver como fica, por 20 segundos", "§7Shift + clique: trocar por §e"
+                            + (cost == 0 ? "nada, ainda é grátis" : cost + " moedas"))), shift -> {
+                                if (shift) {
+                                    service.choosePalette(player, work, obra, palette.id());
+                                    openObra(player, town, obra);
+                                } else {
+                                    service.previewPalette(player, work, obra, palette.id());
+                                }
+                            });
+        }
+        button(holder, 18, item(Material.ARROW, "§7Voltar", List.of()), shift -> openObra(player, town, obra));
         player.openInventory(holder.inventory);
     }
 

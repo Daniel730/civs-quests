@@ -19,6 +19,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -181,6 +182,25 @@ final class ObraBuilder {
         return true;
     }
 
+    /** Swaps the blocks of a building that stands, except where players put something else since. */
+    void repaint(ObraModel old, ObraModel now, World world, int perTick, Runnable whenDone) {
+        List<BlockData> before = states(old);
+        Map<Long, Material> expected = new LinkedHashMap<>();
+        List<ObraModel.Entry> entries = new ArrayList<>();
+        old.merged().forEach((e, state) -> {
+            if (!old.palette().get(state).equals(now.palette().get(state))) {
+                entries.add(new ObraModel.Entry(e.x(), e.y(), e.z(), state));
+                expected.put(key(e.x(), e.y(), e.z()), before.get(state).getMaterial());
+            }
+        });
+        entries.sort(Comparator.comparingInt(ObraModel.Entry::y));
+        withChunks(world, entries, release -> place(world, entries, states(now), perTick, null,
+                block -> block.getType() == expected.get(block.getBlockKey()), () -> {
+                    release.run();
+                    whenDone.run();
+                }));
+    }
+
     private boolean replaceable(Block block) {
         return ObraItems.natural(block.getType())
                 && !(plugin.getCivsHook() != null && plugin.getCivsHook().isInRegion(block.getLocation()));
@@ -219,6 +239,7 @@ final class ObraBuilder {
         }
     }
 
+    /** {@code evacuation} is null when nobody can be in the way, because only the material changes. */
     private void place(World world, List<ObraModel.Entry> entries, List<BlockData> states, int perTick,
                        Location evacuation, Predicate<Block> allowed, Runnable whenDone) {
         List<Block> water = new ArrayList<>();
@@ -233,7 +254,7 @@ final class ObraBuilder {
                 if (block.getBlockData().equals(data) || !allowed.test(block)) {
                     continue;
                 }
-                if (data.getMaterial().isSolid()) {
+                if (evacuation != null && data.getMaterial().isSolid()) {
                     evacuate(world, block, evacuation);
                 }
                 block.setBlockData(data, false);
