@@ -198,7 +198,7 @@ final class CivsTown {
             player.sendMessage("§eEspere um pouco: " + busy() + ".");
             return;
         }
-        plugin.getHudMessageService().show(player, Component.text("§6O mestre está desenhando a vila nova..."));
+        plugin.getHudMessageService().show(player, Component.text("§6O mestre está desenhando a vila nova, leva até um minuto..."));
         int cx = town.center().getBlockX();
         int cz = town.center().getBlockZ();
         ObraTerrain.scan(plugin, world, cx, cz, town.radius() + AROUND, terrain -> {

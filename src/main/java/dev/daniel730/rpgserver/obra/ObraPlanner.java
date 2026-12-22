@@ -26,6 +26,8 @@ final class ObraPlanner {
     static final int STREET = 3;
     private static final int GENTLE = 8;       // height difference that a building in a row may have under it
     private static final int STEEP = 14;       // around a house that belongs to the hill
+    private static final int AROUND = 6;       // ground that the hill needs to come down to the house
+    private static final int SCAR = 9;          // how much higher or lower the ground may be there
     private static final int HALF = 4;         // most buildings are nine wide
     private static final int ACROSS = 2 * HALF + 1 + STREET;
     private static final int BLOCK = ACROSS + 2 * HALF + 2;   // two rows back to back share one free column
@@ -196,7 +198,7 @@ final class ObraPlanner {
                 without.add(p.id);
                 total += HOMELESS;
             } else {
-                total += (reached(p.rect(spot), spot.turns()) ? 0 : CUT_OFF / 2) + Math.max(0, Math.abs(spot.y() - height) - 6) * 0.8 + (spot.x() == p.at.x() && spot.z() == p.at.z() ? 0 : 1.5);
+                total += (reached(p.rect(spot), spot.turns()) ? 0 : CUT_OFF / 2) + (steep(p.rect(spot)) ? CUT_OFF / 2 : 0) + Math.max(0, Math.abs(spot.y() - height) - 6) * 0.8 + (spot.x() == p.at.x() && spot.z() == p.at.z() ? 0 : 1.5);
             }
         }
         kept = before;
@@ -245,8 +247,22 @@ final class ObraPlanner {
 
     /** A row would need a wall there. */
     private boolean steep(Piece p) {
-        Rect r = p.rect(p.at).grow(6);
-        return land.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ()).spread() > STEEP;
+        return steep(p.rect(p.at));
+    }
+
+    /** Levelling the ground there would leave a scar on the hill next to it. */
+    private boolean steep(Rect place) {
+        Rect r = place.grow(AROUND);
+        int level = land.fit(place.minX(), place.minZ(), place.maxX(), place.maxZ()).level();
+        for (int x = r.minX(); x <= r.maxX(); x++) {
+            for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                if ((x == r.minX() || x == r.maxX() || z == r.minZ() || z == r.maxZ())
+                        && Math.abs(land.surface(x, z) - level) > SCAR) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private boolean fits(Rect r) {
@@ -279,7 +295,7 @@ final class ObraPlanner {
                     continue;
                 }
                 ObraTerrain.Fit fit = land.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
-                double score = far + (reached(r, turns) ? 0 : CUT_OFF) + fit.spread() * 2 + fit.water() * 0.5 + Math.abs(fit.level() + 1 - height) * 0.5;
+                double score = far + (reached(r, turns) ? 0 : CUT_OFF) + (steep(r) ? CUT_OFF : 0) + fit.spread() * 2 + fit.water() * 0.5 + Math.abs(fit.level() + 1 - height) * 0.5;
                 if (fit.spread() <= ObraTerraform.MAX_SPREAD && score < least) {
                     least = score;
                     best = new Spot(x, fit.level() + 1, z, turns);
@@ -362,7 +378,7 @@ final class ObraPlanner {
             return null;
         }
         ObraTerrain.Fit fit = land.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
-        return fit.spread() > gentle || fit.water() > water || !reached(r, spot.turns()) ? null
+        return fit.spread() > gentle || fit.water() > water || !reached(r, spot.turns()) || steep(r) ? null
                 : new Cell(new Spot(spot.x(), fit.level() + 1, spot.z(), spot.turns()), fit.spread());
     }
 
