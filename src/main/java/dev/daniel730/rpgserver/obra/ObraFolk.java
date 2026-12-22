@@ -530,11 +530,16 @@ final class ObraFolk {
         button(holder, 15, item(Material.GOLD_NUGGET, "§aDoar para a vila", List.of("§7Clique: 50 moedas",
                 "§7Shift + clique: 500 moedas")), shift -> {
                     int coins = shift ? 500 : 50;
-                    if (charge(player, coins)) {
-                        plugin.getCivsHook().depositTownBank(person.town(), coins);
-                        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 0.8f);
-                        openTreasury(player, person);
+                    if (!charge(player, coins)) {
+                        return;
                     }
+                    if (!plugin.getCivsHook().depositTownBank(person.town(), coins)) {
+                        plugin.getVaultHook().deposit(player, coins);
+                        say(player, person, "O cofre emperrou! Guarde as suas moedas e tente mais tarde.");
+                        return;
+                    }
+                    player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 0.8f);
+                    openTreasury(player, person);
                 });
         show(player, holder);
     }
