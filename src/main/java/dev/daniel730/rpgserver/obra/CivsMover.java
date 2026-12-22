@@ -421,6 +421,7 @@ final class CivsMover {
         designer.save();
         world.save();
         designer.moved(job);
+        plugin.getVillageStorageService().chestsMoved(chests);
         Bukkit.getPluginManager().callEvent(new BuildingMovedEvent(chests));
         return null;
     }

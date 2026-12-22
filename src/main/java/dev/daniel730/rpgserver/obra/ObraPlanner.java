@@ -25,7 +25,7 @@ final class ObraPlanner {
     /** Free columns between two buildings in a row and across a street. */
     static final int STREET = 3;
     private static final int GENTLE = 8;       // height difference that a building in a row may have under it
-    private static final int STEEP = 14;       // around a house that belongs to the hill
+    private static final int STEEP = 14;       // the same for a wide building
     private static final int AROUND = 6;       // ground that the hill needs to come down to the house
     private static final int SCAR = 9;          // how much higher or lower the ground may be there
     private static final int HALF = 4;         // most buildings are nine wide
