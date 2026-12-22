@@ -1643,6 +1643,13 @@ public final class ObraService {
         return enabled() && block.getWorld().equals(world()) ? builtBlocks.get(block.getBlockKey()) : null;
     }
 
+    /** Stops tracking a block after it was broken and dropped normally (prevents duplication on dismantle). */
+    void forgetBuilt(Block block) {
+        if (enabled() && block != null && block.getWorld().equals(world())) {
+            builtBlocks.remove(block.getBlockKey());
+        }
+    }
+
     private void indexBuiltBlocks() {
         builtBlocks.clear();
         for (Work work : state.all()) {

@@ -175,14 +175,38 @@ public final class ObraListener implements Listener, TabExecutor {
 
     /** A block that came with a ready-made building, so it is not material for the one who takes it. */
     private boolean gift(Block block) {
-        return !ObraItems.harvest(block.getType()) && built(block) == block.getType();
+        return !ObraItems.droppable(block.getType()) && built(block) == block.getType();
+    }
+
+    /** Only town owners and recruiters may break non-harvestable blocks of town works outside Civs regions. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onTownWorkBreak(BlockBreakEvent event) {
+        Player player = event.getPlayer();
+        Block block = event.getBlock();
+        if (player.getGameMode() == GameMode.CREATIVE || player.hasPermission("rpgserver.admin")) {
+            return;
+        }
+        if (built(block) != null && !ObraItems.harvest(block.getType())
+                && !plugin.getCivsHook().isInRegion(block.getLocation())
+                && !plugin.getCivsHook().isTownOwnerOrRecruiterAt(player, block.getLocation())) {
+            event.setCancelled(true);
+            player.sendMessage("§cApenas o dono ou recrutador da vila pode quebrar blocos desta obra.");
+        }
     }
 
     /** Whoever takes a ready-made building apart by hand gets no blocks; it was not paid for block by block. */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         Block block = event.getBlock();
-        if (event.getPlayer().getGameMode() == GameMode.CREATIVE || !gift(block)) {
+        if (event.getPlayer().getGameMode() == GameMode.CREATIVE) {
+            return;
+        }
+        if (built(block) == block.getType() && ObraItems.droppable(block.getType())) {
+            service.forgetBuilt(block);
+            designer.forgetBuilt(block);
+            return;
+        }
+        if (!gift(block)) {
             return;
         }
         CivsSalvage.contents(block.getWorld(), List.of(new Pos(block.getX(), block.getY(), block.getZ())))
