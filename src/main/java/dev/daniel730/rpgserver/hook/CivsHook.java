@@ -23,8 +23,11 @@ import org.redcastlemedia.multitallented.civs.menus.MenuManager;
 import org.redcastlemedia.multitallented.civs.util.Constants;
 import org.redcastlemedia.multitallented.civs.util.Util;
 import org.redcastlemedia.multitallented.civs.regions.Region;
+import org.redcastlemedia.multitallented.civs.regions.RegionEffectConstants;
 import org.redcastlemedia.multitallented.civs.regions.RegionManager;
 import org.redcastlemedia.multitallented.civs.regions.RegionType;
+import org.redcastlemedia.multitallented.civs.regions.effects.ConveyorEffect;
+import org.redcastlemedia.multitallented.civs.regions.effects.WarehouseEffect;
 import org.redcastlemedia.multitallented.civs.skills.Skill;
 import org.redcastlemedia.multitallented.civs.stats.StatManager;
 import org.redcastlemedia.multitallented.civs.stats.StatModifier;
@@ -619,16 +622,125 @@ public final class CivsHook {
                 if (!ownsTown && world.equals(origin.getWorld()) && at.distanceSquared(origin) > maxSq) {
                     continue;
                 }
-                out.add(new RegionBounds(
-                        at.getBlockX() - r.getRadiusXN(),
-                        at.getBlockY() - r.getRadiusYN(),
-                        at.getBlockZ() - r.getRadiusZN(),
-                        at.getBlockX() + r.getRadiusXP(),
-                        at.getBlockY() + r.getRadiusYP(),
-                        at.getBlockZ() + r.getRadiusZP()));
+                out.add(boundsOf(r));
             }
             return out;
         }, List.of());
+    }
+
+    /** What the storage of a town needs to know about it. Guests from allied towns are not in {@code people}. */
+    public record StorageTown(String name, org.bukkit.Location center, int radius, Set<UUID> people,
+                              Set<UUID> owners, List<RegionBounds> warehouses) { }
+
+    public enum ChestPlace {
+        /** In the town, outside every building. */
+        LOOSE,
+        /** In the building the town grows around. */
+        HALL,
+        WAREHOUSE,
+        /** The chest that marks the warehouse; Civs itself empties it into the others. */
+        WAREHOUSE_DOOR,
+        HOME,
+        /** Shops, and buildings that use up or make items: what is in their chests is part of their work. */
+        WORK
+    }
+
+    /** Where a chest is, who in the town may open it, and the building around it, or null. */
+    public record ChestSpot(ChestPlace place, Set<UUID> access, String building, Set<UUID> buildingOwners) { }
+
+    public StorageTown storageTown(String townName) {
+        if (!ensureCivsReady() || townName == null) {
+            return null;
+        }
+        return withCivs(() -> {
+            Town town = TownManager.getInstance().getTown(townName);
+            if (town == null || town.getLocation().getWorld() == null
+                    || !(ItemManager.getInstance().getItemType(town.getType()) instanceof TownType type)) {
+                return null;
+            }
+            List<RegionBounds> warehouses = new ArrayList<>();
+            for (Region region : TownManager.getInstance().getContainingRegions(town.getName())) {
+                if (region.getEffects().containsKey(WarehouseEffect.KEY)) {
+                    warehouses.add(boundsOf(region));
+                }
+            }
+            return new StorageTown(town.getName(), town.getLocation().clone(), type.getBuildRadius(),
+                    withRole(town.getRawPeople(), Constants.OWNER, Constants.MEMBER),
+                    withRole(town.getRawPeople(), Constants.OWNER), warehouses);
+        }, null);
+    }
+
+    /** Null when the chest is not in this town. */
+    public ChestSpot chestSpot(org.bukkit.block.Block chest, StorageTown storage) {
+        if (!ensureCivsReady()) {
+            return null;
+        }
+        return withCivs(() -> {
+            org.bukkit.Location at = Region.idToLocation(Region.blockLocationToString(chest.getLocation()));
+            Town town = TownManager.getInstance().getTownAt(at);
+            if (town == null || !town.getName().equals(storage.name())) {
+                return null;
+            }
+            Region region = RegionManager.getInstance().getRegionAt(at);
+            if (region == null) {
+                return new ChestSpot(ChestPlace.LOOSE, storage.people(), null, Set.of());
+            }
+            Set<UUID> owners = withRole(region.getRawPeople(), Constants.OWNER);
+            Set<UUID> access = storage.people();
+            if (region.getEffects().containsKey(RegionEffectConstants.CHEST_USE)) {
+                access = withRole(region.getRawPeople(), Constants.OWNER, Constants.MEMBER);
+                access.retainAll(storage.people());
+                access.addAll(storage.owners());
+            }
+            return new ChestSpot(placeOf(region, at), access, Region.locationToString(region.getLocation()), owners);
+        }, null);
+    }
+
+    private static ChestPlace placeOf(Region region, org.bukkit.Location at) {
+        if (region.getEffects().containsKey(WarehouseEffect.KEY)) {
+            return at.toBlockLocation().equals(region.getLocation().toBlockLocation())
+                    ? ChestPlace.WAREHOUSE_DOOR : ChestPlace.WAREHOUSE;
+        }
+        if (!(ItemManager.getInstance().getItemType(region.getType()) instanceof RegionType type)
+                || type.getGroups().contains("shop") || region.getEffects().containsKey(ConveyorEffect.KEY)
+                || type.getUpkeeps().stream().anyMatch(u -> !u.getReagents().isEmpty() || !u.getTools().isEmpty()
+                || !u.getInputs().isEmpty() || !u.getOutputs().isEmpty())) {
+            return ChestPlace.WORK;
+        }
+        return type.getGroups().contains("town_center") ? ChestPlace.HALL : ChestPlace.HOME;
+    }
+
+    private static Set<UUID> withRole(Map<UUID, String> people, String... roles) {
+        Set<UUID> out = new HashSet<>();
+        people.forEach((id, role) -> {
+            if (role != null && java.util.Arrays.stream(roles).anyMatch(role::contains)) {
+                out.add(id);
+            }
+        });
+        return out;
+    }
+
+    /** Blueprints and other items of Civs, which it does not let anyone pass on through a chest. */
+    public boolean isCivsItem(ItemStack item) {
+        return withCivs(() -> CVItem.isCivsItem(item), true);
+    }
+
+    /** Tells Civs that a chest changed; its warehouses remember which of their chests have something. */
+    public void chestChanged(org.bukkit.block.Block chest) {
+        if (ensureCivsReady()) {
+            withCivs(() -> {
+                RegionManager.getInstance().removeCheckedRegion(
+                        Region.idToLocation(Region.blockLocationToString(chest.getLocation())));
+                return null;
+            }, null);
+        }
+    }
+
+    private static RegionBounds boundsOf(Region r) {
+        org.bukkit.Location at = r.getLocation();
+        return new RegionBounds(at.getBlockX() - r.getRadiusXN(), at.getBlockY() - r.getRadiusYN(),
+                at.getBlockZ() - r.getRadiusZN(), at.getBlockX() + r.getRadiusXP(),
+                at.getBlockY() + r.getRadiusYP(), at.getBlockZ() + r.getRadiusZP());
     }
 
     /**
