@@ -18,6 +18,7 @@ import dev.daniel730.rpgserver.hook.VeinMinerHook;
 import dev.daniel730.rpgserver.hud.ComposedHudService;
 import dev.daniel730.rpgserver.hud.HeartStackService;
 import dev.daniel730.rpgserver.hud.HideHeartsPackService;
+import dev.daniel730.rpgserver.light.LightModeService;
 import dev.daniel730.rpgserver.listener.AuctionQuestListener;
 import dev.daniel730.rpgserver.listener.BukkitQuestListener;
 import dev.daniel730.rpgserver.listener.CivsInternalSkillListener;
@@ -101,6 +102,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private ErrorReportingManager errorReportingManager;
     private ReforestationService reforestationService;
     private PvpToggleService pvpToggleService;
+    private LightModeService lightModeService;
     private NewcomerService newcomerService;
     private ObraService obraService;
     private CivsDesigner civsDesigner;
@@ -205,6 +207,13 @@ public final class RpgServerPlugin extends JavaPlugin {
             getCommand("pvp").setExecutor(pvpToggleService);
             getCommand("pvp").setTabCompleter(pvpToggleService);
         }
+        lightModeService = new LightModeService(this);
+        getServer().getPluginManager().registerEvents(lightModeService, this);
+        if (getCommand("leve") != null) {
+            getCommand("leve").setExecutor(lightModeService);
+            getCommand("leve").setTabCompleter(lightModeService);
+        }
+        lightModeService.start();
         newcomerService = new NewcomerService(this);
         getServer().getPluginManager().registerEvents(newcomerService, this);
         newcomerService.start();
@@ -282,6 +291,9 @@ public final class RpgServerPlugin extends JavaPlugin {
     public void onDisable() {
         if (reforestationService != null) {
             reforestationService.stop();
+        }
+        if (lightModeService != null) {
+            lightModeService.stop();
         }
         if (obraService != null) {
             obraService.stop();
@@ -366,6 +378,7 @@ public final class RpgServerPlugin extends JavaPlugin {
             seasonService.start();
             worldEventService.start();
             abandonmentService.start();
+            lightModeService.start();
             newcomerService.start();
             foodService.start();
             monsterZones.start();
