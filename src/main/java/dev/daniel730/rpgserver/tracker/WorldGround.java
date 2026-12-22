@@ -30,12 +30,17 @@ final class WorldGround implements TrailPath.Ground {
         return kind(x, y, z) == Kind.FLOOR;
     }
 
+    @Override
+    public boolean loaded(int x, int z) {
+        return world.isChunkLoaded(x >> 4, z >> 4);
+    }
+
     private Kind kind(int x, int y, int z) {
         return known.computeIfAbsent(Block.getBlockKey(x, y, z), key -> read(x, y, z));
     }
 
     private Kind read(int x, int y, int z) {
-        if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+        if (!loaded(x, z)) {
             return Kind.BLOCKED;
         }
         Block block = world.getBlockAt(x, y, z);

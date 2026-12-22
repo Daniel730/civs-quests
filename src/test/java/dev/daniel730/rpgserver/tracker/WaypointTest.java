@@ -39,20 +39,20 @@ public class WaypointTest {
 
     @Test
     public void theArrowTurnsWithThePlayer() {
-        assertEquals("↑", at(0, 64, 100).arrow(player(0, 64, 0), SOUTH));
-        assertEquals("→", at(-100, 64, 0).arrow(player(0, 64, 0), SOUTH));
-        assertEquals("←", at(100, 64, 0).arrow(player(0, 64, 0), SOUTH));
-        assertEquals("↓", at(0, 64, -100).arrow(player(0, 64, 0), SOUTH));
-        assertEquals("↑", at(-100, 64, 0).arrow(player(0, 64, 0), WEST));
-        assertEquals("↗", at(-100, 64, 100).arrow(player(0, 64, 0), 360f));
+        assertEquals("⬆", at(0, 64, 100).arrow(player(0, 64, 0), SOUTH));
+        assertEquals("➡", at(-100, 64, 0).arrow(player(0, 64, 0), SOUTH));
+        assertEquals("⬅", at(100, 64, 0).arrow(player(0, 64, 0), SOUTH));
+        assertEquals("⬇", at(0, 64, -100).arrow(player(0, 64, 0), SOUTH));
+        assertEquals("⬆", at(-100, 64, 0).arrow(player(0, 64, 0), WEST));
+        assertEquals("⬈", at(-100, 64, 100).arrow(player(0, 64, 0), 360f));
     }
 
     @Test
     public void theHudShowsDistanceDirectionAndHeight() {
-        assertEquals("§b➤ §fMeteoro §7· §e30 m ↑", at(0, 64, 30).hud(player(0, 64, 0), SOUTH));
-        assertEquals("§b➤ §fMeteoro §7· §e50 m ↑ §7(40 acima)", at(0, 60, 30).hud(player(0, 20, 0), SOUTH));
-        assertEquals("§b➤ §fMeteoro §7· §e50 m ↑ §7(40 abaixo)", at(0, 20, 30).hud(player(0, 60, 0), SOUTH));
-        assertEquals("§b➤ §fMeteoro §7· §e30 m ↑", at(0, Double.NaN, 30).hud(player(0, 20, 0), SOUTH));
+        assertEquals("§b➤ §fMeteoro §7· §e30 m ⬆", at(0, 64, 30).hud(player(0, 64, 0), SOUTH));
+        assertEquals("§b➤ §fMeteoro §7· §e50 m ⬆ §7(40 acima)", at(0, 60, 30).hud(player(0, 20, 0), SOUTH));
+        assertEquals("§b➤ §fMeteoro §7· §e50 m ⬆ §7(40 abaixo)", at(0, 20, 30).hud(player(0, 60, 0), SOUTH));
+        assertEquals("§b➤ §fMeteoro §7· §e30 m ⬆", at(0, Double.NaN, 30).hud(player(0, 20, 0), SOUTH));
     }
 
     @Test
