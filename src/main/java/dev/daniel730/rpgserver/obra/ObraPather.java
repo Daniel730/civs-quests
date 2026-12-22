@@ -91,6 +91,7 @@ final class ObraPather {
         bestG.put(start, 0.0);
         open.add(new Node(start, -1, terrain.water(start.x, start.z) ? 1 : 0, 0.0, heuristic(start, goals)));
 
+        boolean startedOnRoad = nearRoad(terrain, start, 3);
         int expanded = 0;
         Point end = null;
         while (!open.isEmpty() && expanded < MAX_EXPANDED_NODES) {
@@ -101,7 +102,8 @@ final class ObraPather {
             expanded++;
 
             int distFromStart = manhattan(current.pt, start);
-            if (nearAnyGoal(current.pt, goals) || (distFromStart >= 4 && terrain.road(current.pt.x, current.pt.z))) {
+            if (nearAnyGoal(current.pt, goals)
+                    || (!startedOnRoad && distFromStart >= 6 && terrain.road(current.pt.x, current.pt.z))) {
                 end = current.pt;
                 break;
             }
@@ -126,7 +128,7 @@ final class ObraPather {
                 }
                 int nextY = terrain.surface(nx, nz);
                 int dy = Math.abs(nextY - curY);
-                if (dy > 1) {
+                if (dy > 2) {
                     continue;
                 }
                 boolean isWater = terrain.water(nx, nz);
@@ -138,6 +140,8 @@ final class ObraPather {
                 double step = terrain.road(nx, nz) ? 0.3 : 1.0;
                 if (dy == 1) {
                     step += 2.5;
+                } else if (dy == 2) {
+                    step += 6.0;
                 }
                 if (isWater) {
                     step += 8.0;
@@ -179,7 +183,8 @@ final class ObraPather {
         Set<Point> centerSet = new HashSet<>(center);
         Set<Point> waterEdgeCandidates = new HashSet<>();
 
-        for (Point p : center) {
+        for (int i = 0; i < center.size(); i++) {
+            Point p = center.get(i);
             for (int dx = -halfWidth; dx <= halfWidth; dx++) {
                 for (int dz = -halfWidth; dz <= halfWidth; dz++) {
                     int x = p.x + dx;
@@ -196,6 +201,21 @@ final class ObraPather {
                     }
                     if (water && halfWidth > 0 && !centerSet.contains(new Point(x, z))) {
                         waterEdgeCandidates.add(new Point(x, z));
+                    }
+                }
+            }
+            if (i + 1 < center.size()) {
+                Point next = center.get(i + 1);
+                int py = terrain.surface(p.x, p.z);
+                int ny = terrain.surface(next.x, next.z);
+                if (Math.abs(ny - py) == 2) {
+                    Point low = py < ny ? p : next;
+                    int stepY = Math.min(py, ny) + 1;
+                    if (terrain.inside(low.x, low.z) && !terrain.taken(low.x, low.z)) {
+                        blocks.put(new Pos(low.x, stepY, low.z), pickBlock(low.x, low.z, style));
+                        for (int up = 1; up <= 3; up++) {
+                            blocks.put(new Pos(low.x, stepY + up, low.z), ObraGrid.AIR);
+                        }
                     }
                 }
             }
@@ -224,10 +244,21 @@ final class ObraPather {
     static String pickBlock(int x, int z, Style style) {
         int h = Math.floorMod(x * 73428767 ^ z * 912931, 100);
         return switch (style) {
-            case VILLAGE -> h < 65 ? "dirt_path" : h < 80 ? "coarse_dirt" : h < 90 ? "gravel" : "cobblestone";
-            case STONE -> h < 50 ? "stone_bricks" : h < 75 ? "cobblestone" : "andesite";
-            case DESERT -> h < 55 ? "sandstone" : h < 80 ? "smooth_sandstone" : "dirt_path";
+            case VILLAGE -> h < 70 ? "dirt_path" : h < 88 ? "coarse_dirt" : "gravel";
+            case STONE -> h < 50 ? "andesite" : h < 75 ? "tuff" : "gravel";
+            case DESERT -> h < 55 ? "sandstone" : h < 80 ? "dirt_path" : "sand";
         };
+    }
+
+    private static boolean nearRoad(ObraTerrain terrain, Point start, int range) {
+        for (int dx = -range; dx <= range; dx++) {
+            for (int dz = -range; dz <= range; dz++) {
+                if (Math.abs(dx) + Math.abs(dz) <= range && terrain.road(start.x + dx, start.z + dz)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean nearAnyGoal(Point p, Collection<Point> goals) {

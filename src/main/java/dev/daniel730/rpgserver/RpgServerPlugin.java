@@ -58,6 +58,8 @@ import dev.daniel730.rpgserver.obra.CivsDesignerListener;
 import dev.daniel730.rpgserver.obra.ObraListener;
 import dev.daniel730.rpgserver.obra.ObraPlacement;
 import dev.daniel730.rpgserver.obra.ObraService;
+import dev.daniel730.rpgserver.tracker.TrackerCommand;
+import dev.daniel730.rpgserver.tracker.WaypointTrackerService;
 import dev.daniel730.rpgserver.util.MessageUtil;
 import dev.daniel730.rpgserver.world.AbandonmentService;
 import dev.daniel730.rpgserver.world.NewcomerService;
@@ -108,6 +110,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private PvpToggleService pvpToggleService;
     private LightModeService lightModeService;
     private TavernMusicService tavernMusicService;
+    private WaypointTrackerService waypointTrackerService;
     private NewcomerService newcomerService;
     private ObraService obraService;
     private CivsDesigner civsDesigner;
@@ -229,6 +232,14 @@ public final class RpgServerPlugin extends JavaPlugin {
             getCommand("musica").setTabCompleter(musicCommand);
         }
         tavernMusicService.start();
+        waypointTrackerService = new WaypointTrackerService(this);
+        getServer().getPluginManager().registerEvents(waypointTrackerService, this);
+        if (getCommand("rastrear") != null) {
+            TrackerCommand trackerCommand = new TrackerCommand(waypointTrackerService);
+            getCommand("rastrear").setExecutor(trackerCommand);
+            getCommand("rastrear").setTabCompleter(trackerCommand);
+        }
+        waypointTrackerService.start();
         newcomerService = new NewcomerService(this);
         getServer().getPluginManager().registerEvents(newcomerService, this);
         newcomerService.start();
@@ -312,6 +323,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         }
         if (tavernMusicService != null) {
             tavernMusicService.stop();
+        }
+        if (waypointTrackerService != null) {
+            waypointTrackerService.stop();
         }
         if (obraService != null) {
             obraService.stop();

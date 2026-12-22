@@ -287,7 +287,8 @@ final class CivsGreens {
 
     private void mushroom(int x, int z, int tall, int reach, boolean lit) {
         boolean coloured = c.chance(.7);
-        pile(x, z, 0, tall, "mushroom_stem");
+        int capBase = lit ? tall + 1 : tall;
+        pile(x, z, 0, lit ? tall - 1 : tall, "mushroom_stem");
         for (int dx = -reach; dx <= reach; dx++) {
             for (int dz = -reach; dz <= reach; dz++) {
                 double e = Math.hypot(dx, dz);
@@ -298,17 +299,20 @@ final class CivsGreens {
                 boolean dot = Math.floorMod(dx * 2 + dz * 3 + reach, 5) == 0;
                 String cap = coloured ? dot ? "white_wool" : "@color_wool" : dot ? "mushroom_stem"
                         : "brown_mushroom_block";
-                put(x + dx, tall + up, z + dz, cap);
+                put(x + dx, capBase + up, z + dz, cap);
                 if (reach > 1 && up == 0) {
-                    add(x + dx, tall + 1 - 1, z + dz, cap);
+                    add(x + dx, capBase, z + dz, cap);
                 }
             }
         }
-        if (reach > 2) {
-            put(x, tall + 2, z, coloured ? "@color_wool" : "brown_mushroom_block");
-        }
         if (lit) {
             put(x, tall, z, "shroomlight");
+            if (reach > 1) {
+                put(x, capBase, z, coloured ? "@color_wool" : "brown_mushroom_block");
+            }
+        }
+        if (reach > 2) {
+            put(x, capBase + 2, z, coloured ? "@color_wool" : "brown_mushroom_block");
         }
     }
 
@@ -330,13 +334,11 @@ final class CivsGreens {
                 put(x, tall + 1, z, "@wood_slab[type=bottom]");
             }
             case JAPONES -> {
-                if (first) { // stone lantern
+                if (first) { // open stone lantern
                     pile(x, z, 0, tall - 2, "@post");
                     put(x, tall - 1, z, "ochre_froglight[axis=y]");
                     for (int s = 0; s < 4; s++) {
                         int[] at = ObraGrid.STEP[s];
-                        put(x + at[0], tall - 1, z + at[1], "@wood_trapdoor[facing=" + CivsCanvas.side(s)
-                                + ",half=bottom,open=true]");
                         put(x + at[0], tall, z + at[1], slab(false));
                     }
                     put(x, tall, z, stone);
@@ -370,8 +372,13 @@ final class CivsGreens {
                 if (first) {
                     brazier(x, tall, z);
                 } else {
-                    arms(x, tall, z, "@color_wool", 2, d);
-                    put(x, tall, z, "white_wool");
+                    put(x, tall, z, "@wood_fence");
+                    put(x, tall + 1, z, "white_carpet");
+                    arms(x, tall, z, "@wood_fence", 2, d);
+                    for (int i = 0; i < 2; i++) {
+                        int[] at = ObraGrid.STEP[Math.floorMod(d + 1 + 2 * i, 4)];
+                        put(x + at[0], tall + 1, z + at[1], "@color_carpet");
+                    }
                 }
             }
             case MODERNO -> {
@@ -398,7 +405,7 @@ final class CivsGreens {
                 put(x, 0, z, "polished_blackstone_bricks");
                 pile(x, z, 1, tall, "polished_blackstone_brick_wall");
                 if (first) {
-                    put(x, tall + 1, z, "soul_lantern");
+                    put(x, tall + 1, z, "lantern");
                 } else {
                     arms(x, tall, z, "polished_blackstone_brick_wall", 2, d);
                     put(x, tall + 1, z, "polished_blackstone_brick_wall");
@@ -453,11 +460,8 @@ final class CivsGreens {
     }
 
     private void brazier(int x, int y, int z) {
+        put(x, y - 1, z, "@base");
         put(x, y, z, "campfire[lit=true]");
-        for (int s = 0; s < 4; s++) {
-            add(x + ObraGrid.STEP[s][0], y, z + ObraGrid.STEP[s][1], "@wood_trapdoor[facing=" + CivsCanvas.side(s)
-                    + ",half=bottom,open=true]");
-        }
     }
 
     // ---- squares ------------------------------------------------------------

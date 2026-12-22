@@ -27,6 +27,7 @@ final class ObraTerrain {
     private final int[] floor;     // highest ground block, under the water
     private final boolean[] taken;
     private final boolean[] road;
+    private final boolean[] overhead;
     private int[] takenSum;
 
     ObraTerrain(int x0, int z0, int size) {
@@ -37,11 +38,22 @@ final class ObraTerrain {
         this.floor = new int[size * size];
         this.taken = new boolean[size * size];
         this.road = new boolean[size * size];
+        this.overhead = new boolean[size * size];
     }
 
     /** Reads the world without blocking the server and hands the result over on the main thread. */
     static void scan(RpgServerPlugin plugin, World world, int centerX, int centerZ, int radius,
                      Consumer<ObraTerrain> then) {
+        scan(plugin, world, centerX, centerZ, radius, null, then);
+    }
+
+    /**
+     * Reads the world asynchronously. When {@code referenceY} is provided, columns inside mountains,
+     * caves or ravines pick the walkable floor closest to {@code referenceY} (or natural rock wall at
+     * {@code referenceY}) instead of jumping up to the mountaintop.
+     */
+    static void scan(RpgServerPlugin plugin, World world, int centerX, int centerZ, int radius,
+                     Integer referenceY, Consumer<ObraTerrain> then) {
         ObraTerrain t = new ObraTerrain(centerX - radius, centerZ - radius, radius * 2 + 1);
         List<CompletableFuture<ChunkSnapshot>> parts = new ArrayList<>();
         for (int cx = t.x0 >> 4; cx <= t.x0 + t.size - 1 >> 4; cx++) {
@@ -52,7 +64,7 @@ final class ObraTerrain {
         int bottom = world.getMinHeight();
         Material ring = plugin.getCivsHook().townRing();
         CompletableFuture.allOf(parts.toArray(CompletableFuture[]::new))
-                .thenRunAsync(() -> parts.forEach(p -> t.read(p.join(), bottom, ring)))
+                .thenRunAsync(() -> parts.forEach(p -> t.read(p.join(), bottom, ring, referenceY)))
                 .whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (error != null) {
                         plugin.getLogger().warning("Terreno não pôde ser lido: " + error.getMessage());
@@ -61,7 +73,7 @@ final class ObraTerrain {
                 }));
     }
 
-    private void read(ChunkSnapshot chunk, int bottom, Material ring) {
+    private void read(ChunkSnapshot chunk, int bottom, Material ring, Integer refY) {
         for (int i = 0; i < 16; i++) {
             for (int j = 0; j < 16; j++) {
                 int x = chunk.getX() * 16 + i;
@@ -69,7 +81,27 @@ final class ObraTerrain {
                 if (!inside(x, z)) {
                     continue;
                 }
-                int y = chunk.getHighestBlockYAt(i, j);
+                int highest = chunk.getHighestBlockYAt(i, j);
+                if (refY != null && refY < highest - 2) {
+                    int found = findUndergroundFloor(chunk, i, j, bottom, highest, refY);
+                    if (found > bottom) {
+                        Material floorMat = chunk.getBlockType(i, found, j);
+                        boolean built = !ObraItems.natural(floorMat);
+                        set(x, z, found, found, built);
+                        setOverhead(x, z, found + 3 <= highest);
+                        setRoad(x, z, !built && isRoadBlock(floorMat));
+                        continue;
+                    }
+                    int wallTop = Math.min(highest, refY + 6);
+                    int wallBottom = Math.max(bottom + 1, refY - 1);
+                    if (allNatural(chunk, i, j, wallBottom, wallTop)) {
+                        set(x, z, refY, wallTop, false);
+                        setOverhead(x, z, true);
+                        setRoad(x, z, false);
+                        continue;
+                    }
+                }
+                int y = highest;
                 boolean built = false;
                 int water = Integer.MIN_VALUE;
                 while (y > bottom) {
@@ -91,9 +123,52 @@ final class ObraTerrain {
                     y--;
                 }
                 set(x, z, y, Math.max(y, water), built);
-                setRoad(x, z, !built && y > bottom && chunk.getBlockType(i, y, j) == Material.DIRT_PATH);
+                setRoad(x, z, !built && y > bottom && isRoadBlock(chunk.getBlockType(i, y, j)));
             }
         }
+    }
+
+    private static int findUndergroundFloor(ChunkSnapshot chunk, int i, int j, int bottom, int highest, int refY) {
+        for (int d = 0; d <= 12; d++) {
+            int[] ys = d == 0 ? new int[]{refY} : new int[]{refY - d, refY + d};
+            for (int cy : ys) {
+                if (cy <= bottom || cy + 2 > highest) {
+                    continue;
+                }
+                Material base = chunk.getBlockType(i, cy, j);
+                if (!ground(base) && !(!ObraItems.natural(base) && base.isOccluding())) {
+                    continue;
+                }
+                if (walkableAir(chunk.getBlockType(i, cy + 1, j))
+                        && walkableAir(chunk.getBlockType(i, cy + 2, j))) {
+                    return cy;
+                }
+            }
+        }
+        return bottom;
+    }
+
+    private static boolean allNatural(ChunkSnapshot chunk, int i, int j, int fromY, int toY) {
+        if (toY < fromY) {
+            return false;
+        }
+        for (int y = fromY; y <= toY; y++) {
+            if (!ObraItems.natural(chunk.getBlockType(i, y, j))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean walkableAir(Material m) {
+        return m.isAir() || m == Material.SHORT_GRASS || m == Material.TALL_GRASS || m == Material.FERN
+                || m == Material.TORCH || m == Material.WALL_TORCH || m == Material.LANTERN
+                || m == Material.SOUL_LANTERN || m == Material.SNOW
+                || Tag.FLOWERS.isTagged(m) || Tag.REPLACEABLE.isTagged(m);
+    }
+
+    private static boolean isRoadBlock(Material m) {
+        return m == Material.DIRT_PATH || m == Material.COARSE_DIRT || m == Material.GRAVEL;
     }
 
     private static boolean ground(Material m) {
@@ -140,6 +215,16 @@ final class ObraTerrain {
 
     boolean road(int x, int z) {
         return inside(x, z) && road[at(x, z)];
+    }
+
+    void setOverhead(int x, int z, boolean hasOverhead) {
+        if (inside(x, z)) {
+            overhead[at(x, z)] = hasOverhead;
+        }
+    }
+
+    boolean overhead(int x, int z) {
+        return inside(x, z) && overhead[at(x, z)];
     }
 
     void setGround(int x, int z, int y) {

@@ -6,10 +6,13 @@ import dev.daniel730.rpgserver.obra.ObraShape.Rect;
 import dev.daniel730.rpgserver.obra.ObraShape.Spot;
 import io.papermc.paper.math.Position;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
@@ -20,12 +23,17 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.RayTraceResult;
 
@@ -54,7 +62,11 @@ public final class ObraPlacement implements Listener {
     }
 
     /** Ground where the building may stand; {@code outside} says why it cannot leave it. */
-    record Area(ObraTerrain terrain, int centerX, int centerZ, int radius, int tolerance, String outside) {
+    record Area(ObraTerrain terrain, int centerX, int centerZ, int radius, int tolerance, String outside,
+                boolean terraform) {
+        Area(ObraTerrain terrain, int centerX, int centerZ, int radius, int tolerance, String outside) {
+            this(terrain, centerX, centerZ, radius, tolerance, outside, false);
+        }
     }
 
     /** What happens while the player looks for the place. */
@@ -106,6 +118,10 @@ public final class ObraPlacement implements Listener {
         int age;
         long lastClick;
         boolean usedSneak;         // sneaking was part of another control, so it does not lock
+        boolean inSpec;
+        GameMode savedMode;
+        Location savedLocation;
+        int specRadius;
         final Map<Position, BlockData> ghost = new HashMap<>();
 
         Session(Player player, Request request) {
@@ -113,15 +129,21 @@ public final class ObraPlacement implements Listener {
             this.request = request;
             this.shape = request.shape;
             this.world = player.getWorld();
+            this.specRadius = Math.clamp(request.area.radius + 10, 24, 48);
         }
     }
 
     private final RpgServerPlugin plugin;
+    private final NamespacedKey specModeKey;
+    private final NamespacedKey specLocKey;
     private final Map<UUID, Session> sessions = new HashMap<>();
     private BukkitTask task;
 
     public ObraPlacement(RpgServerPlugin plugin) {
         this.plugin = plugin;
+        String ns = plugin != null ? plugin.getName() : null;
+        this.specModeKey = ns != null && !ns.isBlank() ? new NamespacedKey(plugin, "obra_spec_mode") : null;
+        this.specLocKey = ns != null && !ns.isBlank() ? new NamespacedKey(plugin, "obra_spec_loc") : null;
     }
 
     void start(Player player, Request request) {
@@ -143,13 +165,15 @@ public final class ObraPlacement implements Listener {
         }
         sessions.put(player.getUniqueId(), s);
         player.closeInventory();
-        player.sendMessage("§6⚒ Posicionando: §f" + request.name + "\n"
+        player.sendMessage(Component.text("§6⚒ Posicionando: §f" + request.name + "\n"
                 + "§eClique esquerdo§7 gira  §8•  §eF§7 constrói aqui"
                 + (fixed ? "" : "  §8•  §eAgachar§7 prende ou solta") + "\n"
                 + (fixed ? "" : "§eRoda do rato§7 mostra os lugares que o mestre sugere ("
                 + request.suggestions.size() + ")  §8•  ")
                 + (request.controls.redraws() ? "§eAgachar + F§7 desenha outra planta  §8•  " : "")
-                + "§eQ§7, §eAgachar + clique esquerdo§7 ou §e/obra cancelar§7 cancela");
+                + "§eQ§7, §eAgachar + clique esquerdo§7 ou §e/obra cancelar§7 cancela  §8•  ")
+                .append(Component.text("§b§n[Modo Espectador]")
+                        .clickEvent(ClickEvent.runCommand("/obra spec"))));
         if (task == null) {
             task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, TICKS);
         }
@@ -166,6 +190,7 @@ public final class ObraPlacement implements Listener {
     void cancel(Player player, String message) {
         Session s = sessions.remove(player.getUniqueId());
         if (s != null) {
+            exitSpec(s);
             hideGhost(s);
             plugin.getHudMessageService().clear(player);
             if (message != null) {
@@ -176,6 +201,130 @@ public final class ObraPlacement implements Listener {
             task.cancel();
             task = null;
         }
+    }
+
+    /** Toggles restricted spectator preview mode during placement so the player can inspect and position better. */
+    public boolean toggleSpec(Player player) {
+        Session s = sessions.get(player.getUniqueId());
+        if (s == null) {
+            return false;
+        }
+        if (s.inSpec) {
+            exitSpec(s);
+            player.sendMessage("§e👁 Você saiu do modo espectador e voltou ao ponto inicial.");
+            return true;
+        }
+        s.savedMode = player.getGameMode();
+        s.savedLocation = player.getLocation().clone();
+        s.inSpec = true;
+        if (specModeKey != null && specLocKey != null) {
+            player.getPersistentDataContainer().set(specModeKey, PersistentDataType.STRING, s.savedMode.name());
+            player.getPersistentDataContainer().set(specLocKey, PersistentDataType.STRING,
+                    s.savedLocation.getWorld().getName() + "," + s.savedLocation.getX() + ","
+                            + s.savedLocation.getY() + "," + s.savedLocation.getZ() + ","
+                            + s.savedLocation.getYaw() + "," + s.savedLocation.getPitch());
+        }
+        player.setGameMode(GameMode.SPECTATOR);
+        sendSpecControls(s);
+        return true;
+    }
+
+    private void exitSpec(Session s) {
+        if (!s.inSpec) {
+            return;
+        }
+        s.inSpec = false;
+        if (specModeKey != null && specLocKey != null) {
+            s.player.getPersistentDataContainer().remove(specModeKey);
+            s.player.getPersistentDataContainer().remove(specLocKey);
+        }
+        if (s.player.isOnline()) {
+            GameMode restore = s.savedMode != null && s.savedMode != GameMode.SPECTATOR
+                    ? s.savedMode : GameMode.SURVIVAL;
+            if (s.savedLocation != null && s.savedLocation.getWorld() != null) {
+                s.player.teleport(s.savedLocation);
+            }
+            s.player.setGameMode(restore);
+        }
+        s.savedMode = null;
+        s.savedLocation = null;
+    }
+
+    private void sendSpecControls(Session s) {
+        Component bar = Component.text("§b👁 Modo Espectador §7(raio " + s.specRadius + "b)  ")
+                .append(Component.text("§a§n[Confirmar]")
+                        .clickEvent(ClickEvent.runCommand("/obra pos confirmar")))
+                .append(Component.text("  "))
+                .append(Component.text("§e§n[Girar]")
+                        .clickEvent(ClickEvent.runCommand("/obra pos girar")));
+        if (s.request.controls.redraws()) {
+            bar = bar.append(Component.text("  "))
+                    .append(Component.text("§e§n[Outra planta]")
+                            .clickEvent(ClickEvent.runCommand("/obra pos planta")));
+        }
+        if (!s.request.suggestions.isEmpty() && s.request.controls.fixed() == null) {
+            bar = bar.append(Component.text("  "))
+                    .append(Component.text("§b§n[Sugestão]")
+                            .clickEvent(ClickEvent.runCommand("/obra pos sugestao")));
+        }
+        bar = bar.append(Component.text("  "))
+                .append(Component.text("§c§n[Sair do Spec]")
+                        .clickEvent(ClickEvent.runCommand("/obra spec")));
+        s.player.sendMessage(bar);
+    }
+
+    /** Executes placement actions from clickable chat buttons (works inside Spectator mode). */
+    public boolean specAction(Player player, String action) {
+        Session s = sessions.get(player.getUniqueId());
+        if (s == null) {
+            return false;
+        }
+        switch (action.toLowerCase(java.util.Locale.ROOT)) {
+            case "girar" -> {
+                s.turns = (s.turns + 1) % 4;
+                if (s.spot != null) {
+                    hideGhost(s);
+                    s.spot = settled(s);
+                    s.still = 0;
+                }
+                player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 1.4f);
+            }
+            case "planta" -> {
+                if (s.request.controls.redraws()) {
+                    hideGhost(s);
+                    s.shape = s.request.controls.redraw();
+                    s.spot = s.spot == null ? null : settled(s);
+                    s.still = 0;
+                    player.playSound(player.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 1f, 1f);
+                }
+            }
+            case "sugestao" -> {
+                int n = s.request.suggestions.size();
+                if (n > 0 && s.request.controls.fixed() == null) {
+                    s.suggestion = s.suggestion < 0 ? 0 : Math.floorMod(s.suggestion + 1, n);
+                    hideGhost(s);
+                    hold(s, s.request.suggestions.get(s.suggestion));
+                }
+            }
+            case "confirmar" -> {
+                if (s.spot == null) {
+                    player.sendMessage("§eAponte para o lugar antes de confirmar.");
+                    return true;
+                }
+                String problem = problem(s.request, s.shape, s.spot);
+                if (problem != null) {
+                    player.sendMessage("§cNão dá para construir aqui: " + problem + ".");
+                    player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
+                    return true;
+                }
+                cancel(player, null);
+                s.request.controls.confirm(s.spot);
+            }
+            default -> {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The player gave up; false when nothing was being placed. */
@@ -235,8 +384,22 @@ public final class ObraPlacement implements Listener {
             return null;
         }
         int x = hit.getHitBlock().getX();
+        int y = hit.getHitBlock().getY();
         int z = hit.getHitBlock().getZ();
+        if (hasCeiling(s.world, x, y, z)) {
+            return new Spot(x, y + 1, z, s.turns);
+        }
         return grounded(s, x, z);
+    }
+
+    static boolean hasCeiling(World world, int x, int groundY, int z) {
+        int max = Math.min(world.getMaxHeight() - 1, groundY + 18);
+        for (int y = groundY + 3; y <= max; y++) {
+            if (world.getBlockAt(x, y, z).getType().isSolid()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Same place after the building turned or changed. */
@@ -263,8 +426,19 @@ public final class ObraPlacement implements Listener {
         if (fit.taken() > 0) {
             return "já há construção neste espaço";
         }
-        return fit.spread() > a.tolerance ? "o terreno é inclinado demais (" + fit.spread() + " blocos)"
-                : q.controls.check(at);
+        boolean embedded = a.terrain.overhead(at.x(), at.z())
+                || at.y() - 1 < a.terrain.surface(at.x(), at.z()) - 3;
+        if (embedded) {
+            if (!a.terraform) {
+                return "há montanha/desnível aqui — ligue Terraformar para embutir";
+            }
+            return q.controls.check(at);
+        }
+        if (fit.spread() > a.tolerance) {
+            return "o terreno é inclinado demais (" + fit.spread() + " blocos)"
+                    + (a.terraform ? "" : " — ligue Terraformar");
+        }
+        return q.controls.check(at);
     }
 
     private void show(Session s, String text) {
@@ -295,12 +469,48 @@ public final class ObraPlacement implements Listener {
             dot(s, dust, r.minX(), y, z);
             dot(s, dust, r.maxX() + 1, y, z);
         }
-        if (s.locked && s.player.getLocation().distanceSquared(
-                new Location(s.world, s.spot.x(), s.player.getLocation().getY(), s.spot.z())) > 900) {
-            for (int up = 0; up < 60; up += 2) {
-                dot(s, dust, s.spot.x() + 0.5, y + up, s.spot.z() + 0.5);
+        if (s.locked) {
+            double px = s.player.getLocation().getX();
+            double py = s.player.getLocation().getY();
+            double pz = s.player.getLocation().getZ();
+            double dx = s.spot.x() + 0.5 - px;
+            double dz = s.spot.z() + 0.5 - pz;
+            double dist = Math.hypot(dx, dz);
+            if (dist > 4.0) {
+                Particle.DustOptions guide = new Particle.DustOptions(Color.AQUA, 1.3f);
+                double ux = dx / dist;
+                double uz = dz / dist;
+                double maxStep = Math.min(dist - 1.5, 28.0);
+                for (double stepD = 2.0; stepD <= maxStep; stepD += 1.5) {
+                    double gx = px + ux * stepD;
+                    double gz = pz + uz * stepD;
+                    double gy = localFloorY(s.world, (int) Math.floor(gx), (int) Math.floor(py),
+                            (int) Math.floor(gz)) + 0.35;
+                    dot(s, guide, gx, gy, gz);
+                }
+            }
+            if (dist > 20.0) {
+                for (int up = 0; up < 60; up += 2) {
+                    dot(s, dust, s.spot.x() + 0.5, y + up, s.spot.z() + 0.5);
+                }
             }
         }
+    }
+
+    private static int localFloorY(World world, int x, int refY, int z) {
+        for (int d = 0; d <= 6; d++) {
+            int[] ys = d == 0 ? new int[]{refY - 1} : new int[]{refY - 1 - d, refY - 1 + d};
+            for (int y : ys) {
+                if (y < world.getMinHeight() || y + 1 >= world.getMaxHeight()) {
+                    continue;
+                }
+                if (world.getBlockAt(x, y, z).getType().isSolid()
+                        && world.getBlockAt(x, y + 1, z).isPassable()) {
+                    return y + 1;
+                }
+            }
+        }
+        return refY;
     }
 
     private static void dot(Session s, Particle.DustOptions dust, double x, double y, double z) {
@@ -450,6 +660,74 @@ public final class ObraPlacement implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         cancel(event.getPlayer(), null);
+    }
+
+    @EventHandler
+    public void onChangedWorld(PlayerChangedWorldEvent event) {
+        abandon(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        if (specModeKey == null || specLocKey == null) {
+            return;
+        }
+        Player p = event.getPlayer();
+        String modeName = p.getPersistentDataContainer().get(specModeKey, PersistentDataType.STRING);
+        if (modeName == null) {
+            return;
+        }
+        String locRaw = p.getPersistentDataContainer().get(specLocKey, PersistentDataType.STRING);
+        p.getPersistentDataContainer().remove(specModeKey);
+        p.getPersistentDataContainer().remove(specLocKey);
+        GameMode mode = GameMode.SURVIVAL;
+        try {
+            GameMode parsed = GameMode.valueOf(modeName);
+            if (parsed != GameMode.SPECTATOR) {
+                mode = parsed;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // default SURVIVAL
+        }
+        if (locRaw != null) {
+            String[] parts = locRaw.split(",");
+            if (parts.length == 6) {
+                World w = Bukkit.getWorld(parts[0]);
+                if (w != null) {
+                    try {
+                        p.teleport(new Location(w, Double.parseDouble(parts[1]), Double.parseDouble(parts[2]),
+                                Double.parseDouble(parts[3]), Float.parseFloat(parts[4]), Float.parseFloat(parts[5])));
+                    } catch (NumberFormatException ignored) {
+                        // ignore malformed fallback
+                    }
+                }
+            }
+        }
+        p.setGameMode(mode);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onSpectateTeleport(PlayerTeleportEvent event) {
+        Session s = sessions.get(event.getPlayer().getUniqueId());
+        if (s != null && s.inSpec && event.getCause() == PlayerTeleportEvent.TeleportCause.SPECTATE) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onSpecMove(PlayerMoveEvent event) {
+        Session s = sessions.get(event.getPlayer().getUniqueId());
+        if (s == null || !s.inSpec || s.savedLocation == null || event.getTo() == null) {
+            return;
+        }
+        double dx = event.getTo().getX() - s.savedLocation.getX();
+        double dz = event.getTo().getZ() - s.savedLocation.getZ();
+        double dy = event.getTo().getY() - s.savedLocation.getY();
+        if (dx * dx + dz * dz > s.specRadius * s.specRadius || Math.abs(dy) > 24) {
+            event.setCancelled(true);
+            plugin.getHudMessageService().show(s.player,
+                    Component.text("§e👁 Limite da área de prévia (" + s.specRadius + " blocos)."));
+        }
     }
 
     /** Positions of a model that are worth showing: all of them, last stage on top. */

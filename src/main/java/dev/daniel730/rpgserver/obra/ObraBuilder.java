@@ -139,6 +139,28 @@ final class ObraBuilder {
     }
 
     /**
+     * Places an automatic road using a custom replacement predicate and reports how many blocks actually changed.
+     */
+    void buildPath(String obra, ObraModel model, World world, int perTick, Location evacuation,
+                   Predicate<Block> allowed, Consumer<Integer> whenDone) {
+        List<ObraModel.Entry> entries = model.stages().get(0);
+        if (entries.isEmpty()) {
+            whenDone.accept(0);
+            return;
+        }
+        withChunks(world, entries, release -> {
+            File backup = backupFile(obra, 0);
+            if (!backup.isFile()) {
+                saveBackup(backup, world, entries);
+            }
+            placeCounting(world, entries, states(model), perTick, evacuation, allowed, changed -> {
+                release.run();
+                whenDone.accept(changed);
+            });
+        });
+    }
+
+    /**
      * Applies terraforming edits without writing a backup file so dismantling the building later leaves
      * the leveled ground intact and cannot dupe excavated blocks. Returns net excavated drops via {@code onDrops}.
      */
@@ -298,9 +320,15 @@ final class ObraBuilder {
     /** {@code evacuation} is null when nobody can be in the way, because only the material changes. */
     private void place(World world, List<ObraModel.Entry> entries, List<BlockData> states, int perTick,
                        Location evacuation, Predicate<Block> allowed, Runnable whenDone) {
+        placeCounting(world, entries, states, perTick, evacuation, allowed, ignored -> whenDone.run());
+    }
+
+    private void placeCounting(World world, List<ObraModel.Entry> entries, List<BlockData> states, int perTick,
+                               Location evacuation, Predicate<Block> allowed, Consumer<Integer> whenDone) {
         List<Block> water = new ArrayList<>();
         List<Block> placedChests = new ArrayList<>();
         int[] next = {0};
+        int[] totalPlaced = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, timer -> {
             int placed = 0;
             // unchanged blocks are cheap, so they do not count towards the visible pace
@@ -315,6 +343,7 @@ final class ObraBuilder {
                     evacuate(world, block, evacuation);
                 }
                 block.setBlockData(data, false);
+                totalPlaced[0]++;
                 if (data.getMaterial() == Material.WATER) {
                     water.add(block);
                 } else if (data instanceof org.bukkit.block.data.type.Chest) {
@@ -329,7 +358,7 @@ final class ObraBuilder {
                 timer.cancel();
                 water.forEach(Block::fluidTick);
                 pairSingleChests(placedChests);
-                whenDone.run();
+                whenDone.accept(totalPlaced[0]);
             }
         }, 1L, 1L);
     }

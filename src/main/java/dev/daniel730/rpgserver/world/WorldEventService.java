@@ -2,9 +2,12 @@ package dev.daniel730.rpgserver.world;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.hook.CivsHook;
+import dev.daniel730.rpgserver.tracker.WaypointTrackerService;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -68,6 +71,7 @@ public final class WorldEventService implements Listener {
 
     private static final long HOUR_MS = 60L * 60L * 1000L;
     private static final long WEEK_MS = 7L * 24L * HOUR_MS;
+    private static final int METEOR_FUZZ = 50;
 
     private final RpgServerPlugin plugin;
     private final WorldLifeStore store;
@@ -182,15 +186,42 @@ public final class WorldEventService implements Listener {
         return new Location(w, Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]));
     }
 
-    private static String hint(Location l, int fuzz) {
-        int x = l.getBlockX();
-        int z = l.getBlockZ();
-        if (fuzz > 0) {
-            x = Math.round(x / (float) fuzz) * fuzz;
-            z = Math.round(z / (float) fuzz) * fuzz;
-            return "perto de X " + x + ", Z " + z;
-        }
-        return "em X " + x + ", Y " + l.getBlockY() + ", Z " + z;
+    static String hint(Location l, int fuzz) {
+        Location at = hinted(l, fuzz);
+        return fuzz > 0 ? "perto de X " + at.getBlockX() + ", Z " + at.getBlockZ()
+                : "em X " + at.getBlockX() + ", Y " + at.getBlockY() + ", Z " + at.getBlockZ();
+    }
+
+    /** The place the hint gives away: for a vague one, the rounded spot at no particular height. */
+    static Location hinted(Location l, int fuzz) {
+        return fuzz <= 0 ? l : new Location(l.getWorld(), Math.round(l.getBlockX() / (float) fuzz) * fuzz, Double.NaN,
+                Math.round(l.getBlockZ() / (float) fuzz) * fuzz);
+    }
+
+    private int fuzz(Type type) {
+        return switch (type) {
+            case METEOR -> METEOR_FUZZ;
+            case TREASURE -> typeCfg(Type.TREASURE).getInt("hint-fuzz", 40);
+            default -> 0;
+        };
+    }
+
+    /** The message with a button that leads where its text says, and no closer. */
+    private Component tracked(Type type, String msg, Location l) {
+        String label = switch (type) {
+            case METEOR -> "Meteoro";
+            case TREASURE -> "Baú do tesouro";
+            case MERCHANT -> "Mercador Viajante";
+            case HORDE -> "Horda";
+            case BOSS -> "Chefe da semana";
+        };
+        Color color = switch (type) {
+            case METEOR -> Color.ORANGE;
+            case TREASURE -> Color.YELLOW;
+            case MERCHANT -> Color.LIME;
+            case HORDE, BOSS -> Color.RED;
+        };
+        return WaypointTrackerService.withButton(msg, label, hinted(l, fuzz(type)), color);
     }
 
     // ---- scheduler ----------------------------------------------------------
@@ -345,9 +376,9 @@ public final class WorldEventService implements Listener {
         active().set(id + ".loc", fmt(core.getLocation()));
         active().set(id + ".expires", System.currentTimeMillis() + c.getLong("hours", 72) * HOUR_MS);
         store.markDirty();
-        String msg = "§6☄ Um meteoro caiu " + hint(core.getLocation(), 50)
+        String msg = "§6☄ Um meteoro caiu " + hint(core.getLocation(), fuzz(Type.METEOR))
                 + "§6! O núcleo tem minério raro. §7(/mundo)";
-        broadcast(msg);
+        broadcast(Type.METEOR, msg, core.getLocation());
         return msg;
     }
 
@@ -388,9 +419,9 @@ public final class WorldEventService implements Listener {
         active().set(id + ".loc", fmt(spot));
         active().set(id + ".expires", System.currentTimeMillis() + c.getLong("hours", 72) * HOUR_MS);
         store.markDirty();
-        String msg = "§e✦ Um mapa rasgado aponta um baú do tesouro " + hint(spot, c.getInt("hint-fuzz", 40))
+        String msg = "§e✦ Um mapa rasgado aponta um baú do tesouro " + hint(spot, fuzz(Type.TREASURE))
                 + "§e. Quem achar primeiro, leva.";
-        broadcast(msg);
+        broadcast(Type.TREASURE, msg, spot);
         return msg;
     }
 
@@ -431,7 +462,7 @@ public final class WorldEventService implements Listener {
         store.markDirty();
         String msg = "§6⚖ Um Mercador Viajante chegou " + where + " §6com itens raros. Fica só por "
                 + c.getLong("hours", 24) + "h.";
-        broadcast(msg);
+        broadcast(Type.MERCHANT, msg, spot);
         return msg;
     }
 
@@ -562,7 +593,7 @@ public final class WorldEventService implements Listener {
             p.playSound(p.getLocation(), Sound.EVENT_RAID_HORN, 1f, 1f);
         }
         String msg = "§c⚔ Uma horda de " + size + " monstros ataca a vila " + town.name() + "!";
-        broadcast(msg);
+        broadcast(Type.HORDE, msg, town.center());
         return msg;
     }
 
@@ -653,7 +684,7 @@ public final class WorldEventService implements Listener {
         store.markDirty();
         String msg = "§4☠ O chefe da semana, " + name + "§4, despertou " + hint(home, 0)
                 + "§4. A vida dele não regenera: cada golpe conta, no seu horário.";
-        broadcast(msg);
+        broadcast(Type.BOSS, msg, home);
         return msg;
     }
 
@@ -881,14 +912,15 @@ public final class WorldEventService implements Listener {
                 store.markDirty();
                 store.saveIfDirty();
             }
-            for (String line : describeActive()) {
+            for (Component line : describeActive()) {
                 p.sendMessage(line);
             }
         }, 80L);
     }
 
-    public List<String> describeActive() {
-        List<String> out = new ArrayList<>();
+    /** One line for each event, with its [Rastrear] button. */
+    public List<Component> describeActive() {
+        List<Component> out = new ArrayList<>();
         for (String id : active().getKeys(false)) {
             Type t = Type.valueOf(active().getString(id + ".type"));
             Location l = parse(active().getString(id + ".loc"));
@@ -896,23 +928,32 @@ public final class WorldEventService implements Listener {
                 continue;
             }
             long hoursLeft = Math.max(0, (active().getLong(id + ".expires") - System.currentTimeMillis()) / HOUR_MS);
-            out.add(switch (t) {
-                case METEOR -> "§6☄ Meteoro " + hint(l, 50) + " §7(" + hoursLeft + "h)";
-                case TREASURE -> "§e✦ Baú do tesouro " + hint(l, typeCfg(Type.TREASURE).getInt("hint-fuzz", 40))
+            String line = switch (t) {
+                case METEOR -> "§6☄ Meteoro " + hint(l, fuzz(t)) + " §7(" + hoursLeft + "h)";
+                case TREASURE -> "§e✦ Baú do tesouro " + hint(l, fuzz(t))
                         + " §7(" + hoursLeft + "h)";
                 case MERCHANT -> "§6⚖ Mercador Viajante " + hint(l, 0) + " §7(" + hoursLeft + "h)";
                 case HORDE -> "§c⚔ Horda atacando " + active().getString(id + ".town");
                 case BOSS -> "§4☠ Chefe da semana " + hint(l, 0) + " §7(até o fim da semana)";
-            });
+            };
+            out.add(tracked(t, line, l));
         }
         return out;
     }
 
     // ---- messaging ---------------------------------------------------------------
 
+    private void broadcast(Type type, String msg, Location where) {
+        broadcast(msg, tracked(type, msg, where));
+    }
+
     private void broadcast(String msg) {
+        broadcast(msg, LegacyComponentSerializer.legacySection().deserialize(msg));
+    }
+
+    private void broadcast(String msg, Component shown) {
         for (Player p : Bukkit.getOnlinePlayers()) {
-            p.sendMessage(msg);
+            p.sendMessage(shown);
         }
         plugin.getLogger().info("[mundo] " + msg.replaceAll("§.", ""));
     }
