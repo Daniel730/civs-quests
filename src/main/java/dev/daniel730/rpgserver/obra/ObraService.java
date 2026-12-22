@@ -498,16 +498,20 @@ public final class ObraService {
         work.palette = palette;
         if (work.done > 0) {
             work.repainting = old;
-            repaint(work, obra);
-            player.sendMessage("§a⚒ " + obra.name() + ": §fos pedreiros estão trocando os blocos.");
+            if (repaint(work, obra)) {
+                player.sendMessage("§a⚒ " + obra.name() + ": §fos pedreiros estão trocando os blocos.");
+            } else {
+                plugin.getVaultHook().deposit(player, cost);
+                player.sendMessage("§cNão deu para trocar os blocos. Suas moedas voltaram.");
+            }
         }
         save();
     }
 
-    /** Swaps the blocks of the finished stages from the palette they had to the one in use now. */
-    private void repaint(Work work, ObraDefinition obra) {
+    /** Swaps the blocks of the finished stages from the palette they had to the one in use now, if it can. */
+    private boolean repaint(Work work, ObraDefinition obra) {
         if (!running.add(work.key())) {
-            return;
+            return false;
         }
         try {
             ObraModel raw = builder.instance(work.key());
@@ -522,10 +526,12 @@ public final class ObraService {
                         save();
                         indexBuiltBlocks();
                     });
+            return true;
         } catch (IOException | RuntimeException e) {
             work.palette = work.repainting;
             work.repainting = null;
             failed(work, e);
+            return false;
         }
     }
 

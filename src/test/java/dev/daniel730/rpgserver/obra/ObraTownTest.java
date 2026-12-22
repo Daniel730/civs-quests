@@ -1,13 +1,13 @@
 package dev.daniel730.rpgserver.obra;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
-import java.nio.file.Files;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -27,7 +27,10 @@ public class ObraTownTest {
 
     @Before
     public void setUp() throws Exception {
-        Files.copy(new File("src/main/resources/obras.yml").toPath(), folder.getRoot().toPath().resolve("obras.yml"));
+        YamlConfiguration shipped = YamlConfiguration.loadConfiguration(new File("src/main/resources/obras.yml"));
+        shipped.getConfigurationSection("small").getKeys(false) // only a running server knows which items these are
+                .forEach(id -> shipped.set("small." + id + ".items", null));
+        shipped.save(new File(folder.getRoot(), "obras.yml"));
         RpgServerPlugin plugin = mock(RpgServerPlugin.class);
         when(plugin.getName()).thenReturn("RPGServer");
         when(plugin.namespace()).thenReturn("rpgserver");
@@ -102,7 +105,9 @@ public class ObraTownTest {
     @Test
     public void theWishAndAnUnfinishedRepaintSurviveARestart() {
         assertFalse(service.endOpen());
-        work("Vila", "ichiraku").repainting = "deserto";
+        ObraState.Work kitchen = work("Vila", "ichiraku");
+        kitchen.placed = true;
+        kitchen.repainting = "deserto";
         service.openEnd(true);
         ObraState read = new ObraState(new File(folder.getRoot(), "obras-state.yml"));
         assertTrue(read.endOpen);
