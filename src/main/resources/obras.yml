@@ -21,7 +21,8 @@ towns:
 blocks-per-tick: 25
 
 # Para "town" evoluir para o tipo indicado, este anel precisa de uma obra pronta de cada categoria
-# e de small-per-ring obras pequenas por anel (contam as de toda a vila: 6 no primeiro, 12 até ao segundo...).
+# e de small-per-ring obras pequenas ou modelos do Civs por anel (contam os de toda a vila: 6 no primeiro,
+# 12 até ao segundo...).
 # Anel sem obras cadastradas também tranca, até as obras dele serem lançadas.
 # O tipo atual de qualquer vila também diz quais anéis ela já tem abertos. Obras de anéis antigos nunca fecham.
 expansion-gate:
@@ -501,8 +502,8 @@ achievements:
   - {id: anel2, name: "Para lá da muralha", icon: SPYGLASS, text: "Completar o segundo anel", metric: aneis, amount: 2, coins: 700}
   - {id: melhor, name: "Sempre a melhorar", icon: ANVIL, text: "Somar dez níveis nas obras", metric: niveis, amount: 10, coins: 300}
   - {id: maximo, name: "Nada por acabar", icon: BEACON, text: "Somar vinte níveis nas obras", metric: niveis, amount: 20, coins: 800}
-  - {id: bairro, name: "Cara de vila", icon: OAK_DOOR, text: "Ter seis obras pequenas", metric: pequenas, amount: 6, coins: 150}
-  - {id: cidade, name: "Bairro cheio", icon: LANTERN, text: "Ter quinze obras pequenas", metric: pequenas, amount: 15, coins: 350}
+  - {id: bairro, name: "Cara de vila", icon: OAK_DOOR, text: "Ter seis obras pequenas ou modelos do Civs", metric: pequenas, amount: 6, coins: 150}
+  - {id: cidade, name: "Bairro cheio", icon: LANTERN, text: "Ter quinze obras pequenas ou modelos do Civs", metric: pequenas, amount: 15, coins: 350}
   - {id: radar, name: "Radar do dragão", icon: ORANGE_DYE, text: "Reunir duas esferas do dragão", metric: esferas, amount: 2, coins: 250}
   - {id: fregues, name: "Freguesia feliz", icon: BARREL, text: "Entregar dez encomendas", metric: pedidos, amount: 10, coins: 100}
   - {id: imperio, name: "Império do comércio", icon: EMERALD, text: "Entregar cinquenta encomendas", metric: pedidos, amount: 50, coins: 400}
@@ -539,7 +540,7 @@ basket: {WHEAT: 12, CARROT: 8, POTATO: 8, BEETROOT: 6}
 
 # Guardas e torres: alcance em blocos e dano de cada tiro (um a cada 2 segundos).
 guard: {reach: 16, damage: 6}
-tower: {reach: 32, damage: 8}
+tower: {reach: 40, damage: 8}
 
 # Experiência extra dentro da vila com um monumento de nível 3.
 fame: 0.1

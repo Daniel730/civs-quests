@@ -95,12 +95,20 @@ public class ObraModelTest {
     @Test
     public void whoeverWorksOnTheWallHasRoomAndTheTowersSeeOut() {
         ObraTerrain hills = new ObraTerrain(-60, -60, 121);
+        ObraTerrain valley = new ObraTerrain(-60, -60, 121); // the ground goes up outside the gates
         for (int x = -60; x <= 60; x++) {
             for (int z = -60; z <= 60; z++) {
                 int y = 64 + (int) Math.round(2.5 * Math.sin(x / 17.0) + 2 * Math.cos(z / 13.0));
                 hills.set(x, z, y, y, false);
+                y = 64 + Math.clamp((Math.max(Math.abs(x), Math.abs(z)) - 46) / 2, 0, 5);
+                valley.set(x, z, y, y, false);
             }
         }
+        guardsAndTowers(hills);
+        guardsAndTowers(valley);
+    }
+
+    private static void guardsAndTowers(ObraTerrain hills) {
         for (String shape : List.of(ObraWalls.ROUND, ObraWalls.SQUARE)) {
             ObraWalls.Wall wall = ObraWalls.generate(hills, 0, 0, 48, shape, Map.of());
             Map<ObraGrid.Pos, String> blocks = wall.model().blocks();
@@ -114,6 +122,14 @@ public class ObraModelTest {
                 assertEquals(shape + " " + post, ObraGrid.AIR, blocks.getOrDefault(at, ObraGrid.AIR));
                 assertEquals(shape + " " + post, ObraGrid.AIR, blocks.getOrDefault(new ObraGrid.Pos(at.x(), at.y() + 1,
                         at.z()), ObraGrid.AIR));
+                if (role.equals(ObraWalls.GUARD)) {
+                    int yaw = Integer.parseInt(p[3]);
+                    for (int i = 1; i <= 3; i++) {
+                        int front = hills.surface(at.x() + (yaw == 90 ? -i : yaw == 270 ? i : 0),
+                                at.z() + (yaw == 0 ? i : yaw == 180 ? -i : 0));
+                        assertTrue(shape + " " + post + " looks at a bank of " + front, front <= at.y());
+                    }
+                }
                 if (!role.equals(ObraWalls.TOWER)) {
                     assertTrue(shape + " " + post, hills.surface(at.x(), at.z()) == at.y() - 1 || !blocks.getOrDefault(
                             new ObraGrid.Pos(at.x(), at.y() - 1, at.z()), ObraGrid.AIR).equals(ObraGrid.AIR));

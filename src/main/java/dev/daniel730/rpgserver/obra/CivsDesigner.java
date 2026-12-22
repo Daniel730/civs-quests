@@ -281,6 +281,13 @@ public final class CivsDesigner {
                 && obras.small(j.type) != null && j.town.equalsIgnoreCase(town)).toList();
     }
 
+    /** Ready-made Civs buildings that stand in a town. */
+    int models(String town) {
+        return state == null ? 0 : (int) state.jobs.values().stream().filter(j -> !j.active()
+                && !ObraSmall.is(j.type) && Bukkit.getWorld(j.world) != null && civs().buildingAt(mark(j)) != null
+                && town.equalsIgnoreCase(civs().townNameAt(mark(j)))).count();
+    }
+
     /** Who lives in the little buildings of a town. */
     List<Person> residents(String town) {
         List<Person> out = new ArrayList<>();
@@ -450,7 +457,7 @@ public final class CivsDesigner {
             }
             survey(world, terrain, draft);
             int r = draft.spec.radius();
-            int tolerance = r <= 3 ? 3 : r <= 6 ? 4 : 6;
+            int tolerance = r <= 3 ? 4 : 8; // level places come first anyway
             ObraPlacement.Area area = new ObraPlacement.Area(terrain, cx, cz, reach, tolerance,
                     wholeTown ? "fica fora da vila" : "está longe demais, chegue mais perto");
             if (draft.old != null) {
@@ -790,7 +797,7 @@ public final class CivsDesigner {
                 Block feet = world.getBlockAt(x, y, z);
                 if (feet.isPassable() && !feet.isLiquid() && feet.getRelative(0, 1, 0).isPassable()
                         && feet.getRelative(0, -1, 0).getType().isOccluding()) {
-                    return x + ".5," + y + "," + z + ".5," + new int[]{180, -90, 0, 90}[Math.floorMod(job.turns, 4)];
+                    return (x + .5) + "," + y + "," + (z + .5) + "," + new int[]{180, -90, 0, 90}[Math.floorMod(job.turns, 4)];
                 }
             }
         }
@@ -847,6 +854,7 @@ public final class CivsDesigner {
             });
         }
         job.stage = CivsJobs.READY;
+        boolean another = job.old == null;
         settleOld(job);
         ObraModel model = model(job);
         if (model != null) {
@@ -863,6 +871,10 @@ public final class CivsDesigner {
         player.sendMessage(Component.text("§a⚒ " + job.name + " está de pé! §7Quebrar os blocos dela à mão não dá"
                 + " material: para tirar e receber tudo de volta, use §b§n[Desmontar]").clickEvent(
                 ClickEvent.runCommand("/obra desmontar " + job.id)));
+        String town = civs().townNameAt(mark);
+        if (another && town != null) {
+            obras.smallChanged(town, true);
+        }
     }
 
     /** The new building answers for the ground and for the payment of the one it replaced. */

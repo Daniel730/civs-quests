@@ -13,6 +13,7 @@ import org.redcastlemedia.multitallented.civs.BlockLogger;
 import org.redcastlemedia.multitallented.civs.Civs;
 import org.redcastlemedia.multitallented.civs.civilians.Civilian;
 import org.redcastlemedia.multitallented.civs.civilians.CivilianManager;
+import org.redcastlemedia.multitallented.civs.ConfigManager;
 import org.redcastlemedia.multitallented.civs.items.CVItem;
 import org.redcastlemedia.multitallented.civs.items.CivItem;
 import org.redcastlemedia.multitallented.civs.items.ItemManager;
@@ -397,6 +398,11 @@ public final class CivsHook {
             return false;
         }
         return withCivs(() -> RegionManager.getInstance().getRegionAt(location) != null, false);
+    }
+
+    /** Block of the rings that Civs hangs in the sky over the border of each town. */
+    public Material townRing() {
+        return isEnabled() ? withCivs(() -> ConfigManager.getInstance().getTownRingMat(), null) : null;
     }
 
     /** Ground covered by every Civs region of the world, as {minX, minZ, maxX, maxZ}. */

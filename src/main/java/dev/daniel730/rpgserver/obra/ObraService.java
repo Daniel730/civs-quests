@@ -274,7 +274,7 @@ public final class ObraService {
         }
         int left = own.isEmpty() ? 0 : smallNeeded(ring) - smallCount(town);
         if (left > 0) {
-            out.add(left + (left == 1 ? " obra pequena" : " obras pequenas"));
+            out.add(left + (left == 1 ? " obra pequena ou modelo do Civs" : " obras pequenas ou modelos do Civs"));
         }
         return List.copyOf(out);
     }
@@ -284,9 +284,13 @@ public final class ObraService {
         return small.isEmpty() ? 0 : ring * config.getInt("small-per-ring", 6);
     }
 
-    /** Finished little buildings of the town that count for its rings. */
+    /** Finished buildings that fill the town and count for its rings: the little ones and the Civs models. */
     int smallCount(String town) {
-        return (int) smallWorks(town).stream().filter(j -> small(j.type).counts()).count();
+        return (int) smallWorks(town).stream().filter(j -> small(j.type).counts()).count() + models(town);
+    }
+
+    int models(String town) {
+        return designer == null ? 0 : designer.models(town);
     }
 
     List<CivsJobs.Job> smallWorks(String town) {

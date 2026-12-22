@@ -106,9 +106,12 @@ final class ObraMenu {
             button(holder, size - 8, item(Material.WRITABLE_BOOK, "§bConstruções do Civs", List.of(
                     "§7Casas, lojas, fazendas e oficinas prontas,", "§7no estilo e nos blocos que você escolher.",
                     "§8Clique para ver")), shift -> designer.menu().openItems(player));
-            button(holder, size - 6, item(Material.LANTERN, "§aObras pequenas: " + service.smallCount(town), List.of(
+            int models = service.models(town);
+            button(holder, size - 6, item(Material.LANTERN, "§aObras pequenas: "
+                    + (service.smallCount(town) - models), List.of(
                     "§7Casas de moradores, hortas, praças,", "§7jardins, pontes e postes de luz.",
-                    "§7Enchem a vila e ajudam a abrir o próximo anel.", "§8Clique para escolher")),
+                    "§7Enchem a vila e ajudam a abrir o próximo anel.",
+                    "§7Os modelos do Civs também contam (" + models + ").", "§8Clique para escolher")),
                     shift -> openSmall(player, town));
         }
         player.openInventory(holder.inventory);

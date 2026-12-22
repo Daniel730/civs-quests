@@ -667,7 +667,6 @@ final class ObraWalls {
 
     /** A roofed post on each side of the road, with a brazier in front. */
     private void sentries(Opening o) {
-        int g = o.ground;
         int out = ObraGrid.side(o.dx > 0 ? "east" : o.dx < 0 ? "west" : o.dz > 0 ? "south" : "north");
         String inwards = ObraGrid.SIDES[(out + 2) % 4];
         for (int side : new int[]{-1, 1}) {
@@ -676,11 +675,16 @@ final class ObraWalls {
             for (int a = from - 1; a <= from + 2; a++) {
                 for (int b = 5; b <= 8; b++) {
                     Column c = before(o, a * side, b);
-                    free &= !terrain.taken(c.x + cx, c.z + cz) && Math.abs(ground(c.x, c.z) - g) < 7;
+                    free &= !terrain.taken(c.x + cx, c.z + cz) && Math.abs(ground(c.x, c.z) - o.ground) < 7;
                 }
             }
             if (!free) {
                 continue;
+            }
+            int g = o.ground; // never lower than the ground he looks over
+            for (int b = 7; b <= 9; b++) {
+                Column c = before(o, (from + 1) * side, b);
+                g = Math.clamp(ground(c.x, c.z), g, o.ground + 6);
             }
             for (int a = from - 1; a <= from + 2; a++) {
                 for (int b = 5; b <= 8; b++) {

@@ -95,7 +95,7 @@ final class ObraWatch implements Listener {
         }
         for (Location tower : service.towers()) {
             if (world.isChunkLoaded(tower.getBlockX() >> 4, tower.getBlockZ() >> 4)) {
-                shoot(tower, service.config().getDouble("tower.reach", 32),
+                shoot(tower, service.config().getDouble("tower.reach", 40),
                         service.config().getDouble("tower.damage", 8));
             }
         }
