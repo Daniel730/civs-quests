@@ -166,6 +166,9 @@ public final class TavernMusicService implements Listener {
             stopFor(player);
             return;
         }
+        if (config.hasValidPack() && !packLoaded.contains(uuid)) {
+            return; // the client would drop the sound, leaving silence for the whole track
+        }
         MusicZone zone = optZone.get();
         PlaybackState state = playing.get(uuid);
         if (state != null && state.zoneId().equals(zone.id()) && now < state.nextStartMs()) {
@@ -212,6 +215,10 @@ public final class TavernMusicService implements Listener {
 
     @EventHandler
     public void onPackStatus(PlayerResourcePackStatusEvent event) {
+        if (event.getStatus() == PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED) {
+            // Loading any pack restarts the client's sound engine and cuts the current track.
+            playing.remove(event.getPlayer().getUniqueId());
+        }
         if (!PACK_ID.equals(event.getID())) {
             return;
         }
