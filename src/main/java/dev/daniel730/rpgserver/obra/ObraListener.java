@@ -1,7 +1,11 @@
 package dev.daniel730.rpgserver.obra;
 
+import com.destroystokyo.paper.event.block.BlockDestroyEvent;
 import dev.daniel730.rpgserver.RpgServerPlugin;
+import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -11,6 +15,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
@@ -18,6 +23,7 @@ import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
@@ -27,20 +33,30 @@ import org.bukkit.persistence.PersistentDataType;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /** Events and the /obra command of {@link ObraService}. */
 public final class ObraListener implements Listener, TabExecutor {
 
+    private static final long WARN_EVERY = 60 * 1000L;
+
     private final RpgServerPlugin plugin;
     private final ObraService service;
+    private final CivsDesigner designer;
     private final ObraMenu menu;
+    private final Map<UUID, Long> warned = new HashMap<>();
 
-    public ObraListener(RpgServerPlugin plugin, ObraService service) {
+    public ObraListener(RpgServerPlugin plugin, ObraService service, CivsDesigner designer) {
         this.plugin = plugin;
         this.service = service;
-        this.menu = new ObraMenu(plugin, service);
+        this.designer = designer;
+        this.menu = new ObraMenu(plugin, service, designer);
     }
 
     // ---- menus and npcs -----------------------------------------------------
@@ -72,7 +88,7 @@ public final class ObraListener implements Listener, TabExecutor {
         }
         event.setCancelled(true);
         Consumer<Boolean> action = holder.actions.get(event.getRawSlot());
-        if (action != null && service.enabled()) {
+        if (action != null && (service.enabled() || designer.enabled())) {
             action.accept(event.isShiftClick());
         }
     }
@@ -125,21 +141,64 @@ public final class ObraListener implements Listener, TabExecutor {
     }
 
     private void protect(List<Block> blocks) {
-        if (service.enabled()) {
-            blocks.removeIf(this::isBuilt);
-        }
+        blocks.removeIf(b -> built(b) != null);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onMobGrief(EntityChangeBlockEvent event) {
-        if (service.enabled() && !(event.getEntity() instanceof Player) && event.getEntity() instanceof Enemy
-                && isBuilt(event.getBlock())) {
+        if (!(event.getEntity() instanceof Player) && event.getEntity() instanceof Enemy
+                && built(event.getBlock()) != null) {
             event.setCancelled(true);
         }
     }
 
-    private boolean isBuilt(Block block) {
-        return block.getWorld().equals(service.world()) && service.isBuilt(block.getBlockKey());
+    private Material built(Block block) {
+        Material built = service.built(block);
+        return built != null ? built : designer.built(block);
+    }
+
+    /** A block that came with a ready-made building, so it is not material for the one who takes it. */
+    private boolean gift(Block block) {
+        return !ObraItems.harvest(block.getType()) && built(block) == block.getType();
+    }
+
+    /** Whoever takes a ready-made building apart by hand gets no blocks; it was not paid for block by block. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onBreak(BlockBreakEvent event) {
+        Block block = event.getBlock();
+        if (event.getPlayer().getGameMode() == GameMode.CREATIVE || !gift(block)) {
+            return;
+        }
+        CivsSalvage.contents(block.getWorld(), List.of(new Pos(block.getX(), block.getY(), block.getZ())))
+                .forEach(i -> block.getWorld().dropItemNaturally(block.getLocation(), i));
+        event.setDropItems(false);
+        event.setExpToDrop(0);
+        warn(event.getPlayer());
+    }
+
+    /** Doors, torches and carpets that fall with the block they stood on. */
+    @EventHandler(ignoreCancelled = true)
+    public void onFall(BlockDestroyEvent event) {
+        if (gift(event.getBlock())) {
+            event.setWillDrop(false);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onScoop(PlayerBucketFillEvent event) {
+        if (event.getPlayer().getGameMode() != GameMode.CREATIVE && gift(event.getBlock())) {
+            event.setCancelled(true);
+            warn(event.getPlayer());
+        }
+    }
+
+    private void warn(Player player) {
+        long now = System.currentTimeMillis();
+        if (now - warned.getOrDefault(player.getUniqueId(), 0L) > WARN_EVERY) {
+            warned.put(player.getUniqueId(), now);
+            player.sendMessage("§eIsto veio com a construção pronta: dá para tirar e trocar, mas não vira material."
+                    + " §7As suas construções do Civs devolvem tudo em §f/obra desmontar§7.");
+        }
     }
 
     // ---- expansion gate -----------------------------------------------------
@@ -181,6 +240,9 @@ public final class ObraListener implements Listener, TabExecutor {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length > 0 && sender instanceof Player player && designer.enabled() && designed(player, args)) {
+            return true;
+        }
         if (!service.enabled()) {
             sender.sendMessage("§eAs obras ainda não foram abertas.");
             return true;
@@ -204,6 +266,26 @@ public final class ObraListener implements Listener, TabExecutor {
         return true;
     }
 
+    /** "modelos", "caixa" and "desmontar [construção]". */
+    private boolean designed(Player player, String[] args) {
+        switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "modelos" -> designer.menu().openItems(player);
+            case "caixa" -> designer.openCrate(player);
+            case "desmontar" -> {
+                CivsJobs.Job job = args.length > 1 ? designer.job(args[1]) : null;
+                if (job != null && designer.mayChange(player, job)) {
+                    designer.menu().openDismantle(player, job);
+                } else {
+                    designer.menu().openStanding(player);
+                }
+            }
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private String moveMaster(Player player) {
         String here = player.getWorld().equals(service.world())
                 ? plugin.getCivsHook().townNameAt(player.getLocation()) : null;
@@ -223,7 +305,7 @@ public final class ObraListener implements Listener, TabExecutor {
         }
         ObraState.Work work = service.work(service.town(args[2]).name(), obra);
         try {
-            switch (args[1].toLowerCase(java.util.Locale.ROOT)) {
+            switch (args[1].toLowerCase(Locale.ROOT)) {
                 case "por" -> {
                     return service.put(work, obra, Arrays.copyOfRange(args, 4, args.length))
                             ? "§a" + obra.name() + " posicionada." : "§cLugar, paleta ou formato inválido, ou já começou.";
@@ -250,7 +332,8 @@ public final class ObraListener implements Listener, TabExecutor {
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         boolean admin = sender.hasPermission("rpg.admin");
         List<String> options = switch (args.length) {
-            case 1 -> admin ? List.of("mestre", "admin") : List.of("mestre");
+            case 1 -> Stream.of("mestre", "modelos", "caixa", "desmontar", "admin")
+                    .filter(o -> o.equals("mestre") || (o.equals("admin") ? admin : designer.enabled())).toList();
             case 2 -> admin ? List.of("por", "concluir", "desfazer") : List.<String>of();
             case 3 -> admin ? service.towns().stream().map(t -> t.name()).toList() : List.<String>of();
             case 4 -> admin ? service.obras().stream().map(ObraDefinition::id).toList() : List.<String>of();

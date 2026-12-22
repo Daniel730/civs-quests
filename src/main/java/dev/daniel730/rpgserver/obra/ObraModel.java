@@ -1,5 +1,7 @@
 package dev.daniel730.rpgserver.obra;
 
+import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
@@ -73,6 +75,14 @@ public record ObraModel(List<String> palette, List<List<Entry>> stages) {
                 }
             }
         }
+    }
+
+    /** Block names by position, without "minecraft:", as the drawing tools use them. */
+    Map<Pos, String> blocks() {
+        Map<Pos, String> out = new LinkedHashMap<>();
+        stages.forEach(stage -> stage.forEach(e -> out.put(new Pos(e.x(), e.y(), e.z()),
+                palette.get(e.state()).replace("minecraft:", ""))));
+        return out;
     }
 
     /** Final look: last state of every position across all stages. */

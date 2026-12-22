@@ -939,7 +939,7 @@ final class CivsHouse {
         }
     }
 
-    /** Open top storey: arches on the corners and a bell or a lantern in the middle. */
+    /** Open top storey with arches on the corners. */
     private void belfry(CivsWing w, List<Cell> line, int d, int y0, int rows) {
         for (int i = 0; i < line.size(); i++) {
             Cell cell = line.get(i);
@@ -954,12 +954,6 @@ final class CivsHouse {
                 c.set(cell.x(), y0 + rows - 1, cell.z(), "@roof_stairs[facing=" + CivsCanvas.side(i == 0 ? turn + 2
                         : turn) + ",half=top]");
             }
-        }
-        if (d == NORTH) {
-            boolean bell = c.spec.asks("bell");
-            c.set(w.middleX(), w.eave(), w.middleZ(), "@frame[axis=x]");
-            c.set(w.middleX(), w.eave() - 1, w.middleZ(), bell ? "bell[attachment=ceiling,facing=north]"
-                    : "lantern[hanging=true]");
         }
     }
 
@@ -998,7 +992,7 @@ final class CivsHouse {
         }
         if (c.spec.key().equals("church")) {
             CivsWing w = wings.get(1);
-            int y = w.highest() + 1;
+            int y = w.top.get(new Cell(w.middleX(), w.middleZ())) + 1;
             for (int i = 0; i < 4; i++) {
                 c.set(w.middleX(), y + i, w.middleZ(), "@wood_fence");
             }
@@ -1137,12 +1131,12 @@ final class CivsHouse {
     }
 
     private void finial(CivsWing w) {
-        int y = w.highest();
         Cell p = new Cell(w.middleX(), w.middleZ());
-        if (!w.top.containsKey(p) || w.belfry && c.spec.key().equals("church") || c.spec.key().equals("church")
-                && w == wings.get(1)) {
+        if (!w.top.containsKey(p) || !onTop(w, p.x(), p.z()) || c.spec.key().equals("church")
+                && (w.belfry || w == wings.get(1))) {
             return;
         }
+        int y = w.top.get(p);
         switch (style) {
             case JAPONES -> {
                 c.set(p.x(), y + 1, p.z(), "@wood_fence");
@@ -1430,15 +1424,19 @@ final class CivsHouse {
 
     private void lights() {
         for (CivsWing w : wings) {
-            for (int s = 0; s < w.storeys && !w.dormer; s++) {
-                int x = w.middleX();
-                int z = w.middleZ();
+            int x = w.middleX();
+            int z = w.middleZ();
+            if (w.belfry && beam(x, w.eave(), z)) {
+                c.set(x, w.eave() - 1, z, c.spec.asks("bell") ? "bell[attachment=ceiling,facing=north]"
+                        : "lantern[hanging=true]");
+            }
+            for (int s = 0; s < w.storeys - (w.belfry ? 1 : 0) && !w.dormer; s++) {
                 if (s > 0 && ObraGrid.empty(c.get(x, w.floor(s) - 1, z))) {
                     continue;
                 }
                 int y = w.ceiling(s);
-                if (s == w.storeys - 1 && (w.pitched() || w.round) && !w.belfry) {
-                    beam(w, x, y, z);
+                if (s == w.storeys - 1 && (w.pitched() || w.round)) {
+                    beam(x, y, z);
                 }
                 for (Cell at : List.of(new Cell(x, z), new Cell(x + 1, z), new Cell(x - 1, z), new Cell(x, z + 1),
                         new Cell(x, z - 1))) {
@@ -1453,16 +1451,34 @@ final class CivsHouse {
         }
     }
 
-    /** Beam from wall to wall across the short side. */
-    private void beam(CivsWing w, int x, int y, int z) {
-        boolean overX = w.x1 - w.x0 <= w.z1 - w.z0;
-        for (int i = overX ? w.x0 : w.z0; i <= (overX ? w.x1 : w.z1); i++) {
-            int bx = overX ? i : x;
-            int bz = overX ? z : i;
-            if (ObraGrid.AIR.equals(c.get(bx, y, bz))) {
-                c.set(bx, y, bz, "@frame[axis=" + (overX ? "x" : "z") + "]");
+    /** Beam from wall to wall, the shorter way. False when no two walls can hold it. */
+    private boolean beam(int x, int y, int z) {
+        if (!ObraGrid.empty(c.get(x, y, z))) {
+            return true;
+        }
+        List<Cell> best = null;
+        for (int d = 0; d < 2; d++) {
+            List<Cell> cells = new ArrayList<>(List.of(new Cell(x, z)));
+            boolean held = true;
+            for (int side : new int[]{d, d + 2}) {
+                Cell n = new Cell(x, z).to(side);
+                while (ObraGrid.AIR.equals(c.get(n.x(), y, n.z()))) {
+                    cells.add(n);
+                    n = n.to(side);
+                }
+                held &= c.get(n.x(), y, n.z()) != null;
+            }
+            if (held && cells.stream().noneMatch(n -> c.keep.contains(n.at(y)))
+                    && (best == null || cells.size() < best.size())) {
+                best = cells;
             }
         }
+        if (best == null) {
+            return false;
+        }
+        String axis = best.size() > 1 && best.get(1).x() == x ? "z" : "x";
+        best.forEach(b -> c.set(b.x(), y, b.z(), "@frame[axis=" + axis + "]"));
+        return true;
     }
 
     /** Plants, barrels and lamps at the foot of the walls. */

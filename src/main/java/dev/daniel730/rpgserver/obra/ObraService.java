@@ -14,6 +14,7 @@ import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.Sound;
@@ -76,7 +77,7 @@ public final class ObraService {
     private final Set<String> running = new HashSet<>();
     private final Set<String> searchingMaster = new HashSet<>();
     private final Set<UUID> previewing = new HashSet<>();
-    private final Set<Long> builtBlocks = new HashSet<>();
+    private final Map<Long, Material> builtBlocks = new HashMap<>();
 
     public ObraService(RpgServerPlugin plugin, ObraPlacement placement) {
         this.plugin = plugin;
@@ -748,8 +749,9 @@ public final class ObraService {
         }
     }
 
-    boolean isBuilt(long blockKey) {
-        return builtBlocks.contains(blockKey);
+    /** What the buildings put there, or null when the place is not theirs. */
+    Material built(Block block) {
+        return enabled() && block.getWorld().equals(world()) ? builtBlocks.get(block.getBlockKey()) : null;
     }
 
     private void indexBuiltBlocks() {
@@ -772,9 +774,11 @@ public final class ObraService {
     }
 
     private void index(ObraModel model, int stage) {
+        List<Material> materials = ObraBuilder.states(model).stream().map(BlockData::getMaterial).toList();
         for (ObraModel.Entry e : model.stages().get(stage)) {
-            if (!model.palette().get(e.state()).equals("minecraft:air")) {
-                builtBlocks.add(ObraBuilder.key(e.x(), e.y(), e.z()));
+            Material material = materials.get(e.state());
+            if (!material.isAir()) {
+                builtBlocks.put(ObraBuilder.key(e.x(), e.y(), e.z()), material);
             }
         }
     }

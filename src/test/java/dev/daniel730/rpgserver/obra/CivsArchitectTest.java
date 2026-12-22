@@ -104,6 +104,34 @@ public class CivsArchitectTest {
     }
 
     @Test
+    public void nothingHangsInTheAir() throws Exception {
+        CivsLook look = looks().values().iterator().next();
+        for (CivsSpec spec : types()) {
+            for (CivsStyle style : CivsStyle.values()) {
+                Set<ObraGrid.Pos> left = new HashSet<>();
+                CivsArchitect.draw(spec, style, look, 7).model().blocks().forEach((p, state) -> {
+                    if (!state.equals(ObraGrid.AIR)) {
+                        left.add(p);
+                    }
+                });
+                java.util.Deque<ObraGrid.Pos> next = new java.util.ArrayDeque<>(left.stream()
+                        .filter(p -> p.y() <= 0).toList());
+                next.forEach(left::remove);
+                while (!next.isEmpty()) {
+                    ObraGrid.Pos p = next.poll();
+                    for (int i = 0; i < 27; i++) {
+                        ObraGrid.Pos n = new ObraGrid.Pos(p.x() + i % 3 - 1, p.y() + i / 3 % 3 - 1, p.z() + i / 9 - 1);
+                        if (left.remove(n)) {
+                            next.add(n);
+                        }
+                    }
+                }
+                assertEquals(spec.key() + " " + style, Set.of(), left);
+            }
+        }
+    }
+
+    @Test
     public void plansStylesAndLooksChangeTheBuilding() throws Exception {
         CivsSpec house = types().stream().filter(t -> t.key().equals("house")).findFirst().orElseThrow();
         CivsLook look = looks().get("carvalho");

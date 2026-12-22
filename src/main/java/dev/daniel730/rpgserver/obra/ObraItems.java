@@ -26,6 +26,10 @@ final class ObraItems {
             Material.PINK_PETALS, Material.TORCH, Material.WALL_TORCH, Material.LILY_PAD, Material.KELP,
             Material.KELP_PLANT, Material.SEAGRASS, Material.TALL_SEAGRASS, Material.DIRT_PATH);
 
+    private static final Set<Material> GROWN = Set.of(Material.SUGAR_CANE, Material.CACTUS, Material.BAMBOO,
+            Material.KELP, Material.KELP_PLANT, Material.NETHER_WART, Material.COCOA, Material.SWEET_BERRY_BUSH,
+            Material.MELON, Material.PUMPKIN, Material.BROWN_MUSHROOM, Material.RED_MUSHROOM, Material.LILY_PAD);
+
     private ObraItems() {
     }
 
@@ -83,6 +87,13 @@ final class ObraItems {
             case "WHEAT_SEEDS" -> "Sementes de trigo";
             default -> key.toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
         };
+    }
+
+    /** Ground and plants: in a finished building they still give what they always give. */
+    static boolean harvest(Material m) {
+        return m != Material.LAVA && (m.isAir() || Tag.REPLACEABLE.isTagged(m) || Tag.DIRT.isTagged(m)
+                || Tag.FLOWERS.isTagged(m) || Tag.SAPLINGS.isTagged(m) || Tag.CROPS.isTagged(m)
+                || GROWN.contains(m));
     }
 
     /** Terrain that a building may replace. Anything else is treated as somebody's work and kept. */
