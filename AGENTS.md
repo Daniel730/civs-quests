@@ -11,6 +11,7 @@ Paper plugin powering the **Taverna dos Amigos** RPG layer: quests, progression,
 
 ## Architecture Overview
 - `quest/` & `progression/`: RPG paths (`warrior`, `merchant`, `builder`), quest chains, perks, rebirth, sync.
+- `tracker/`: `/rastrear` ground trail and HUD. Put `WaypointTrackerService.trackButton(...)` on any message about a place; never make it more precise than the text (NaN height = area only).
 - `obra/`: kingdom works, ready-made Civs houses (`CivsHouse`, `CivsRelief`, `CivsLook`, `CivsArchitect`), palette swapping, dragon balls.
 - `food/` & `hud/`: Valheim-style meals, layered hearts (`HeartStackService` with optional `coracoes.zip` pack), HUD composer.
 - `light/`: per-player `/leve` mode for weak PCs.

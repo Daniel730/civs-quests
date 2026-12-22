@@ -2,7 +2,10 @@ package dev.daniel730.rpgserver.world;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.hook.CivsHook;
+import dev.daniel730.rpgserver.tracker.WaypointTrackerService;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -225,9 +228,10 @@ public final class AbandonmentService implements Listener {
         store.data().set(occupyPath(town.name()) + ".entities", uuids);
         store.data().set(occupyPath(town.name()) + ".since", System.currentTimeMillis());
         store.markDirty();
+        Component news = tracked(town, true, "§c⚑ Bandidos ocuparam a vila abandonada " + town.name()
+                + ". Expulsá-los dá recompensa.");
         for (Player p : Bukkit.getOnlinePlayers()) {
-            p.sendMessage("§c⚑ Bandidos ocuparam a vila abandonada " + town.name()
-                    + ". Expulsá-los dá recompensa.");
+            p.sendMessage(news);
         }
         plugin.getLogger().info("[mundo] bandidos ocuparam " + town.name());
     }
@@ -326,28 +330,35 @@ public final class AbandonmentService implements Listener {
                     continue;
                 }
                 if (store.data().contains(occupyPath(town.name()))) {
-                    p.sendMessage("§c⚑ Sua vila " + town.name() + " está ocupada por bandidos!");
+                    p.sendMessage(tracked(town, true,
+                            "§c⚑ Sua vila " + town.name() + " está ocupada por bandidos!"));
                 } else if (idleDays(town.name()) >= growDays) {
-                    p.sendMessage("§2🌿 Ninguém visita " + town.name() + " há "
+                    p.sendMessage(tracked(town, false, "§2🌿 Ninguém visita " + town.name() + " há "
                             + String.format(Locale.ROOT, "%.0f", idleDays(town.name()))
-                            + " dias. A natureza está tomando conta.");
+                            + " dias. A natureza está tomando conta."));
                 }
             }
         }, 100L);
     }
 
-    public List<String> describe() {
-        List<String> out = new ArrayList<>();
+    /** The message with a button that leads to the middle of the village. */
+    private static Component tracked(CivsHook.TownSnapshot town, boolean bandits, String msg) {
+        return WaypointTrackerService.withButton(msg, (bandits ? "Bandidos em " : "Vila ") + town.name(),
+                town.center(), bandits ? Color.RED : Color.GREEN);
+    }
+
+    public List<Component> describe() {
+        List<Component> out = new ArrayList<>();
         CivsHook civs = civs();
         if (civs == null) {
             return out;
         }
         for (CivsHook.TownSnapshot town : civs.listTowns()) {
             if (store.data().contains(occupyPath(town.name()))) {
-                out.add("§c⚑ " + town.name() + " ocupada por bandidos");
+                out.add(tracked(town, true, "§c⚑ " + town.name() + " ocupada por bandidos"));
             } else if (idleDays(town.name()) >= cfg().getDouble("overgrowth-after-days", 4)) {
-                out.add("§2🌿 " + town.name() + " abandonada há "
-                        + String.format(Locale.ROOT, "%.0f", idleDays(town.name())) + " dias");
+                out.add(tracked(town, false, "§2🌿 " + town.name() + " abandonada há "
+                        + String.format(Locale.ROOT, "%.0f", idleDays(town.name())) + " dias"));
             }
         }
         return out;

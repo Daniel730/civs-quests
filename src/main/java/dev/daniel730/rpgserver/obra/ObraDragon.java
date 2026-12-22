@@ -2,10 +2,12 @@ package dev.daniel730.rpgserver.obra;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.obra.ObraShape.Spot;
+import dev.daniel730.rpgserver.tracker.WaypointTrackerService;
 import io.papermc.paper.math.Position;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -27,6 +29,7 @@ import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,9 +73,25 @@ final class ObraDragon implements Listener {
             return;
         }
         int balls = service.spheres();
-        Bukkit.broadcast(Component.text(balls < BALLS
+        String news = balls < BALLS
                 ? "§6✦ Esferas do dragão reunidas: §e" + balls + "/" + BALLS + "§6. §fCom as sete, o Shenlong abre o End."
-                : "§6✦ As sete esferas do dragão estão reunidas! §fFale com um Mestre de Obras e chame o Shenlong."));
+                : "§6✦ As sete esferas do dragão estão reunidas! §fFale com um Mestre de Obras e chame o Shenlong.";
+        Bukkit.getConsoleSender().sendMessage(Component.text(news));
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            Location master = nearestMaster(player);
+            player.sendMessage(master == null ? Component.text(news)
+                    : WaypointTrackerService.withButton(news, "Mestre de Obras", master, Color.ORANGE));
+        }
+    }
+
+    /** The masters are who calls Shenlong and shows the balls. All of them live in the same world. */
+    private Location nearestMaster(Player player) {
+        Location from = player.getLocation();
+        return service.people().all().stream()
+                .filter(p -> p.role().equals(ObraService.MASTER) && p.at() != null)
+                .map(ObraPeople.Person::at)
+                .min(Comparator.comparingDouble(at -> Math.hypot(at.getX() - from.getX(), at.getZ() - from.getZ())))
+                .orElse(null);
     }
 
     // ---- the closed door ----------------------------------------------------

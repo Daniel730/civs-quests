@@ -1,5 +1,6 @@
 package dev.daniel730.rpgserver.world;
 
+import net.kyori.adventure.text.Component;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -54,7 +55,7 @@ public final class WorldLifeCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage("Estação: " + seasons.current().displayName());
             }
         }
-        List<String> active = events.describeActive();
+        List<Component> active = events.describeActive();
         sender.sendMessage(active.isEmpty() ? "§7Nenhum evento ativo agora." : "§fEventos ativos:");
         active.forEach(sender::sendMessage);
         abandonment.describe().forEach(sender::sendMessage);
