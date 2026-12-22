@@ -5,6 +5,7 @@ import dev.daniel730.rpgserver.obra.CivsStyle.Roof;
 import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -19,6 +20,7 @@ final class CivsRelief {
     private final List<CivsWing> wings;
     private final Map<Pos, CivsWing> owner;
     private final Cell door;
+    private final Map<Cell, Cell> feet = new HashMap<>();   // where columns stand and the wall cell behind each
 
     CivsRelief(CivsCanvas canvas, List<CivsWing> wings, Map<Pos, CivsWing> owner, Cell door) {
         this.c = canvas;
@@ -78,7 +80,7 @@ final class CivsRelief {
             if (!last && ours(w, wall, top)) {
                 put(o, top, band());
             }
-            if (last && eaves && !column && ours(w, wall, top - 1) && closed(wall, top - 1)
+            if (last && eaves && top - y0 > 3 && !column && ours(w, wall, top - 1) && closed(wall, top - 1)
                     && Math.floorMod(i - cells.size() / 2, 2) == 0) { // rafters under the eaves
                 put(o, top - 1, bracket(d));
             }
@@ -124,12 +126,26 @@ final class CivsRelief {
             }
             int before = out.isEmpty() ? -9 : out.get(out.size() - 1);
             boolean between = !corner && i - before >= 3 && end - i >= 3 && lateral(cells, i, y0);
-            if (free && (corner || between) && !(y0 == 0 && Math.abs(o.x() - door.x()) < 2 && o.z() < door.z() + 1
+            if (free && (corner || between) && !crowded(o, cell) && !(y0 == 0 && Math.abs(o.x() - door.x()) < 2 && o.z() < door.z() + 1
                     && d == 0 && !corner)) {
                 out.add(i);
+                feet.put(o, cell);
             }
         }
         return out;
+    }
+
+    /** Next to the column of another corner: small steps in the outline would end up as a row of columns. */
+    private boolean crowded(Cell o, Cell wall) {
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                Cell other = feet.get(new Cell(o.x() + x, o.z() + z));
+                if (other != null && !other.equals(wall)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Next to windows on both sides, or on neither, so that the columns keep the rhythm of the front. */
@@ -154,8 +170,10 @@ final class CivsRelief {
             case DESERTO -> "@wall";
             default -> "@base";
         };
-        for (int y = y0; y <= to; y++) {
-            boolean cap = last && y == to && !slim && !pole;
+        boolean buttress = last && (style == CivsStyle.DESERTO || style == CivsStyle.CASTELO || style == CivsStyle.GOTICO);
+        int end = buttress ? Math.min(to, y0 + 2) : to; // stops half way up, so that the wall steps back
+        for (int y = y0; y <= end; y++) {
+            boolean cap = last && y == end && !slim && !pole;
             boolean foot = y == 0 && (style.timber() || slim);
             put(o, y, foot ? "@base" : cap ? style.timber() ? bracket(d)
                     : "@step_stairs[facing=" + CivsCanvas.side(d + 2) + ",half=bottom]" : block);
