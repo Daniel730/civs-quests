@@ -21,6 +21,12 @@ newcomers:
 
 # Mundo vivo: natureza e regras que funcionam mesmo sem jogadores online.
 # Config nova: no servidor, copie este bloco para plugins/RPGServer/config.yml (o jar não atualiza o config).
+# /leve: cada jogador liga para si, sem mods. Os outros não notam nada.
+light-mode:
+  enabled: true
+  view-distance: 5      # chunks que esse jogador recebe
+  entity-distance: 32   # blocos a partir dos quais NPCs, letreiros e decoração somem para ele
+
 world-life:
   enabled: true
   reforestation:

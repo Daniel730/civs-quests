@@ -42,6 +42,14 @@
             <scope>provided</scope>
         </dependency>
 
+        <!-- Shipped inside the Paper server; used by /leve to filter particle packets. -->
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-transport</artifactId>
+            <version>4.2.16.Final</version>
+            <scope>provided</scope>
+        </dependency>
+
         <dependency>
             <groupId>net.milkbowl.vault</groupId>
             <artifactId>VaultAPI</artifactId>
