@@ -83,7 +83,7 @@ public class ObraModelTest {
             }
         }
         for (String shape : List.of(ObraWalls.ROUND, ObraWalls.SQUARE)) {
-            ObraWalls.Wall wall = ObraWalls.generate(flat, 0, 0, 48, shape, Map.of());
+            ObraWalls.Wall wall = ObraWalls.generate(flat, 0, 0, 48, shape, null, Map.of());
             assertEquals(6, wall.model().stages().size());
             wall.model().stages().subList(0, 4).forEach(stage -> assertTrue(shape, stage.size() > 2000));
             wall.model().stages().subList(4, 6).forEach(stage -> assertTrue(shape, stage.size() > 100));
@@ -110,7 +110,7 @@ public class ObraModelTest {
 
     private static void guardsAndTowers(ObraTerrain hills) {
         for (String shape : List.of(ObraWalls.ROUND, ObraWalls.SQUARE)) {
-            ObraWalls.Wall wall = ObraWalls.generate(hills, 0, 0, 48, shape, Map.of());
+            ObraWalls.Wall wall = ObraWalls.generate(hills, 0, 0, 48, shape, null, Map.of());
             Map<ObraGrid.Pos, String> blocks = wall.model().blocks();
             Map<String, Integer> found = new HashMap<>();
             for (String post : wall.posts()) {

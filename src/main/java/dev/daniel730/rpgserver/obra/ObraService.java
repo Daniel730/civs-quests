@@ -765,7 +765,8 @@ public final class ObraService {
                 return;
             }
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-                ObraWalls.Wall drawn = ObraWalls.generate(terrain, work.x, work.z, r, work.shape, gates);
+                ObraWalls.Wall drawn = ObraWalls.generate(terrain, work.x, work.z, r, work.shape, obra.wallStyle(),
+                        gates);
                 ObraModel wall = drawn.model();
                 ObraModel painted = new ObraModel(wall.palette().stream().map(s -> paint(work, s)).toList(),
                         wall.stages().stream().map(stage -> stage.stream().filter(e -> keep.stream().noneMatch(b ->
