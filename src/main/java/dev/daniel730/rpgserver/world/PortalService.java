@@ -49,7 +49,10 @@ public final class PortalService implements Listener {
         }
     }
 
-    private record Arch(String name, Area from, String to) {
+    public record Destination(String id, String name, String targetSpec) {
+    }
+
+    private record Arch(String id, String name, Area from, String to) {
     }
 
     private final RpgServerPlugin plugin;
@@ -72,11 +75,19 @@ public final class PortalService implements Listener {
                 if (from == null || NewcomerService.parsePoint(to) == null) {
                     plugin.getLogger().warning("portals.arches." + id + " inválido: confira \"from\" e \"to\".");
                 } else {
-                    loaded.add(new Arch(list.getString(id + ".name", id), from, to));
+                    loaded.add(new Arch(id, list.getString(id + ".name", id), from, to));
                 }
             }
         }
         arches = List.copyOf(loaded);
+    }
+
+    public List<Destination> destinations() {
+        List<Destination> result = new ArrayList<>(arches.size());
+        for (Arch arch : arches) {
+            result.add(new Destination(arch.id(), arch.name(), arch.to()));
+        }
+        return result;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

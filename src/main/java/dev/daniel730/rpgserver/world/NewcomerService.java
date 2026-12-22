@@ -135,7 +135,7 @@ public final class NewcomerService implements Listener {
     }
 
     /** Reads "world,x,y,z[,yaw]"; null when it is malformed or the world is not loaded. */
-    static Location parsePoint(String raw) {
+    public static Location parsePoint(String raw) {
         String[] p = raw.split(",");
         World world = p.length >= 4 ? Bukkit.getWorld(p[0].trim()) : null;
         if (world == null) {

@@ -1,5 +1,6 @@
 package dev.daniel730.rpgserver.gui;
 
+import org.bukkit.Location;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.jetbrains.annotations.NotNull;
@@ -26,6 +27,7 @@ public final class PlayerHubHolder implements InventoryHolder {
     private String selectedPathQuestId;
     private final Deque<HubScreen> screenStack = new ArrayDeque<>();
     private final Map<Integer, HubClick> slotActions = new HashMap<>();
+    private final Map<Integer, Location> teleportTargets = new HashMap<>();
 
     public void setInventory(Inventory inventory) {
         this.inventory = inventory;
@@ -81,6 +83,17 @@ public final class PlayerHubHolder implements InventoryHolder {
 
     public void clearActions() {
         slotActions.clear();
+        teleportTargets.clear();
+    }
+
+    public void mapTeleport(int slot, Location target) {
+        if (target != null) {
+            teleportTargets.put(slot, target);
+        }
+    }
+
+    public Location getTeleportTarget(int slot) {
+        return teleportTargets.get(slot);
     }
 
     public HubClick getAction(int slot) {
@@ -98,7 +111,8 @@ public final class PlayerHubHolder implements InventoryHolder {
         PATH_DETAIL,
         QUEST_TREE,
         SKILL_TREE,
-        CODEX
+        CODEX,
+        TELEPORTS
     }
 
     public enum HubTab {
@@ -155,7 +169,9 @@ public final class PlayerHubHolder implements InventoryHolder {
         CLOSE,
         REFRESH,
         ACCEPT_PATH,
-        OPEN_REBIRTH
+        OPEN_REBIRTH,
+        TELEPORT_LOCATION,
+        WARP
     }
 
     public record HubClick(HubAction action, String payload) {
@@ -197,6 +213,14 @@ public final class PlayerHubHolder implements InventoryHolder {
 
         public static HubClick openPathDetail(String questId) {
             return new HubClick(HubAction.OPEN_SUBVIEW, "PATH_DETAIL:" + questId);
+        }
+
+        public static HubClick teleport(String label) {
+            return new HubClick(HubAction.TELEPORT_LOCATION, label);
+        }
+
+        public static HubClick warp(String warpName) {
+            return new HubClick(HubAction.WARP, warpName);
         }
     }
 }
