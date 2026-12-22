@@ -43,8 +43,12 @@ final class ObraDragon implements Listener {
     private static final int LAST_STAGE = 3;
     private static final int AWAY = 42;
     private static final int UP = 14;
+    private static final int RISE = 40;
+    private static final int HALF = 15;
     private static final int SEEN_FROM = 160;
     private static final long NIGHT = 18000L;
+    private static final List<BlockFace> SKIN = List.of(BlockFace.UP, BlockFace.DOWN, BlockFace.NORTH, BlockFace.EAST,
+            BlockFace.SOUTH, BlockFace.WEST);
     private static final long WARN_EVERY = 3000L;
 
     private final RpgServerPlugin plugin;
@@ -227,7 +231,7 @@ final class ObraDragon implements Listener {
         return middle.clone().add(random.nextInt(-30, 31), 0, random.nextInt(-30, 31));
     }
 
-    /** Where the dragon floats: ahead of the player, high up and looking back at them. */
+    /** Where the dragon floats: ahead of the player, over whatever stands there and looking back at them. */
     private static Spot before(Player player) {
         Location at = player.getLocation();
         BlockFace ahead = player.getFacing();
@@ -237,8 +241,25 @@ final class ObraDragon implements Listener {
             case NORTH -> 2;
             default -> 3;
         };
-        return new Spot(at.getBlockX() + ahead.getModX() * AWAY, Math.min(at.getBlockY() + UP,
-                at.getWorld().getMaxHeight() - 50), at.getBlockZ() + ahead.getModZ() * AWAY, turns);
+        int x = at.getBlockX() + ahead.getModX() * AWAY;
+        int z = at.getBlockZ() + ahead.getModZ() * AWAY;
+        return new Spot(x, Math.min(clear(at.getWorld(), x, at.getBlockY() + UP, z), at.getWorld().getMaxHeight() - 50),
+                z, turns);
+    }
+
+    /** The height from this one up that leaves roofs and hills under the dragon, as far as it can still be seen. */
+    private static int clear(World world, int x, int low, int z) {
+        int y = low;
+        for (int i = x - HALF; i <= x + HALF; i++) {
+            for (int k = z - HALF; k <= z + HALF; k++) {
+                for (int top = low + RISE; top >= y && world.isChunkLoaded(i >> 4, k >> 4); top--) {
+                    if (!world.getBlockAt(i, top, k).isEmpty()) {
+                        y = top + 1;
+                    }
+                }
+            }
+        }
+        return y;
     }
 
     /** The dragon of the statue, only where there is nothing in the way. */
@@ -247,13 +268,32 @@ final class ObraDragon implements Listener {
             ObraShape statue = ObraShape.of(service.builder().model(STATUE));
             Map<Position, BlockData> out = ObraPlacement.ghost(ObraGrid.model(statue.placed(spot, s -> s)
                     .subList(FIRST_STAGE, LAST_STAGE + 1)));
-            out.entrySet().removeIf(e -> e.getValue().getMaterial().isAir()
-                    || !world.isChunkLoaded(e.getKey().blockX() >> 4, e.getKey().blockZ() >> 4)
-                    || !world.getBlockAt(e.getKey().blockX(), e.getKey().blockY(), e.getKey().blockZ()).isEmpty());
+            out.entrySet().removeIf(e -> e.getValue().getMaterial().isAir() || !free(world, e.getKey()));
+            glow(world, out);
             return out;
         } catch (IOException e) {
             plugin.getLogger().warning("Shenlong: " + e.getMessage());
             return Map.of();
+        }
+    }
+
+    private static boolean free(World world, Position at) {
+        return world.isChunkLoaded(at.blockX() >> 4, at.blockZ() >> 4)
+                && world.getBlockAt(at.blockX(), at.blockY(), at.blockZ()).isEmpty();
+    }
+
+    /** Invisible lights all over its skin, so that it shines in the dark sky. */
+    private static void glow(World world, Map<Position, BlockData> dragon) {
+        BlockData light = Material.LIGHT.createBlockData();
+        for (Position part : List.copyOf(dragon.keySet())) {
+            for (BlockFace face : SKIN) {
+                Position at = Position.block(part.blockX() + face.getModX(), part.blockY() + face.getModY(),
+                        part.blockZ() + face.getModZ());
+                if (at.blockX() % 3 == 0 && at.blockY() % 3 == 0 && at.blockZ() % 3 == 0
+                        && !dragon.containsKey(at) && free(world, at)) {
+                    dragon.put(at, light);
+                }
+            }
         }
     }
 }
