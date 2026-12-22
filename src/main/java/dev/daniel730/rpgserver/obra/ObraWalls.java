@@ -774,7 +774,7 @@ final class ObraWalls {
                 set(px + sx * i, peak + 2, pz + sz * i, i == 1 ? "yellow_wool" : "blue_wool");
             }
         }
-        post(TOWER, px + ox * 3, t + 2, pz + oz * 3, ox, oz);
+        post(TOWER, px + ox * 5, t + 2.5, pz + oz * 5, ox, oz); // in front of the bolt, where nothing is in the way
     }
 
     private List<Map<Pos, String>> finish() {

@@ -7,6 +7,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -28,7 +29,7 @@ public class ObraModelTest {
         assertEquals(7, obras.size());
         for (ObraDefinition obra : obras) {
             if (obra.wall()) {
-                assertEquals(4, obra.stages().size());
+                assertEquals(6, obra.stages().size());
                 continue;
             }
             try (InputStream in = getClass().getResourceAsStream("/obras/" + obra.model() + ".obra.gz")) {
@@ -82,10 +83,45 @@ public class ObraModelTest {
             }
         }
         for (String shape : List.of(ObraWalls.ROUND, ObraWalls.SQUARE)) {
-            ObraModel wall = ObraWalls.generate(flat, 0, 0, 48, shape, Map.of());
-            assertEquals(4, wall.stages().size());
-            wall.stages().forEach(stage -> assertTrue(shape, stage.size() > 2000));
-            assertTrue(wall.merged().keySet().stream().noneMatch(e -> e.x() > 40 && e.z() > 10 && e.z() < 20));
+            ObraWalls.Wall wall = ObraWalls.generate(flat, 0, 0, 48, shape, Map.of());
+            assertEquals(6, wall.model().stages().size());
+            wall.model().stages().subList(0, 4).forEach(stage -> assertTrue(shape, stage.size() > 2000));
+            wall.model().stages().subList(4, 6).forEach(stage -> assertTrue(shape, stage.size() > 100));
+            assertTrue(wall.model().merged().keySet().stream()
+                    .noneMatch(e -> e.x() > 40 && e.z() > 10 && e.z() < 20));
+        }
+    }
+
+    @Test
+    public void whoeverWorksOnTheWallHasRoomAndTheTowersSeeOut() {
+        ObraTerrain hills = new ObraTerrain(-60, -60, 121);
+        for (int x = -60; x <= 60; x++) {
+            for (int z = -60; z <= 60; z++) {
+                int y = 64 + (int) Math.round(2.5 * Math.sin(x / 17.0) + 2 * Math.cos(z / 13.0));
+                hills.set(x, z, y, y, false);
+            }
+        }
+        for (String shape : List.of(ObraWalls.ROUND, ObraWalls.SQUARE)) {
+            ObraWalls.Wall wall = ObraWalls.generate(hills, 0, 0, 48, shape, Map.of());
+            Map<ObraGrid.Pos, String> blocks = wall.model().blocks();
+            Map<String, Integer> found = new HashMap<>();
+            for (String post : wall.posts()) {
+                String role = post.substring(0, post.indexOf(' '));
+                found.merge(role, 1, Integer::sum);
+                String[] p = post.substring(role.length() + 1).split(",");
+                ObraGrid.Pos at = new ObraGrid.Pos((int) Math.floor(Double.parseDouble(p[0])),
+                        (int) Math.floor(Double.parseDouble(p[1])), (int) Math.floor(Double.parseDouble(p[2])));
+                assertEquals(shape + " " + post, ObraGrid.AIR, blocks.getOrDefault(at, ObraGrid.AIR));
+                assertEquals(shape + " " + post, ObraGrid.AIR, blocks.getOrDefault(new ObraGrid.Pos(at.x(), at.y() + 1,
+                        at.z()), ObraGrid.AIR));
+                if (!role.equals(ObraWalls.TOWER)) {
+                    assertTrue(shape + " " + post, hills.surface(at.x(), at.z()) == at.y() - 1 || !blocks.getOrDefault(
+                            new ObraGrid.Pos(at.x(), at.y() - 1, at.z()), ObraGrid.AIR).equals(ObraGrid.AIR));
+                }
+            }
+            assertEquals(shape, 1, (int) found.get(ObraWalls.CAPTAIN));
+            assertEquals(shape, 8, (int) found.get(ObraWalls.GUARD));
+            assertTrue(shape + " " + found, found.get(ObraWalls.TOWER) >= 6);
         }
     }
 
@@ -122,7 +158,8 @@ public class ObraModelTest {
 
     @Test
     public void stageCompletesOnlyWhenEveryNeedIsPaid() {
-        ObraDefinition.Stage stage = new ObraDefinition.Stage("s", Map.of("LOGS", 10, "coins", 100), Map.of());
+        ObraDefinition.Stage stage = new ObraDefinition.Stage("s", Map.of("LOGS", 10, "coins", 100), Map.of(),
+                null);
         assertFalse(stage.complete(Map.of("LOGS", 10)));
         assertEquals(100, stage.missing("coins", Map.of("LOGS", 10)));
         assertTrue(stage.complete(Map.of("LOGS", 10, "coins", 100)));
