@@ -248,14 +248,14 @@ public final class CivsDesigner {
         }
         List<ObraPather.Point> out = new ArrayList<>();
         for (Job job : state.jobs.values()) {
-            if (job.active() || !world.getName().equals(job.world)) {
+            if (job.active() || !world.getName().equals(job.world) || "@poste".equalsIgnoreCase(job.type)) {
                 continue;
             }
             if (town != null && !town.isEmpty() && job.town != null && !town.equalsIgnoreCase(job.town)) {
                 continue;
             }
             ObraPather.Point p = ObraPather.entrance(job.x, job.z, job.radius, job.turns);
-            if (!p.equals(exclude)) {
+            if (!p.equals(exclude) && Math.hypot(p.x() - exclude.x(), p.z() - exclude.z()) >= 6) {
                 out.add(p);
             }
         }
@@ -515,7 +515,7 @@ public final class CivsDesigner {
         int cx = centre.getBlockX();
         int cz = centre.getBlockZ();
         plugin.getHudMessageService().show(player, Component.text("§6O mestre está medindo o terreno..."));
-        ObraTerrain.scan(plugin, world, cx, cz, reach + 3, terrain -> {
+        ObraTerrain.scan(plugin, world, cx, cz, reach + 3, player.getLocation().getBlockY(), terrain -> {
             if (terrain == null || !player.isOnline() || !player.getWorld().equals(world)) {
                 return;
             }
@@ -524,7 +524,7 @@ public final class CivsDesigner {
             int baseTolerance = r <= 3 ? 4 : 8; // level places come first anyway
             int tolerance = draft.terraform ? Math.max(baseTolerance, ObraTerraform.MAX_SPREAD) : baseTolerance;
             ObraPlacement.Area area = new ObraPlacement.Area(terrain, cx, cz, reach, tolerance,
-                    wholeTown ? "fica fora da vila" : "está longe demais, chegue mais perto");
+                    wholeTown ? "fica fora da vila" : "está longe demais, chegue mais perto", draft.terraform);
             if (draft.old != null) {
                 start(player, draft, area, List.of(), -1);
                 return;
@@ -787,18 +787,18 @@ public final class CivsDesigner {
         ObraShape shape = draft.shape();
         String edge = draft.palette().block("@base");
         int scanReach = job.radius + 6 + (job.terraform ? ObraTerraform.MARGIN : 0);
-        ObraTerrain.scan(plugin, world, at.x(), at.z(), scanReach, terrain -> {
+        ObraTerrain.scan(plugin, world, at.x(), at.z(), scanReach, at.y() - 1, terrain -> {
             if (terrain == null) {
                 then.accept(null, null);
                 return;
             }
-            if (job.replaces) {
-                survey(world, terrain, draft);
-            }
+            survey(world, terrain, draft);
             ObraTerraform.Plan tfPlan = null;
             if (job.terraform) {
-                tfPlan = ObraTerraform.plan(shape.rect(at), at.y() - 1, terrain, ObraTerraform.MARGIN,
-                        shape.maxY() + 4);
+                boolean preserveCeiling = ObraPlacement.hasCeiling(world, at.x(), at.y() - 1, at.z());
+                tfPlan = ObraTerraform.planInWorld(shape.rect(at), at.y() - 1, world, terrain, ObraTerraform.MARGIN,
+                        shape.maxY() + 4, preserveCeiling,
+                        b -> ObraItems.natural(b.getType()) && !civs().isInRegion(b.getLocation()));
                 tfPlan.targetHeights().forEach((k, targetY) ->
                         terrain.setGround(ObraTerraform.columnX(k), ObraTerraform.columnZ(k), targetY));
             }
@@ -824,6 +824,9 @@ public final class CivsDesigner {
         int x = job.x + front[0] * (job.radius + 3);
         int z = job.z + front[1] * (job.radius + 3);
         World world = Bukkit.getWorld(job.world);
+        if (ObraPlacement.hasCeiling(world, job.x, job.y - 1, job.z)) {
+            return new Location(world, x + 0.5, job.y, z + 0.5);
+        }
         return new Location(world, x + 0.5, world.getHighestBlockYAt(x, z) + 1, z + 0.5);
     }
 
@@ -882,7 +885,7 @@ public final class CivsDesigner {
                     ClickEvent.runCommand("/obra desmontar " + job.id)));
         }
         obras.smallChanged(job.town, true);
-        if (job.autoPath) {
+        if (job.autoPath && !"@poste".equalsIgnoreCase(job.type)) {
             obras.connectPath(player, Bukkit.getWorld(job.world), job.town,
                     ObraPather.entrance(job.x, job.z, job.radius, job.turns), pathStyle(job));
         }
@@ -1019,7 +1022,7 @@ public final class CivsDesigner {
         if (another && town != null) {
             obras.smallChanged(town, true);
         }
-        if (job.autoPath) {
+        if (job.autoPath && !"@poste".equalsIgnoreCase(job.type)) {
             obras.connectPath(player, mark.getWorld(), town != null ? town : job.town,
                     ObraPather.entrance(job.x, job.z, job.radius, job.turns), pathStyle(job));
         }

@@ -112,4 +112,26 @@ public class ObraTerraformTest {
         assertEquals(Integer.valueOf(7), netZero.get(Material.COBBLESTONE));
         assertEquals(Integer.valueOf(2), netZero.get(Material.RAW_IRON));
     }
+
+    @Test
+    public void mountainPreserveCeilingCutsOnlyVolumeAndFillsFloor() {
+        ObraTerrain terrain = new ObraTerrain(-8, -8, 17);
+        for (int x = -8; x <= 8; x++) {
+            for (int z = -8; z <= 8; z++) {
+                terrain.set(x, z, x < 0 ? 60 : 64, 80, false); // deep gap on west, roof at 80
+                terrain.setOverhead(x, z, true);
+            }
+        }
+        ObraTerraform.Plan plan = ObraTerraform.plan(new Rect(-2, -2, 2, 2), 64, terrain, 4, 6, true);
+        assertFalse(plan.isEmpty());
+        // Cuts strictly up to groundY + clearAbove (70) and never removes mountain roof at 71..80
+        assertEquals(ObraGrid.AIR, plan.blocks().get(new Pos(0, 70, 0)));
+        assertFalse(plan.blocks().containsKey(new Pos(0, 71, 0)));
+        assertFalse(plan.blocks().containsKey(new Pos(0, 80, 0)));
+        // Margin capped to 2 inside mountains
+        assertFalse(plan.targetHeights().containsKey(ObraTerraform.columnKey(5, 0)));
+        // Gap below floor filled with dirt inside footprint and stone on margin
+        assertEquals("dirt", plan.blocks().get(new Pos(-1, 64, 0)));
+        assertEquals("stone", plan.blocks().get(new Pos(-3, 64, 0)));
+    }
 }
