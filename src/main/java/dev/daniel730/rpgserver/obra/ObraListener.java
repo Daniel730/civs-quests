@@ -2,6 +2,7 @@ package dev.daniel730.rpgserver.obra;
 
 import com.destroystokyo.paper.event.block.BlockDestroyEvent;
 import dev.daniel730.rpgserver.RpgServerPlugin;
+import dev.daniel730.rpgserver.hook.CivsHook;
 import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
 import dev.daniel730.rpgserver.obra.ObraPeople.Person;
 import net.kyori.adventure.text.Component;
@@ -215,9 +216,25 @@ public final class ObraListener implements Listener, TabExecutor {
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onPlaceBlueprint(BlockPlaceEvent event) {
-        if (blocksExpansion(event.getPlayer(), event.getItemInHand(), event.getBlock().getLocation())) {
+        Location at = event.getBlock().getLocation();
+        if (blocksExpansion(event.getPlayer(), event.getItemInHand(), at)
+                || onLot(event.getPlayer(), event.getItemInHand(), at)) {
             event.setCancelled(true);
         }
+    }
+
+    /** A Civs building made by hand stays out of the ground kept for the great ones, too. */
+    private boolean onLot(Player player, ItemStack item, Location at) {
+        CivsHook.Blueprint blueprint = service.enabled() ? plugin.getCivsHook().blueprint(item, player) : null;
+        if (blueprint == null || plugin.getCivsHook().isInRegion(at)) { // there it takes over from another one
+            return false;
+        }
+        ObraLots.Lot lot = service.lotAt(at.getWorld(), new ObraShape.Rect(at.getBlockX(), at.getBlockZ(),
+                at.getBlockX(), at.getBlockZ()).grow(blueprint.radius()));
+        if (lot != null) {
+            player.sendMessage("§eAqui não: " + service.lotNotice(lot) + ".");
+        }
+        return lot != null;
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)

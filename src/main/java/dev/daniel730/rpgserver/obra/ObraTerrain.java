@@ -35,6 +35,7 @@ final class ObraTerrain {
     private final boolean[] road;
     private final boolean[] overhead;
     private int[] takenSum;
+    private final List<ObraShape.Rect> held = new ArrayList<>();
 
     ObraTerrain(int x0, int z0, int size) {
         this.x0 = x0;
@@ -299,6 +300,15 @@ final class ObraTerrain {
             }
         }
         takenSum = null;
+    }
+
+    /** Keeps the rectangle out of the suggestions, though it may still be built on. */
+    void hold(ObraShape.Rect r) {
+        held.add(r);
+    }
+
+    boolean heldIn(ObraShape.Rect r) {
+        return held.stream().anyMatch(h -> ObraLots.overlap(h, r));
     }
 
     /** Level ground, free to build on: the building that stood there is coming down. */

@@ -1,5 +1,6 @@
 package dev.daniel730.rpgserver.obra;
 
+import dev.daniel730.rpgserver.hook.CivsHook.TownGrowth;
 import dev.daniel730.rpgserver.obra.ObraDefinition.Stage;
 import dev.daniel730.rpgserver.obra.ObraState.Work;
 import net.kyori.adventure.text.Component;
@@ -16,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -100,7 +102,17 @@ final class ObraMenu {
             }
         }
         spheres(player, holder, size - 2);
-        holder.inventory.setItem(size - 4, ring(town));
+        holder.inventory.setItem(size - 4, ring(player, town));
+        if (!service.unplacedKinds(town).isEmpty()) {
+            button(holder, size - 7, item(Material.OAK_FENCE, "§eLugares guardados: " + service.lots(town).size(),
+                    List.of("§7O mestre guarda lugar para as obras grandes", "§7que faltam, para as pequenas não",
+                            "§7encherem a vila antes.", "§8Clique para ver ou liberar")),
+                    shift -> service.measureLots(town, () -> {
+                        if (player.isOnline()) {
+                            openLots(player, town);
+                        }
+                    }));
+        }
         boolean autoOn = service.prefersAutoPath(player);
         button(holder, size - 5, item(Material.DIRT_PATH, "§aCaminhos da vila", List.of(
                 "§7Auto-caminhos: " + (autoOn ? "§aLIGADO" : "§7DESLIGADO"),
@@ -154,15 +166,77 @@ final class ObraMenu {
     }
 
     /** What the town needs before it may grow. */
-    private ItemStack ring(String town) {
+    private ItemStack ring(Player player, String town) {
         int ring = service.currentRing(town);
+        List<String> growth = growth(service.growth(player, town));
         if (ring == 0) {
             return item(Material.LIME_DYE, "§a✔ Todos os anéis abertos estão completos",
-                    List.of("§7A vila já pode crescer."));
+                    growth.isEmpty() ? List.of("§7A vila já pode crescer.") : growth);
         }
         List<String> lore = new ArrayList<>(List.of("§7Falta para completar:"));
         service.missing(town, ring).forEach(m -> lore.add("§8• §f" + m));
+        lore.addAll(growth);
         return item(Material.TARGET, "§eAnel " + ring + " da vila", lore);
+    }
+
+    /** Everything else that Civs asks before the town becomes the next type. */
+    static List<String> growth(TownGrowth g) {
+        if (g == null) {
+            return List.of();
+        }
+        List<String> lore = new ArrayList<>(List.of("§7Para virar §6" + g.name() + "§7:",
+                mark(g.residents() >= g.residentsNeeded()) + "Moradores: " + g.residents() + "/"
+                        + g.residentsNeeded(),
+                mark(g.balance() >= g.price()) + "Suas moedas para a planta: " + coins(g.balance()) + "/"
+                        + coins(g.price())));
+        if (g.refund() > 0) {
+            lore.add("§8  o banco da vila devolve " + coins(g.refund()));
+        }
+        g.buildings().forEach((name, n) -> lore.add(mark(false) + n + "x " + name + " §7(Civs)"));
+        return lore;
+    }
+
+    private static String mark(boolean done) {
+        return done ? "§a✔ §f" : "§c✖ §f";
+    }
+
+    private static String coins(double amount) {
+        return String.format(Locale.GERMANY, "%,d", (long) Math.floor(amount));
+    }
+
+    /** Ground kept for each great building; the owner lets it go or asks for it again. */
+    private void openLots(Player player, String town) {
+        Holder holder = create("Lugares guardados", 27);
+        boolean owner = service.mayChoose(player, town);
+        int slot = 9;
+        for (String category : service.unplacedKinds(town).stream().limit(9).toList()) {
+            String name = "§f" + service.kind(category).name();
+            ObraLots.Lot lot = service.lots(town).stream().filter(l -> l.category().equals(category)).findFirst()
+                    .orElse(null);
+            List<String> lore = new ArrayList<>();
+            if (lot != null) {
+                lore.add("§a✔ §7Guardado em §f" + lot.at().x() + ", " + lot.at().z() + " §7(" + lot.width() + "x"
+                        + lot.depth() + ")");
+                lore.add("§7Cabe: §f" + service.obra(lot.obra()).name());
+                lore.add(owner ? "§8Clique para liberar o terreno" : "§8Só o dono libera");
+            } else if (service.lotReleased(town, category)) {
+                lore.add("§7Terreno liberado, nada guardado.");
+                lore.add(owner ? "§8Clique para guardar de novo" : "§8Só o dono pede de novo");
+            } else {
+                lore.add("§c✖ Não cabe em lugar nenhum da vila agora.");
+                lore.add("§7Desmonte ou mude de lugar uma construção");
+                lore.add(owner ? "§7e clique para medir de novo." : "§7para abrir espaço.");
+            }
+            button(holder, slot++, item(lot != null ? Material.LIME_CONCRETE : service.lotReleased(town, category)
+                    ? Material.LIGHT_GRAY_CONCRETE : Material.RED_CONCRETE, name, lore),
+                    shift -> service.toggleLot(player, town, category, () -> {
+                        if (player.isOnline()) {
+                            openLots(player, town);
+                        }
+                    }));
+        }
+        button(holder, 18, item(Material.ARROW, "§7Voltar", List.of()), shift -> openList(player, town));
+        player.openInventory(holder.inventory);
     }
 
     /** The town's little buildings. */
@@ -437,8 +511,11 @@ final class ObraMenu {
             slot += 2;
         }
         if (spots.isEmpty()) {
-            holder.inventory.setItem(13, item(Material.BARRIER, "§cNenhum lugar livre desse tamanho",
-                    List.of("§7Limpe um espaço de " + (shape.maxX() - shape.minX() + 1) + "x"
+            boolean slope = !work.terraform && service.lots(town).stream()
+                    .anyMatch(l -> l.category().equals(obra.category()));
+            holder.inventory.setItem(13, item(Material.BARRIER, slope ? "§eNenhum lugar plano desse tamanho"
+                    : "§cNenhum lugar livre desse tamanho", slope ? List.of("§7O mestre guardou um lugar em terreno",
+                    "§7inclinado. Ligue §eTerraformar terreno", "§7na tela da obra e peça de novo.") : List.of("§7Limpe um espaço de " + (shape.maxX() - shape.minX() + 1) + "x"
                             + (shape.maxZ() - shape.minZ() + 1) + " na vila", "§7ou espere ela crescer.")));
         }
         button(holder, 18, item(Material.ARROW, "§7Voltar", List.of()), shift -> openObra(player, town, obra));

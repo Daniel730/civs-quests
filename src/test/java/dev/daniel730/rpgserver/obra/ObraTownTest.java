@@ -1,6 +1,8 @@
 package dev.daniel730.rpgserver.obra;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
+import dev.daniel730.rpgserver.hook.CivsHook;
+import dev.daniel730.rpgserver.hook.CivsHook.TownGrowth;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.Before;
 import org.junit.Rule;
@@ -9,6 +11,7 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -35,6 +38,7 @@ public class ObraTownTest {
         when(plugin.getName()).thenReturn("RPGServer");
         when(plugin.namespace()).thenReturn("rpgserver");
         when(plugin.getDataFolder()).thenReturn(folder.getRoot());
+        when(plugin.getCivsHook()).thenReturn(mock(CivsHook.class));
         service = new ObraService(plugin, mock(ObraPlacement.class));
         service.start(); // reads everything and stops there, because the shipped file is not enabled
     }
@@ -60,6 +64,24 @@ public class ObraTownTest {
                 service.missing("Vila", 1));
         assertTrue(service.missing("Vila", 2).contains("Estátua do Shenlong"));
         assertTrue(service.missing("Kingdomshow", 2).contains("um monumento"));
+    }
+
+    @Test
+    public void lotsAreForTheKindsStillToPlace() {
+        assertEquals("sem a muralha, e só do anel aberto", List.of("cozinha", "loja", "treino", "castelo"),
+                service.unplacedKinds("Vila"));
+        work("Vila", "castelo").placed = true;
+        work("Vila", "baratie").paid.put("LOGS", 1);
+        assertEquals(List.of("loja", "treino"), service.unplacedKinds("Vila"));
+    }
+
+    @Test
+    public void theMasterTellsWhatGrowingTakes() {
+        assertEquals(List.of(), ObraMenu.growth(null));
+        assertEquals(List.of("§7Para virar §6Vila§7:", "§a✔ §fMoradores: 18/15",
+                "§c✖ §fSuas moedas para a planta: 7.557/8.000", "§8  o banco da vila devolve 6.459",
+                "§c✖ §f2x Utilidades §7(Civs)"),
+                ObraMenu.growth(new TownGrowth("Vila", 18, 15, 7557.9, 8000, 6459, Map.of("Utilidades", 2))));
     }
 
     @Test
