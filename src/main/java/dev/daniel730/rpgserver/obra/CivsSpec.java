@@ -29,11 +29,20 @@ record CivsSpec(String key, String icon, int radius, int radiusY, List<Need> nee
         return needs.stream().filter(n -> n.accepts(block)).mapToInt(Need::amount).sum();
     }
 
-    /**
-     * Needs still missing around {@code centerY}, counted the way Civs does: blocks are read by x, y and z,
-     * and each one goes to the first need that still wants it.
-     */
+    /** Needs still missing around {@code centerY} in any of the four directions the building may face. */
     List<Need> missing(Map<Pos, String> blocks, int centerY) {
+        List<Need> missing = List.of();
+        for (int turns = 0; turns < 4 && missing.isEmpty(); turns++) {
+            missing = missing(blocks, centerY, turns);
+        }
+        return missing;
+    }
+
+    /**
+     * Counted the way Civs does: blocks are read by x, y and z, and each one goes to the first need that still
+     * wants it, so the direction may change the result.
+     */
+    private List<Need> missing(Map<Pos, String> blocks, int centerY, int turns) {
         List<int[]> left = new ArrayList<>();
         for (int i = 0; i < needs.size(); i++) {
             left.add(new int[]{i, needs.get(i).amount});
@@ -41,7 +50,12 @@ record CivsSpec(String key, String icon, int radius, int radiusY, List<Need> nee
         for (int x = -radius; x <= radius && !left.isEmpty(); x++) {
             for (int y = centerY - radiusY; y <= centerY + radiusY; y++) {
                 for (int z = -radius; z <= radius; z++) {
-                    String state = blocks.get(new Pos(x, y, z));
+                    String state = blocks.get(switch (turns) {
+                        case 1 -> new Pos(z, y, -x);
+                        case 2 -> new Pos(-x, y, -z);
+                        case 3 -> new Pos(-z, y, x);
+                        default -> new Pos(x, y, z);
+                    });
                     if (state == null) {
                         continue;
                     }

@@ -36,7 +36,7 @@ final class CivsNeeds {
         return out;
     }
 
-    List<Need> missing() {
+    private List<Need> missing() {
         return c.spec.missing(resolved(), c.centerY);
     }
 

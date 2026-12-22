@@ -49,6 +49,8 @@ import dev.daniel730.rpgserver.quest.QuestFeedbackService;
 import dev.daniel730.rpgserver.quest.QuestManager;
 import dev.daniel730.rpgserver.error.ErrorReportingConfig;
 import dev.daniel730.rpgserver.error.ErrorReportingManager;
+import dev.daniel730.rpgserver.obra.CivsDesigner;
+import dev.daniel730.rpgserver.obra.CivsDesignerListener;
 import dev.daniel730.rpgserver.obra.ObraListener;
 import dev.daniel730.rpgserver.obra.ObraPlacement;
 import dev.daniel730.rpgserver.obra.ObraService;
@@ -101,6 +103,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private PvpToggleService pvpToggleService;
     private NewcomerService newcomerService;
     private ObraService obraService;
+    private CivsDesigner civsDesigner;
     private WorldLifeStore worldLifeStore;
     private SeasonService seasonService;
     private WorldEventService worldEventService;
@@ -208,13 +211,17 @@ public final class RpgServerPlugin extends JavaPlugin {
         ObraPlacement obraPlacement = new ObraPlacement(this);
         getServer().getPluginManager().registerEvents(obraPlacement, this);
         obraService = new ObraService(this, obraPlacement);
-        ObraListener obraListener = new ObraListener(this, obraService);
+        civsDesigner = new CivsDesigner(this, obraPlacement, obraService);
+        ObraListener obraListener = new ObraListener(this, obraService, civsDesigner);
         getServer().getPluginManager().registerEvents(obraListener, this);
+        getServer().getPluginManager().registerEvents(new CivsDesignerListener(this, civsDesigner, obraPlacement),
+                this);
         if (getCommand("obra") != null) {
             getCommand("obra").setExecutor(obraListener);
             getCommand("obra").setTabCompleter(obraListener);
         }
         obraService.start();
+        civsDesigner.start();
         worldLifeStore = new WorldLifeStore(this);
         WorldRewards worldRewards = new WorldRewards(this);
         seasonService = new SeasonService(this, worldLifeStore);
@@ -277,6 +284,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         }
         if (obraService != null) {
             obraService.stop();
+        }
+        if (civsDesigner != null) {
+            civsDesigner.stop();
         }
         if (seasonService != null) {
             seasonService.stop();
@@ -359,6 +369,7 @@ public final class RpgServerPlugin extends JavaPlugin {
             foodService.start();
             monsterZones.start();
             obraService.start();
+            civsDesigner.start();
         }
         if (errorReportingManager != null) {
             errorReportingManager.reload(new ErrorReportingConfig(getConfig()));

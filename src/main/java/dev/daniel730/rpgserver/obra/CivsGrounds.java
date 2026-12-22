@@ -399,8 +399,11 @@ final class CivsGrounds {
                 }
             }
         }
-        c.set(0, eave - 1, 1, "lantern[hanging=true]");
-        c.set(0, eave, 1, "@trim");
+        int ridge = eave;
+        while (ObraGrid.empty(c.get(0, ridge, 1))) {
+            ridge++;
+        }
+        c.set(0, ridge - 1, 1, "lantern[hanging=true]");
     }
 
     /** Beams with leaves over a high fence: apiaries and the like. */

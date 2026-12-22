@@ -39,12 +39,14 @@ final class ObraMenu {
 
     private final RpgServerPlugin plugin;
     private final ObraService service;
+    private final CivsDesigner designer;
     final NamespacedKey mealKey;
     private final NamespacedKey trainedKey;
 
-    ObraMenu(RpgServerPlugin plugin, ObraService service) {
+    ObraMenu(RpgServerPlugin plugin, ObraService service, CivsDesigner designer) {
         this.plugin = plugin;
         this.service = service;
+        this.designer = designer;
         this.mealKey = new NamespacedKey(plugin, "obra_meal");
         this.trainedKey = new NamespacedKey(plugin, "obra_trained");
     }
@@ -109,6 +111,11 @@ final class ObraMenu {
         }
         holder.inventory.setItem(size - 5, item(Material.ORANGE_DYE, "§6Esferas do dragão: " + service.spheres()
                 + "/7", List.of("§7Algumas obras guardam uma esfera.", "§7Com as sete, o Shenlong abre o End.")));
+        if (designer.enabled()) {
+            button(holder, size - 7, item(Material.WRITABLE_BOOK, "§bConstruções do Civs", List.of(
+                    "§7Casas, lojas, fazendas e oficinas prontas,", "§7no estilo e nos blocos que você escolher.",
+                    "§8Clique para ver")), shift -> designer.menu().openItems(player));
+        }
         player.openInventory(holder.inventory);
     }
 

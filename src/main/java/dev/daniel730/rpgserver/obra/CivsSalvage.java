@@ -33,37 +33,76 @@ import java.util.function.Predicate;
 /** Takes a standing building apart without losing anything: its blocks, what its chests hold, its pictures. */
 final class CivsSalvage {
 
+    /** How far above its Civs box a building is followed. */
+    private static final int TALLEST = 48;
+
     private CivsSalvage() {
     }
 
     /**
-     * Blocks of the building in {@code box}, and of its roof or porch that reach further out up to {@code limit}.
-     * {@code level} is the ground around it; under that only what somebody placed counts.
+     * Blocks and pools of the building in {@code box}, and what belongs to it around the box: whatever stands on
+     * it, its cellar down to {@code bottom}, and a roof or porch that reaches further out up to {@code limit}.
+     * {@code level} is the ground around it. Trees and hills next to the building stay.
      */
     static Set<Pos> blocks(World world, Rect box, int bottom, int top, int level, Rect limit, Predicate<Block> keep) {
         Set<Pos> out = new LinkedHashSet<>();
         for (int x = box.minX(); x <= box.maxX(); x++) {
             for (int z = box.minZ(); z <= box.maxZ(); z++) {
-                for (int y = bottom; y <= top; y++) {
+                for (int y = level; y <= top; y++) {
                     Block b = world.getBlockAt(x, y, z);
-                    if (built(b, level) && !keep.test(b)) {
+                    if ((b.isLiquid() || y > level && solid(b)) && !keep.test(b)) {
                         out.add(new Pos(x, y, z));
                     }
                 }
             }
         }
+        int highest = Math.min(top + TALLEST, world.getMaxHeight() - 1);
+        Set<Pos> beside = new LinkedHashSet<>(); // could be a beam of the building or somebody's tree
+        Deque<Pos> queue = new ArrayDeque<>(out);
+        while (true) {
+            while (!queue.isEmpty()) {
+                for (Pos n : around(queue.poll())) {
+                    Rect reach = n.y() > level ? limit : box;
+                    if (n.y() < bottom || n.y() > highest || !inside(reach, n) || out.contains(n)) {
+                        continue;
+                    }
+                    Block b = world.getBlockAt(n.x(), n.y(), n.z());
+                    boolean over = n.y() > level && inside(box, n);
+                    if (!solid(b) && !(over && b.isLiquid()) || keep.test(b)) {
+                        continue;
+                    }
+                    if (over || !ObraItems.natural(b.getType())) {
+                        out.add(n);
+                        queue.add(n);
+                    } else if (n.y() > level) {
+                        beside.add(n);
+                    }
+                }
+            }
+            beside.removeAll(out);
+            while (!beside.isEmpty() && queue.isEmpty()) {
+                Set<Pos> piece = hanging(world, beside.iterator().next(), level, limit, out);
+                beside.removeAll(piece);
+                if (piece.stream().allMatch(p -> p.y() > level + 1 && inside(limit, p))) {
+                    out.addAll(piece);
+                    queue.addAll(piece);
+                }
+            }
+            if (queue.isEmpty()) {
+                return out;
+            }
+        }
+    }
+
+    /** Logs, leaves, sandstone and the like that hold together, followed one block past {@code limit}. */
+    private static Set<Pos> hanging(World world, Pos from, int level, Rect limit, Set<Pos> known) {
+        Set<Pos> out = new LinkedHashSet<>(Set.of(from));
         Deque<Pos> queue = new ArrayDeque<>(out);
         while (!queue.isEmpty()) {
-            Pos p = queue.poll();
-            for (int[] d : new int[][]{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}) {
-                Pos n = new Pos(p.x() + d[0], p.y() + d[1], p.z() + d[2]);
-                if (n.y() <= level || n.y() > top + 6 || n.x() < limit.minX() || n.x() > limit.maxX()
-                        || n.z() < limit.minZ() || n.z() > limit.maxZ() || out.contains(n)) {
-                    continue;
-                }
+            for (Pos n : around(queue.poll())) {
                 Block b = world.getBlockAt(n.x(), n.y(), n.z());
-                if (built(b, level) && !ObraItems.natural(b.getType()) && !keep.test(b)) {
-                    out.add(n);
+                if (n.y() > level && inside(limit.grow(1), n) && !known.contains(n) && solid(b)
+                        && ObraItems.natural(b.getType()) && out.add(n)) {
                     queue.add(n);
                 }
             }
@@ -71,12 +110,29 @@ final class CivsSalvage {
         return out;
     }
 
-    private static boolean built(Block b, int level) {
-        Material m = b.getType();
-        if (m.isAir() || b.isLiquid() || Tag.REPLACEABLE.isTagged(m)) {
-            return false;
+    /** Corners too: a stepped roof often holds together by its edges only. */
+    private static List<Pos> around(Pos p) {
+        List<Pos> out = new ArrayList<>(26);
+        for (int x = -1; x <= 1; x++) {
+            for (int y = -1; y <= 1; y++) {
+                for (int z = -1; z <= 1; z++) {
+                    if (x != 0 || y != 0 || z != 0) {
+                        out.add(new Pos(p.x() + x, p.y() + y, p.z() + z));
+                    }
+                }
+            }
         }
-        return b.getY() > level || !ObraItems.natural(m);
+        return out;
+    }
+
+    private static boolean inside(Rect r, Pos p) {
+        return p.x() >= r.minX() && p.x() <= r.maxX() && p.z() >= r.minZ() && p.z() <= r.maxZ();
+    }
+
+    private static boolean solid(Block b) {
+        Material m = b.getType();
+        return m == Material.VINE || !m.isAir() && !b.isLiquid() && !Tag.REPLACEABLE.isTagged(m)
+                && m != Material.SPAWNER && m.getHardness() >= 0;
     }
 
     /** What the blocks are worth as items, without what is stored in them. */

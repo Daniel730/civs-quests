@@ -1,6 +1,8 @@
 package dev.daniel730.rpgserver.obra;
 
+import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 
@@ -25,13 +27,21 @@ final class CivsJobs {
         int x;                 // the block that marks the region
         int y;
         int z;
-        boolean replaces;      // takes the place of a building that stood there
+        int radius;
+        int turns;
+        /** Block that marks the region, set at the end when it takes the place of another building. */
+        String icon;
+        boolean replaces;
         boolean reform;        // same Civs building with another look: nothing to register
+        /** Job of the ready-made building that stood there. */
+        String old;
         String stage = WORK;
-        long since;            // when it became ready
         double coins;
+        /** Part of the price that came out of the town's bank, and goes back there. */
+        double help;
         final List<ItemStack> paid = new ArrayList<>();       // the blueprint and the blocks delivered
-        final List<ItemStack> salvaged = new ArrayList<>();   // left over from the building that stood there
+        final List<ItemStack> reused = new ArrayList<>();     // went from the building that stood there into this one
+        final List<ItemStack> salvaged = new ArrayList<>();   // left over from it
         final List<ItemStack> contents = new ArrayList<>();   // what its chests held
 
         Job(String id, UUID player, String type) {
@@ -39,11 +49,20 @@ final class CivsJobs {
             this.player = player;
             this.type = type;
         }
+
+        boolean at(Location block) {
+            return block.getWorld().getName().equals(world) && block.getBlockX() == x && block.getBlockY() == y
+                    && block.getBlockZ() == z;
+        }
+
+        boolean active() {
+            return !stage.equals(READY);
+        }
     }
 
     static final String WORK = "obra";       // blocks being placed
     static final String BUILT = "pronta";    // waiting for the player, to be registered in Civs
-    static final String READY = "entregue";  // registered; may still be undone for a while
+    static final String READY = "entregue";  // registered; taking it down gives everything back
     static final String UNDO = "desfazer";   // blocks being taken back
 
     private final File file;
@@ -57,7 +76,7 @@ final class CivsJobs {
         if (file.isFile()) {
             try {
                 y.load(file);
-            } catch (IOException | org.bukkit.configuration.InvalidConfigurationException e) {
+            } catch (IOException | InvalidConfigurationException e) {
                 throw new IllegalStateException(file.getName() + " ilegível", e);
             }
         }
@@ -78,12 +97,17 @@ final class CivsJobs {
         job.x = s.getInt("x");
         job.y = s.getInt("y");
         job.z = s.getInt("z");
+        job.radius = s.getInt("radius");
+        job.turns = s.getInt("turns");
+        job.icon = s.getString("icon", "air");
+        job.old = s.getString("old");
         job.replaces = s.getBoolean("replaces");
         job.reform = s.getBoolean("reform");
         job.stage = s.getString("stage", WORK);
-        job.since = s.getLong("since");
         job.coins = s.getDouble("coins");
+        job.help = s.getDouble("help");
         job.paid.addAll(items(s, "paid"));
+        job.reused.addAll(items(s, "reused"));
         job.salvaged.addAll(items(s, "salvaged"));
         job.contents.addAll(items(s, "contents"));
         return job;
@@ -110,12 +134,17 @@ final class CivsJobs {
             s.set("x", job.x);
             s.set("y", job.y);
             s.set("z", job.z);
+            s.set("radius", job.radius);
+            s.set("turns", job.turns);
+            s.set("icon", job.icon);
+            s.set("old", job.old);
             s.set("replaces", job.replaces);
             s.set("reform", job.reform);
             s.set("stage", job.stage);
-            s.set("since", job.since);
             s.set("coins", job.coins);
+            s.set("help", job.help);
             s.set("paid", List.copyOf(job.paid));
+            s.set("reused", List.copyOf(job.reused));
             s.set("salvaged", List.copyOf(job.salvaged));
             s.set("contents", List.copyOf(job.contents));
         }

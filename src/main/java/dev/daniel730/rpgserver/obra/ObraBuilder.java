@@ -1,6 +1,7 @@
 package dev.daniel730.rpgserver.obra;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
+import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Effect;
@@ -84,6 +85,35 @@ final class ObraBuilder {
         models.remove("#" + work);
         if (instanceFile(work).isFile() && !instanceFile(work).delete()) {
             plugin.getLogger().warning("Não foi possível apagar " + instanceFile(work));
+        }
+    }
+
+    /** Lets go of the cached copy; the file stays. */
+    void forget(String work) {
+        models.remove("#" + work);
+    }
+
+    /** What stood where a stage was built, or null when there is no copy. */
+    ObraModel before(String work, int stage) throws IOException {
+        File file = backupFile(work, stage);
+        return file.isFile() ? ObraModel.read(new FileInputStream(file)) : null;
+    }
+
+    /** Changes part of that memory, so that undoing the stage leaves {@code ground} there instead. */
+    void remember(String work, int stage, ObraModel ground) throws IOException {
+        Map<Pos, String> all = new LinkedHashMap<>();
+        ObraModel before = before(work, stage);
+        if (before != null) {
+            all.putAll(before.blocks());
+        }
+        all.putAll(ground.blocks());
+        ObraGrid.model(List.of(all)).write(new FileOutputStream(backupFile(work, stage)));
+    }
+
+    void dropBackup(String work, int stage) {
+        File file = backupFile(work, stage);
+        if (file.isFile() && !file.delete()) {
+            plugin.getLogger().warning("Não foi possível apagar " + file);
         }
     }
 

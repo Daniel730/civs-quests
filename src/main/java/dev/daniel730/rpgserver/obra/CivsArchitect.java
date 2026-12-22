@@ -28,20 +28,19 @@ final class CivsArchitect {
         } else {
             new CivsGrounds(c).build();
         }
-        CivsNeeds needs = new CivsNeeds(c);
-        needs.fulfil();
+        c.grid.slopeRoof(Map.of("@roof", "@roof_stairs", "@trim", "@wood_stairs"));
+        new CivsNeeds(c).fulfil(); // after the roof has its stairs, which Civs counts as another block
         if (house) {
             CivsHouse.rug(c);
         }
-        List<Need> missing = needs.missing();
         c.set(0, c.centerY, 0, CivsNeeds.dressed(spec.icon()));
-        c.grid.slopeRoof(Map.of("@roof", "@roof_stairs", "@trim", "@wood_stairs"));
         Map<Pos, String> plain = new HashMap<>();
         c.grid.blocks.forEach((p, s) -> plain.put(p, look.block(s)));
         c.grid.blocks.clear();
         c.grid.blocks.putAll(plain);
         c.grid.connect();
-        return new Design(ObraGrid.model(List.of(c.grid.blocks)), c.centerY, missing);
+        return new Design(ObraGrid.model(List.of(c.grid.blocks)), c.centerY,
+                spec.missing(c.grid.blocks, c.centerY));
     }
 
     /** Anything with a door, or with walls enough to need one. */

@@ -76,9 +76,9 @@ public final class ObraPlacement implements Listener {
             throw new UnsupportedOperationException();
         }
 
-        /** The building only turns, because it takes the place of another one. */
-        default boolean fixed() {
-            return false;
+        /** Its only place when it takes over from another building, so that it just turns; null otherwise. */
+        default Spot fixed() {
+            return null;
         }
 
         /** Blocks that will be gone, so the ghost hides them. */
@@ -127,7 +127,11 @@ public final class ObraPlacement implements Listener {
         cancel(player, null);
         Session s = new Session(player, request);
         s.suggestion = request.start;
-        if (s.suggestion >= 0 && s.suggestion < request.suggestions.size()) {
+        boolean fixed = request.controls.fixed() != null;
+        if (fixed) {
+            s.suggestion = -1;
+            hold(s, request.controls.fixed());
+        } else if (s.suggestion >= 0 && s.suggestion < request.suggestions.size()) {
             hold(s, request.suggestions.get(s.suggestion));
         } else if (request.previous != null) {
             s.suggestion = -1;
@@ -138,7 +142,6 @@ public final class ObraPlacement implements Listener {
         }
         sessions.put(player.getUniqueId(), s);
         player.closeInventory();
-        boolean fixed = request.controls.fixed();
         player.sendMessage("§6⚒ Posicionando: §f" + request.name + "\n"
                 + "§eClique esquerdo§7 gira  §8•  §eF§7 constrói aqui"
                 + (fixed ? "" : "  §8•  §eAgachar§7 prende ou solta") + "\n"
@@ -222,6 +225,12 @@ public final class ObraPlacement implements Listener {
         int x = hit.getHitBlock().getX();
         int z = hit.getHitBlock().getZ();
         return grounded(s, x, z);
+    }
+
+    /** Same place after the building turned or changed. */
+    private static Spot settled(Session s) {
+        Spot only = s.request.controls.fixed();
+        return only == null ? grounded(s, s.spot.x(), s.spot.z()) : new Spot(only.x(), only.y(), only.z(), s.turns);
     }
 
     private static Spot grounded(Session s, int x, int z) {
@@ -336,8 +345,7 @@ public final class ObraPlacement implements Listener {
         s.turns = (s.turns + 1) % 4;
         if (s.spot != null) {
             hideGhost(s);
-            s.spot = s.request.controls.fixed() ? new Spot(s.spot.x(), s.spot.y(), s.spot.z(), s.turns)
-                    : grounded(s, s.spot.x(), s.spot.z());
+            s.spot = settled(s);
             s.still = 0;
         }
         event.getPlayer().playSound(event.getPlayer().getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 1.4f);
@@ -362,6 +370,7 @@ public final class ObraPlacement implements Listener {
             if (s.request.controls.redraws()) {
                 hideGhost(s);
                 s.shape = s.request.controls.redraw();
+                s.spot = s.spot == null ? null : settled(s);
                 s.still = 0;
                 event.getPlayer().playSound(event.getPlayer().getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 1f, 1f);
             }
@@ -384,7 +393,7 @@ public final class ObraPlacement implements Listener {
     public void onSneak(PlayerToggleSneakEvent event) {
         Session s = sessions.get(event.getPlayer().getUniqueId());
         // decided on release, so that sneaking to cancel does not also let go of the building
-        if (s == null || event.isSneaking() || s.spot == null || s.request.controls.fixed()) {
+        if (s == null || event.isSneaking() || s.spot == null || s.request.controls.fixed() != null) {
             return;
         }
         if (s.usedSneak) {
@@ -405,7 +414,7 @@ public final class ObraPlacement implements Listener {
         }
         event.setCancelled(true);
         int n = s.request.suggestions.size();
-        if (n == 0 || s.request.controls.fixed()) {
+        if (n == 0 || s.request.controls.fixed() != null) {
             return;
         }
         int by = Math.floorMod(event.getNewSlot() - event.getPreviousSlot(), 9) < 5 ? 1 : -1;
