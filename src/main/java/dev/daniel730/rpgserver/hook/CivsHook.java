@@ -665,6 +665,14 @@ public final class CivsHook {
         }, List.of());
     }
 
+    /** Whether the player owns the building marked by exactly this block. */
+    public boolean ownsBuilding(UUID player, org.bukkit.Location at) {
+        return ensureCivsReady() && withCivs(() -> {
+            Region region = regionMarkedBy(at);
+            return region != null && region.getOwners().contains(player);
+        }, false);
+    }
+
     /** Civs type of the building marked by exactly this block, or null. */
     public String buildingAt(org.bukkit.Location at) {
         if (!ensureCivsReady()) {

@@ -244,7 +244,7 @@ final class ObraBuilder {
 
     /**
      * Takes a road away where it still shows; where somebody dug, filled or built since, the ground stays as it is.
-     * The drawing of the road is kept.
+     * The drawing of the road becomes what was there of it, to put it back like that.
      */
     void unpave(String road, World world, int perTick, Predicate<Block> allowed, Runnable whenDone)
             throws IOException {
@@ -270,6 +270,15 @@ final class ObraBuilder {
             });
             List<ObraModel.Entry> entries = before.stages().get(0).reversed().stream()
                     .filter(e -> !gone.contains(ObraTerraform.columnKey(e.x(), e.z()))).toList();
+            Map<Pos, String> now = new LinkedHashMap<>(); // without "minecraft:"
+            entries.forEach(e -> now.put(new Pos(e.x(), e.y(), e.z()),
+                    world.getBlockAt(e.x(), e.y(), e.z()).getBlockData().getAsString().substring(10)));
+            try {
+                saveInstance(road, ObraGrid.model(List.of(now)));
+                forget(road);
+            } catch (IOException e) {
+                plugin.getLogger().warning("Caminho " + road + ": " + e.getMessage());
+            }
             place(world, entries, states(before), perTick, null, block -> allowed.test(block)
                     || ObraGrid.name(block.getType().getKey().getKey()).equals(paved.get(new Pos(block.getX(),
                     block.getY(), block.getZ()))), () -> {

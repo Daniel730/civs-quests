@@ -265,6 +265,9 @@ final class ObraPlanner {
 
     /** The best free place anywhere, for one building. */
     private Spot near(Piece p) {
+        if (p.radius <= 1 && kept.stream().noneMatch(k -> touch(k.grow(-1), p.rect(p.at)))) {
+            return p.at; // a lamp may lean on its neighbours
+        }
         Spot best = null;
         double least = Double.MAX_VALUE;
         for (int x = cx - radius; x <= cx + radius; x++) {
@@ -489,7 +492,9 @@ final class ObraPlanner {
             for (int z = cz - radius; z <= cz + radius; z += 2) {
                 Spot spot = new Spot(x, 0, z, p.at.turns());
                 Rect r = p.rect(spot);
-                if (land.takenIn(r.minX() - 1, r.minZ() - 1, r.maxX() + 1, r.maxZ() + 1) > 0 || !clear(p, spot, now)
+                if (r.minX() < cx - radius || r.maxX() > cx + radius || r.minZ() < cz - radius
+                        || r.maxZ() > cz + radius
+                        || land.takenIn(r.minX() - 1, r.minZ() - 1, r.maxX() + 1, r.maxZ() + 1) > 0 || !clear(p, spot, now)
                         || left.entrySet().stream().anyMatch(e -> e.getKey() != p
                         && touch(r, e.getKey().rect(e.getValue()).grow(1)))) {
                     continue;

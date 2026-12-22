@@ -258,7 +258,7 @@ final class CivsTown {
         Map<Job, ObraPlanner.Piece> out = new LinkedHashMap<>();
         for (Job job : state.jobs.values()) {
             boolean here = job.world.equals(world.getName()) && (ObraSmall.is(job.type)
-                    ? town.name().equalsIgnoreCase(job.town) : job.player.equals(player.getUniqueId())
+                    ? town.name().equalsIgnoreCase(job.town) : plugin.getCivsHook().ownsBuilding(player.getUniqueId(), CivsDesigner.mark(job))
                     && town.name().equalsIgnoreCase(plugin.getCivsHook().townNameAt(CivsDesigner.mark(job))));
             if (!here || designer.mover().refusal(job) != null) {
                 continue;
