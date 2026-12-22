@@ -28,6 +28,10 @@ commands:
     description: Liga ou desliga o seu PvP pessoal
     usage: /pvp [on|off|status]
     aliases: [rpgpvp]
+  leve:
+    description: Modo leve para PCs fracos, só para você
+    usage: /leve [on|off|status]
+    aliases: [lite]
   mundo:
     description: Estação, eventos ativos e vilas abandonadas
     usage: /mundo [evento <tipo>|estacao <nome>]
