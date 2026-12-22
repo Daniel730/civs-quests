@@ -299,6 +299,7 @@ final class ObraBuilder {
     private void place(World world, List<ObraModel.Entry> entries, List<BlockData> states, int perTick,
                        Location evacuation, Predicate<Block> allowed, Runnable whenDone) {
         List<Block> water = new ArrayList<>();
+        List<Block> placedChests = new ArrayList<>();
         int[] next = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, timer -> {
             int placed = 0;
@@ -316,6 +317,8 @@ final class ObraBuilder {
                 block.setBlockData(data, false);
                 if (data.getMaterial() == Material.WATER) {
                     water.add(block);
+                } else if (data instanceof org.bukkit.block.data.type.Chest) {
+                    placedChests.add(block);
                 }
                 if (placed++ == 0) {
                     world.playEffect(block.getLocation(), Effect.STEP_SOUND,
@@ -325,9 +328,45 @@ final class ObraBuilder {
             if (next[0] >= entries.size()) {
                 timer.cancel();
                 water.forEach(Block::fluidTick);
+                pairSingleChests(placedChests);
                 whenDone.run();
             }
         }, 1L, 1L);
+    }
+
+    /** Pairs newly placed adjacent single chests with matching material and facing into double chests. */
+    private static void pairSingleChests(List<Block> chests) {
+        for (Block block : chests) {
+            if (!(block.getBlockData() instanceof org.bukkit.block.data.type.Chest chest)
+                    || chest.getType() != org.bukkit.block.data.type.Chest.Type.SINGLE) {
+                continue;
+            }
+            org.bukkit.block.BlockFace cw = clockwise(chest.getFacing());
+            if (cw == null) {
+                continue;
+            }
+            Block neighbor = block.getRelative(cw);
+            if (neighbor.getType() != block.getType()
+                    || !(neighbor.getBlockData() instanceof org.bukkit.block.data.type.Chest other)
+                    || other.getType() != org.bukkit.block.data.type.Chest.Type.SINGLE
+                    || other.getFacing() != chest.getFacing()) {
+                continue;
+            }
+            chest.setType(org.bukkit.block.data.type.Chest.Type.LEFT);
+            other.setType(org.bukkit.block.data.type.Chest.Type.RIGHT);
+            block.setBlockData(chest, false);
+            neighbor.setBlockData(other, false);
+        }
+    }
+
+    private static org.bukkit.block.BlockFace clockwise(org.bukkit.block.BlockFace face) {
+        return switch (face) {
+            case NORTH -> org.bukkit.block.BlockFace.EAST;
+            case EAST -> org.bukkit.block.BlockFace.SOUTH;
+            case SOUTH -> org.bukkit.block.BlockFace.WEST;
+            case WEST -> org.bukkit.block.BlockFace.NORTH;
+            default -> null;
+        };
     }
 
     private static void evacuate(World world, Block block, Location to) {

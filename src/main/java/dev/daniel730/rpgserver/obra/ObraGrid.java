@@ -136,6 +136,53 @@ final class ObraGrid {
             }
         });
         blocks.putAll(corners);
+        connectChests();
+    }
+
+    /** Pairs adjacent single chests with the same material and facing into Minecraft left/right double chests. */
+    void connectChests() {
+        List<Pos> chests = new ArrayList<>();
+        blocks.forEach((p, state) -> {
+            String n = name(state);
+            if ((n.equals("chest") || n.equals("trapped_chest"))
+                    && properties(state).getOrDefault("type", "single").equals("single")) {
+                chests.add(p);
+            }
+        });
+        chests.sort(Comparator.comparingInt(Pos::y).thenComparingInt(Pos::z).thenComparingInt(Pos::x));
+        java.util.Set<Pos> paired = new java.util.HashSet<>();
+        for (Pos p : chests) {
+            if (paired.contains(p)) {
+                continue;
+            }
+            String stateP = blocks.get(p);
+            String matP = name(stateP);
+            Map<String, String> propsP = properties(stateP);
+            int facing = side(propsP.getOrDefault("facing", "north"));
+            if (facing < 0) {
+                continue;
+            }
+            int cw = (facing + 1) % 4;
+            Pos q = new Pos(p.x() + STEP[cw][0], p.y(), p.z() + STEP[cw][1]);
+            if (paired.contains(q)) {
+                continue;
+            }
+            String stateQ = blocks.get(q);
+            if (stateQ == null || !name(stateQ).equals(matP)) {
+                continue;
+            }
+            Map<String, String> propsQ = properties(stateQ);
+            if (!propsQ.getOrDefault("type", "single").equals("single")
+                    || side(propsQ.getOrDefault("facing", "north")) != facing) {
+                continue;
+            }
+            propsP.put("type", "left");
+            propsQ.put("type", "right");
+            blocks.put(p, state(matP, propsP));
+            blocks.put(q, state(matP, propsQ));
+            paired.add(p);
+            paired.add(q);
+        }
     }
 
     private static boolean pane(String state) {

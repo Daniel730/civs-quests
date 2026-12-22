@@ -207,20 +207,39 @@ public final class CivsDesigner {
         return draft;
     }
 
-    boolean prefersTerraform(Player player) {
+    public boolean prefersTerraform(Player player) {
         return player.getPersistentDataContainer().getOrDefault(terraformKey, PersistentDataType.BYTE, (byte) 0) == 1;
     }
 
-    void setPrefersTerraform(Player player, boolean value) {
+    public void setPrefersTerraform(Player player, boolean value) {
         player.getPersistentDataContainer().set(terraformKey, PersistentDataType.BYTE, (byte) (value ? 1 : 0));
     }
 
-    boolean prefersAutoPath(Player player) {
+    public boolean prefersAutoPath(Player player) {
         return player.getPersistentDataContainer().getOrDefault(autoPathKey, PersistentDataType.BYTE, (byte) 0) == 1;
     }
 
-    void setPrefersAutoPath(Player player, boolean value) {
+    public void setPrefersAutoPath(Player player, boolean value) {
         player.getPersistentDataContainer().set(autoPathKey, PersistentDataType.BYTE, (byte) (value ? 1 : 0));
+    }
+
+    List<CivsHook.RegionBounds> ownedSmallBounds(Player player) {
+        if (state == null || player == null) {
+            return List.of();
+        }
+        String worldName = player.getWorld().getName();
+        List<CivsHook.RegionBounds> out = new ArrayList<>();
+        for (Job job : state.jobs.values()) {
+            if (job.active() || !worldName.equals(job.world) || !ObraSmall.is(job.type)) {
+                continue;
+            }
+            if (job.player.equals(player.getUniqueId())
+                    || (job.town != null && obras.mayChoose(player, job.town))) {
+                int r = Math.max(2, job.radius);
+                out.add(new CivsHook.RegionBounds(job.x - r, job.y - 4, job.z - r, job.x + r, job.y + 8, job.z + r));
+            }
+        }
+        return out;
     }
 
     List<ObraPather.Point> buildingEntrances(World world, String town, ObraPather.Point exclude) {
@@ -386,8 +405,10 @@ public final class CivsDesigner {
         Collection<ItemStack> reused = draft.old == null ? List.of() : before != null ? before.paid
                 : CivsSalvage.drops(draft.old.at().getWorld(), draft.standing);
         Material free = draft.small == null ? draft.blueprint.icon() : Material.AIR; // the blueprint is that block
+        List<ItemStack> available = new ArrayList<>(Arrays.asList(player.getInventory().getStorageContents()));
+        available.addAll(ObraStorage.plainItems(obras.ownedChests(player)));
         return CivsCost.bill(draft.blueprint.needs(), free, CivsCost.plain(reused),
-                CivsCost.plain(Arrays.asList(player.getInventory().getStorageContents())), config);
+                CivsCost.plain(available), config);
     }
 
     int coins(CivsDraft draft, Bill bill) {
@@ -451,7 +472,7 @@ public final class CivsDesigner {
         save();
     }
 
-    int crate(Player player) {
+    public int crate(Player player) {
         return state == null ? 0 : state.crates.getOrDefault(player.getUniqueId(), List.of()).stream()
                 .mapToInt(ItemStack::getAmount).sum();
     }
@@ -638,7 +659,10 @@ public final class CivsDesigner {
             give(player.getUniqueId(), blueprint == null ? List.of() : List.of(blueprint));
             return "o pagamento não passou";
         }
-        take(player, bill.taken());
+        int fromChests = ObraStorage.takePlainFromInventories(player, obras.ownedChests(player), bill.taken());
+        if (fromChests > 0) {
+            player.sendMessage("§7(" + fromChests + " blocos retirados dos seus baús)");
+        }
 
         Location mark = draft.mark(world, at);
         Job job = new Job("c" + Long.toString(System.currentTimeMillis(), 36), player.getUniqueId(),
@@ -937,6 +961,11 @@ public final class CivsDesigner {
         Block block = mark.getBlock();
         BlockData old = block.getBlockData();
         BlockData icon = Bukkit.createBlockData("minecraft:" + job.icon);
+        if (old.getMaterial() == icon.getMaterial()
+                && old instanceof org.bukkit.block.data.type.Chest existing
+                && existing.getType() != org.bukkit.block.data.type.Chest.Type.SINGLE) {
+            icon = existing.clone();
+        }
         block.setBlockData(icon, false);
         if (!job.reform) {
             int had = civs().countBlueprints(player, job.type);

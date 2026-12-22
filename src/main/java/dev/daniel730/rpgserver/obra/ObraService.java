@@ -1,6 +1,7 @@
 package dev.daniel730.rpgserver.obra;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
+import dev.daniel730.rpgserver.hook.CivsHook;
 import dev.daniel730.rpgserver.hook.CivsHook.TownSnapshot;
 import dev.daniel730.rpgserver.obra.ObraDefinition.Npc;
 import dev.daniel730.rpgserver.obra.ObraDefinition.Stage;
@@ -737,19 +738,30 @@ public final class ObraService {
 
     // ---- deliveries ---------------------------------------------------------
 
+    List<org.bukkit.inventory.Inventory> ownedChests(Player player) {
+        if (player == null) {
+            return List.of();
+        }
+        List<CivsHook.RegionBounds> extra = designer == null ? List.of() : designer.ownedSmallBounds(player);
+        return ObraStorage.ownedInventories(plugin, player, extra);
+    }
+
     void deliverItems(Player player, Work work, ObraDefinition obra, String key) {
         Stage stage = openStage(work, obra);
         if (stage == null) {
             return;
         }
         int missing = stage.missing(key, work.paid);
-        int taken = ObraItems.take(player, key, missing);
-        if (taken == 0) {
+        ObraStorage.TakeResult res = ObraStorage.take(player, ownedChests(player), key, missing);
+        if (res.total() == 0) {
             player.sendMessage(missing == 0 ? Component.text("§aIsso já está completo.")
-                    : Component.text("§eVocê não tem: ").append(ObraItems.name(key)));
+                    : Component.text("§eVocê não tem (nem nos seus baús): ").append(ObraItems.name(key)));
             return;
         }
-        contribute(player, work, obra, key, taken);
+        if (res.fromChests() > 0) {
+            player.sendMessage("§7(" + res.fromChests() + " retirados dos seus baús)");
+        }
+        contribute(player, work, obra, key, res.total());
     }
 
     void deliverCoins(Player player, Work work, ObraDefinition obra, int wanted) {

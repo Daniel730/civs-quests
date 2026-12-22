@@ -31,7 +31,12 @@ public final class PlayerHubGui {
     private static final int INVENTORY_SIZE = 54;
     private static final int CONTENT_START = 9;
     private static final int CONTENT_END = 44;
-    private static final int[] QUEST_TREE_SLOTS = {11, 20, 29, 38};
+    static final int[] QUEST_TREE_SLOTS = {11, 20, 29, 38};
+    static final int[] INICIO_SLOTS = {13, 19, 21, 23, 25, 29, 31, 33};
+    static final int[] CIVS_SLOTS = {10, 12, 14, 16, 19, 21, 23, 25, 28, 30, 32, 34};
+    static final int[] RPG_SLOTS = {11, 13, 15, 20, 22, 24, 31};
+    static final int[] CONFIG_SLOTS = {11, 13, 15, 20, 22, 24, 31};
+    static final int[] INNER_QUEST_SLOTS = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25};
     private static final int QUEST_PREVIEW_LIMIT = 5;
 
     private PlayerHubGui() {
@@ -92,7 +97,7 @@ public final class PlayerHubGui {
                                         List<GuiMotion.SlotItem> content) {
         switch (holder.getActiveTab()) {
             case INICIO -> renderInicioTab(plugin, player, profile, holder, messages, config, content);
-            case CIVS -> renderCivsTab(plugin, holder, messages, config, content);
+            case CIVS -> renderCivsTab(plugin, player, holder, messages, config, content);
             case RPG -> renderRpgTab(plugin, player, profile, holder, messages, config, content);
             case CONFIG -> renderConfigTab(plugin, player, profile, holder, messages, config, content);
             case QUESTS -> renderQuestsTab(plugin, player, profile, holder, messages, config, content);
@@ -146,6 +151,12 @@ public final class PlayerHubGui {
 
         inventorySet(holder, content, 13, createProfileItem(plugin, player, profile, messages, config, questManager));
 
+        holder.mapAction(19, PlayerHubHolder.HubClick.command("obra"));
+        inventorySet(holder, content, 19, actionItem(Material.BELL,
+                messages.parse("<gold><bold>Obras da Vila</bold></gold>"),
+                List.of(messages.parse("<gray>Edifícios coletivos, anéis e entregas.</gray>"),
+                        messages.parse("<yellow>▶ Abrir /obra</yellow>")), true));
+
         holder.mapAction(21, PlayerHubHolder.HubClick.subview(PlayerHubHolder.HubScreen.PATH_PICKER));
         inventorySet(holder, content, 21, actionItem(Material.MAP,
                 messages.parse(config.getHubInicioChoosePath()),
@@ -168,19 +179,38 @@ public final class PlayerHubGui {
                     List.of(messages.parse("<dark_gray>Nenhuma missão pendente.</dark_gray>"))));
         }
 
-        Quest tracked = questManager.findTrackedQuest(profile);
-        if (tracked != null) {
-            QuestManager.QuestProgress progress = questManager.getQuestProgress(profile, tracked);
-            inventorySet(holder, content, 31, createProgressItem(messages, tracked, progress));
-        }
-
         if (plugin.getCivsHook().isEnabled()) {
-            holder.mapAction(29, PlayerHubHolder.HubClick.civsMenu("port"));
-            inventorySet(holder, content, 29, actionItem(Material.ENDER_PEARL,
+            holder.mapAction(25, PlayerHubHolder.HubClick.civsMenu("port"));
+            inventorySet(holder, content, 25, actionItem(Material.ENDER_PEARL,
                     messages.parse(config.getHubCivsLocationsTitle()),
                     List.of(messages.parse(config.getHubCivsLocationsLore()),
                             messages.parse("<yellow>▶ Abrir locais Civs</yellow>")), true));
         }
+
+        holder.mapAction(29, PlayerHubHolder.HubClick.command("obra modelos"));
+        inventorySet(holder, content, 29, actionItem(Material.WRITABLE_BOOK,
+                messages.parse("<aqua><bold>Construções Prontas</bold></aqua>"),
+                List.of(messages.parse("<gray>Modelos prontos do Civs e obras pequenas.</gray>"),
+                        messages.parse("<yellow>▶ Abrir /obra modelos</yellow>")), true));
+
+        Quest tracked = questManager.findTrackedQuest(profile);
+        if (tracked != null) {
+            QuestManager.QuestProgress progress = questManager.getQuestProgress(profile, tracked);
+            inventorySet(holder, content, 31, createProgressItem(messages, tracked, progress));
+        } else {
+            holder.mapAction(31, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.OPEN_JOURNAL));
+            inventorySet(holder, content, 31, actionItem(Material.BOOK,
+                    messages.parse(config.getHubRpgJournalTitle()),
+                    List.of(messages.parse(config.getHubRpgJournalLore())), true));
+        }
+
+        boolean musicOn = plugin.getTavernMusicService() != null
+                && !plugin.getTavernMusicService().isMuted(player.getUniqueId());
+        holder.mapAction(33, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.TOGGLE_MUSIC));
+        inventorySet(holder, content, 33, actionItem(Material.JUKEBOX,
+                messages.parse("<light_purple><bold>Música da Taverna</bold></light_purple>"),
+                List.of(messages.parse("<gray>Estado:</gray> " + (musicOn ? "<green>Ligada</green>" : "<red>Desligada</red>")),
+                        messages.parse("<yellow>▶ Clique para alternar</yellow>")), musicOn));
     }
 
     private static void renderPathPickerTab(RpgServerPlugin plugin, Player player, PlayerProfile profile,
@@ -302,32 +332,61 @@ public final class PlayerHubGui {
         }
     }
 
-    private static void renderCivsTab(RpgServerPlugin plugin, PlayerHubHolder holder,
+    private static void renderCivsTab(RpgServerPlugin plugin, Player player, PlayerHubHolder holder,
                                       MessageUtil messages, PluginConfig config,
                                       List<GuiMotion.SlotItem> content) {
+        // Row 1: Obras & Vila
+        placeCommandAction(holder, content, 10, Material.BELL,
+                "<gold><bold>Obras da Vila</bold></gold>",
+                "<gray>Edifícios coletivos, anéis e entregas.</gray>", "obra");
+        placeCommandAction(holder, content, 12, Material.WRITABLE_BOOK,
+                "<aqua><bold>Construções Prontas</bold></aqua>",
+                "<gray>Modelos do Civs com estilo e paleta.</gray>", "obra modelos");
+        placeCommandAction(holder, content, 14, Material.LANTERN,
+                "<green><bold>Obras Pequenas</bold></green>",
+                "<gray>Casas de moradores, hortas e praças.</gray>", "obra pequenas");
+        placeCommandAction(holder, content, 16, Material.DIRT_PATH,
+                "<yellow><bold>Caminhos da Vila</bold></yellow>",
+                "<gray>Liga sua posição à estrada/vila próxima.</gray>", "obra caminhos conectar");
+
+        // Row 2: Civs
         boolean civs = plugin.getCivsHook().isEnabled();
         if (civs) {
-            placeCivsMenuAction(holder, content, 10, Material.GOLDEN_HELMET, config.getHubCivsTownTitle(),
+            placeCivsMenuAction(holder, content, 19, Material.GOLDEN_HELMET, config.getHubCivsTownTitle(),
                     config.getHubCivsTownLore(), "main");
-            placeCivsMenuAction(holder, content, 12, Material.ENDER_PEARL, config.getHubCivsLocationsTitle(),
-                    config.getHubCivsLocationsLore(), "port");
-            placeCivsMenuAction(holder, content, 14, Material.BLUE_BED, config.getHubCivsTownInfoTitle(),
+            placeCivsMenuAction(holder, content, 21, Material.EMERALD, "<green><bold>Loja de Plantas</bold></green>",
+                    "<gray>Compre plantas de construções no Civs.</gray>", "shop?sort=category");
+            placeCivsMenuAction(holder, content, 23, Material.BLUE_BED, config.getHubCivsTownInfoTitle(),
                     config.getHubCivsTownInfoLore(), "select-town");
-            placeCivsMenuAction(holder, content, 16, Material.BRICKS, config.getHubCivsRegionsTitle(),
+            placeCivsMenuAction(holder, content, 25, Material.BRICKS, config.getHubCivsRegionsTitle(),
                     config.getHubCivsRegionsLore(), "region-list");
-            placeCivsMenuAction(holder, content, 20, Material.GOLD_INGOT, config.getHubCivsAuctionTitle(),
-                    config.getHubCivsAuctionLore(), "auction-browse");
-            placeCivsMenuAction(holder, content, 22, Material.ENCHANTING_TABLE, config.getHubCivsSpellsTitle(),
+
+            // Row 3: Serviços
+            placeCivsMenuAction(holder, content, 28, Material.ENDER_PEARL, config.getHubCivsLocationsTitle(),
+                    config.getHubCivsLocationsLore(), "port");
+            placeCivsMenuAction(holder, content, 30, Material.ENCHANTING_TABLE, config.getHubCivsSpellsTitle(),
                     config.getHubCivsSpellsLore(), "class");
-            placeCivsMenuAction(holder, content, 24, Material.MAP, config.getHubCivsFarmsTitle(),
-                    config.getHubCivsFarmsLore(), "blueprints");
+            placeCivsMenuAction(holder, content, 32, Material.GOLD_INGOT, config.getHubCivsAuctionTitle(),
+                    config.getHubCivsAuctionLore(), "auction-browse");
         } else {
             inventorySet(holder, content, 22, infoItem(Material.BARRIER,
                     messages.parse("<red>Civs indisponível</red>"),
                     List.of(messages.parse("<gray>Integração Civs desligada ou plugin ausente.</gray>"))));
         }
-        inventorySet(holder, content, 31, infoItem(Material.OAK_SIGN, messages.parse(config.getHubCivsChestShopTitle()),
-                List.of(messages.parse(config.getHubCivsChestShopLore()))));
+
+        int crateCount = plugin.getCivsDesigner() != null ? plugin.getCivsDesigner().crate(player) : 0;
+        placeCommandAction(holder, content, 34, Material.CHEST,
+                "<gold><bold>Caixa do Mestre</bold></gold>",
+                crateCount > 0 ? "<yellow>" + crateCount + " itens guardados para receber.</yellow>"
+                        : "<gray>Itens devolvidos de obras/terraformação.</gray>", "obra caixa");
+    }
+
+    private static void placeCommandAction(PlayerHubHolder holder, List<GuiMotion.SlotItem> content,
+                                           int slot, Material material, String title, String lore, String command) {
+        MessageUtil messages = RpgServerPlugin.getInstance().getMessageUtil();
+        holder.mapAction(slot, PlayerHubHolder.HubClick.command(command));
+        inventorySet(holder, content, slot, actionItem(material, messages.parse(title),
+                List.of(messages.parse(lore), messages.parse("<yellow>▶ Clique para abrir</yellow>")), true));
     }
 
     private static void renderRpgTab(RpgServerPlugin plugin, Player player, PlayerProfile profile,
@@ -339,6 +398,7 @@ public final class PlayerHubGui {
                 .count();
         long total = skillTree.getAllPerks().size();
 
+        // Row 1
         holder.mapAction(11, PlayerHubHolder.HubClick.subview(PlayerHubHolder.HubScreen.QUEST_TREE));
         inventorySet(holder, content, 11, actionItem(Material.OAK_SAPLING,
                 messages.parse(config.getHubRpgQuestTreeTitle()),
@@ -349,33 +409,21 @@ public final class PlayerHubGui {
                 messages.parse("<light_purple><bold>Perks do Caminho</bold></light_purple>"),
                 List.of(messages.parse("<gray>O que cada perk faz e que quest o desbloqueia.</gray>")), true));
 
-        holder.mapAction(17, PlayerHubHolder.HubClick.openCodex());
-        inventorySet(holder, content, 17, actionItem(Material.MAP,
+        holder.mapAction(15, PlayerHubHolder.HubClick.openCodex());
+        inventorySet(holder, content, 15, actionItem(Material.MAP,
                 messages.parse("<aqua><bold>Codex</bold></aqua>"),
                 List.of(messages.parse("<gray>POIs e biomas descobertos.</gray>")), true));
 
+        // Row 2
+        inventorySet(holder, content, 20, createScheduleStatusItem(plugin, player, profile, messages, config, QuestSchedule.DAILY));
         inventorySet(holder, content, 22, infoItem(Material.EXPERIENCE_BOTTLE,
                 messages.parse(config.getHubRpgPerkSummaryTitle()
                         .replace("{unlocked}", String.valueOf(unlocked))
                         .replace("{total}", String.valueOf(total))),
                 List.of(messages.parse(config.getHubRpgPerkSummaryLore()))));
-
-        List<Quest> chainPreview = collectQuestChainPreview(plugin, player, profile);
-        int slot = 28;
-        for (Quest quest : chainPreview) {
-            if (slot > 34) {
-                break;
-            }
-            QuestManager.QuestStatus status = plugin.getQuestManager().getQuestStatus(player, profile, quest);
-            boolean tracked = quest.getId().equals(profile.getTrackedQuestId());
-            inventorySet(holder, content, slot, createQuestPreviewItem(plugin, player, profile, quest, status, tracked));
-            mapQuestNodeAction(holder, slot, quest, status, tracked);
-            slot++;
-        }
-
-        inventorySet(holder, content, 20, createScheduleStatusItem(plugin, player, profile, messages, config, QuestSchedule.DAILY));
         inventorySet(holder, content, 24, createScheduleStatusItem(plugin, player, profile, messages, config, QuestSchedule.WEEKLY));
 
+        // Row 3
         holder.mapAction(31, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.OPEN_JOURNAL));
         inventorySet(holder, content, 31, actionItem(Material.WRITABLE_BOOK,
                 messages.parse(config.getHubRpgJournalTitle()),
@@ -387,19 +435,43 @@ public final class PlayerHubGui {
                                         List<GuiMotion.SlotItem> content) {
         boolean notifications = plugin.getQuestFeedbackService().isNotificationsEnabled(profile);
         boolean bossBar = plugin.getQuestFeedbackService().isBossBarEnabled(profile);
+        boolean lightMode = plugin.getLightModeService() != null && plugin.getLightModeService().isOn(player);
+        boolean musicOn = plugin.getTavernMusicService() != null
+                && !plugin.getTavernMusicService().isMuted(player.getUniqueId());
+        boolean terraform = plugin.getCivsDesigner() != null && plugin.getCivsDesigner().prefersTerraform(player);
+        boolean autoPath = plugin.getCivsDesigner() != null && plugin.getCivsDesigner().prefersAutoPath(player);
 
-        holder.mapAction(20, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.TOGGLE_NOTIFICATIONS));
-        inventorySet(holder, content, 20, toggleItem(messages, config.getHubConfigNotificationsTitle(),
+        // Row 1
+        holder.mapAction(11, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.TOGGLE_NOTIFICATIONS));
+        inventorySet(holder, content, 11, toggleItem(messages, config.getHubConfigNotificationsTitle(),
                 config.getHubConfigNotificationsLore(), notifications));
 
-        holder.mapAction(24, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.TOGGLE_BOSSBAR));
-        inventorySet(holder, content, 24, toggleItem(messages, config.getHubConfigBossBarTitle(),
+        holder.mapAction(13, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.TOGGLE_BOSSBAR));
+        inventorySet(holder, content, 13, toggleItem(messages, config.getHubConfigBossBarTitle(),
                 config.getHubConfigBossBarLore(), bossBar));
 
-        inventorySet(holder, content, 13, infoItem(Material.OAK_SIGN,
-                messages.parse(config.getHubConfigHintTitle()),
-                List.of(messages.parse(config.getHubConfigHintLore()))));
+        holder.mapAction(15, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.TOGGLE_LIGHT_MODE));
+        inventorySet(holder, content, 15, toggleItem(messages, Material.FEATHER,
+                "<aqua>Modo Leve (/leve)</aqua>",
+                "<gray>Reduz partículas e distância para PCs fracos.</gray>", lightMode));
 
+        // Row 2
+        holder.mapAction(20, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.TOGGLE_MUSIC));
+        inventorySet(holder, content, 20, toggleItem(messages, Material.JUKEBOX,
+                "<light_purple>Música da Taverna</light_purple>",
+                "<gray>Ativa/silencia a música posicional.</gray>", musicOn));
+
+        holder.mapAction(22, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.TOGGLE_TERRAFORM));
+        inventorySet(holder, content, 22, toggleItem(messages, Material.IRON_SHOVEL,
+                "<gold>Terraformação padrão</gold>",
+                "<gray>Nivela e devolve blocos ao construir.</gray>", terraform));
+
+        holder.mapAction(24, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.TOGGLE_AUTOPATH));
+        inventorySet(holder, content, 24, toggleItem(messages, Material.DIRT_PATH,
+                "<yellow>Caminhos automáticos</yellow>",
+                "<gray>Liga novas construções às estradas.</gray>", autoPath));
+
+        // Row 3
         if (plugin.getPluginConfig().isRebirthEnabled()
                 && plugin.getRebirthService().canRebirth(profile)) {
             holder.mapAction(31, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.OPEN_REBIRTH));
@@ -407,6 +479,10 @@ public final class PlayerHubGui {
                     messages.parse("<gold>Renascimento</gold>"),
                     List.of(messages.parse("<gray>Reinicie seu caminho mantendo o codex.</gray>"),
                             messages.parse("<yellow>▶ Confirmar renascimento</yellow>")), true));
+        } else {
+            inventorySet(holder, content, 31, infoItem(Material.OAK_SIGN,
+                    messages.parse(config.getHubConfigHintTitle()),
+                    List.of(messages.parse(config.getHubConfigHintLore()))));
         }
     }
 
@@ -416,16 +492,16 @@ public final class PlayerHubGui {
         QuestManager questManager = plugin.getQuestManager();
         List<Quest> preview = collectQuestChainPreview(plugin, player, profile);
 
-        int slot = CONTENT_START;
+        int idx = 0;
         for (Quest quest : preview) {
-            if (slot > CONTENT_END) {
+            if (idx >= INNER_QUEST_SLOTS.length) {
                 break;
             }
+            int slot = INNER_QUEST_SLOTS[idx++];
             QuestManager.QuestStatus status = questManager.getQuestStatus(player, profile, quest);
             boolean tracked = quest.getId().equals(profile.getTrackedQuestId());
             inventorySet(holder, content, slot, createQuestPreviewItem(plugin, player, profile, quest, status, tracked));
             mapQuestNodeAction(holder, slot, quest, status, tracked);
-            slot++;
         }
 
         holder.mapAction(40, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.OPEN_JOURNAL));
@@ -684,10 +760,15 @@ public final class PlayerHubGui {
 
     private static ItemStack toggleItem(MessageUtil messages, String title, String loreLine, boolean enabled) {
         Material material = enabled ? Material.LIME_WOOL : Material.RED_WOOL;
+        return toggleItem(messages, material, title, loreLine, enabled);
+    }
+
+    private static ItemStack toggleItem(MessageUtil messages, Material material,
+                                        String title, String loreLine, boolean enabled) {
         String state = enabled ? "<green>Ligado</green>" : "<red>Desligado</red>";
         return actionItem(material, messages.parse(title),
                 List.of(messages.parse(loreLine), messages.parse("<gray>Estado:</gray> " + state),
-                        messages.parse("<yellow>▶ Clique para alternar</yellow>")), true);
+                        messages.parse("<yellow>▶ Clique para alternar</yellow>")), enabled);
     }
 
     private static void placeCivsMenuAction(PlayerHubHolder holder, List<GuiMotion.SlotItem> content,

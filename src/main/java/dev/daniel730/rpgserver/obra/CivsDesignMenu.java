@@ -233,7 +233,7 @@ final class CivsDesignMenu {
         for (Line line : bill.lines().stream().limit(36).toList()) {
             int missing = line.wanted() - line.have();
             List<String> lore = new ArrayList<>(List.of((missing == 0 ? "§a" : "§f") + line.have() + "/"
-                    + line.wanted() + "§7 no seu inventário"));
+                    + line.wanted() + "§7 no inventário e baús"));
             if (line.items().size() > 1) {
                 lore.add("§7Serve qualquer um de " + line.items().size() + " tipos");
             }

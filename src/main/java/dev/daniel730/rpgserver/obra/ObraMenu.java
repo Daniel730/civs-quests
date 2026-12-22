@@ -452,6 +452,7 @@ final class ObraMenu {
 
     private void renderNeeds(Player player, String town, ObraDefinition obra, Work work, Holder holder) {
         Stage stage = service.openStage(work, obra);
+        List<org.bukkit.inventory.Inventory> chests = service.ownedChests(player);
         int slot = 37;
         for (Map.Entry<String, Integer> need : stage.needs().entrySet()) {
             String key = need.getKey();
@@ -459,11 +460,16 @@ final class ObraMenu {
             boolean done = paid >= need.getValue();
             List<String> lore = new ArrayList<>(List.of((done ? "§a" : "§f") + paid + "/" + need.getValue()));
             if (!done) {
-                lore.add(switch (key) {
-                    case ObraDefinition.COINS -> "§7Clique: 100 • Shift + clique: tudo o que falta";
-                    case ObraDefinition.HUNT -> "§7Derrote monstros em qualquer lugar.";
-                    default -> "§7Clique para entregar o que você tem.";
-                });
+                if (key.equals(ObraDefinition.COINS)) {
+                    lore.add("§7Clique: 100 • Shift + clique: tudo o que falta");
+                } else if (key.equals(ObraDefinition.HUNT)) {
+                    lore.add("§7Derrote monstros em qualquer lugar.");
+                } else {
+                    ObraStorage.Count c = ObraStorage.count(player, chests, key);
+                    lore.add("§7Você tem: §f" + c.inInventory() + " no inventário"
+                            + (c.inChests() > 0 ? " §b+ " + c.inChests() + " nos baús" : ""));
+                    lore.add("§7Clique para entregar (inventário e baús).");
+                }
             }
             ItemStack icon = item(done ? Material.LIME_DYE : ObraItems.icon(key), "", lore);
             icon.editMeta(m -> m.displayName(text("").append(ObraItems.name(key).color(NamedTextColor.YELLOW))));
