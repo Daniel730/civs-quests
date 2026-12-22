@@ -62,11 +62,11 @@ public final class PvpToggleService implements Listener, CommandExecutor, TabCom
         if (!isPvpOn(attacker) || !isPvpOn(victim)) {
             event.setCancelled(true);
             if (!isPvpOn(attacker)) {
-                attacker.sendActionBar(net.kyori.adventure.text.Component.text(
+                plugin.getHudMessageService().show(attacker, net.kyori.adventure.text.Component.text(
                         "Seu PvP está desligado. Use /pvp on para lutar.",
                         net.kyori.adventure.text.format.NamedTextColor.GRAY));
             } else {
-                attacker.sendActionBar(net.kyori.adventure.text.Component.text(
+                plugin.getHudMessageService().show(attacker, net.kyori.adventure.text.Component.text(
                         victim.getName() + " está com PvP desligado.",
                         net.kyori.adventure.text.format.NamedTextColor.GRAY));
             }

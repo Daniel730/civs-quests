@@ -593,8 +593,8 @@ final class ObraFolk {
             int killed = e.getValue() + 1;
             daily.put(player, e.getKey(), killed);
             if (killed < h.getInt("amount")) {
-                player.sendActionBar(Component.text("§6" + h.getString("name") + " §e" + killed + "/"
-                        + h.getInt("amount")));
+                plugin.getHudMessageService().show(player, Component.text("§6" + h.getString("name") + " §e"
+                        + killed + "/" + h.getInt("amount")));
             } else {
                 service.count(key[1], "cacadas", 1);
                 reward(player, h, "Caçada do dia completa (" + h.getString("name") + ")");

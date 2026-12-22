@@ -17,6 +17,7 @@ import dev.daniel730.rpgserver.hook.VaultHook;
 import dev.daniel730.rpgserver.hook.VeinMinerHook;
 import dev.daniel730.rpgserver.hud.ComposedHudService;
 import dev.daniel730.rpgserver.hud.HeartStackService;
+import dev.daniel730.rpgserver.hud.HudMessageService;
 import dev.daniel730.rpgserver.hud.HideHeartsPackService;
 import dev.daniel730.rpgserver.light.LightModeService;
 import dev.daniel730.rpgserver.listener.AuctionQuestListener;
@@ -91,6 +92,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private ComposedHudService composedHudService;
     private HideHeartsPackService hideHeartsPackService;
     private HeartStackService heartStackService;
+    private HudMessageService hudMessageService;
     private SkillTreeManager skillTreeManager;
     private DiscoveryRegistry discoveryRegistry;
     private DiscoveryService discoveryService;
@@ -177,6 +179,8 @@ public final class RpgServerPlugin extends JavaPlugin {
         heartStackService = new HeartStackService(this);
         getServer().getPluginManager().registerEvents(heartStackService, this);
         heartStackService.start();
+        hudMessageService = new HudMessageService(this);
+        getServer().getPluginManager().registerEvents(hudMessageService, this);
 
         chestShopHook.enable();
         civsCustomMobHook.enable();
@@ -331,6 +335,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         }
         if (heartStackService != null) {
             heartStackService.stop();
+        }
+        if (hudMessageService != null) {
+            hudMessageService.stop();
         }
         if (profileManager != null) {
             profileManager.saveAllSync();
@@ -573,6 +580,11 @@ public final class RpgServerPlugin extends JavaPlugin {
 
     public SeasonService getSeasonService() {
         return seasonService;
+    }
+
+    /** Where short messages go, since the action bar is taken by the hearts. */
+    public HudMessageService getHudMessageService() {
+        return hudMessageService;
     }
 
     public HeartStackService getHeartStackService() {

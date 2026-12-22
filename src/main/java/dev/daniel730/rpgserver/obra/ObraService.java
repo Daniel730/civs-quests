@@ -583,13 +583,18 @@ public final class ObraService {
         void accept(ObraTerrain terrain, ObraShape shape, List<Spot> spots);
     }
 
+    /** Gives up on the building the player is placing; false when there is none. */
+    boolean abandonPlacement(Player player) {
+        return placement.abandon(player);
+    }
+
     /** Best places for the building in the town, computed away from the main thread. */
     void suggestions(Player player, Work work, ObraDefinition obra, Suggested then) {
         TownSnapshot town = town(work.town);
         if (town == null) {
             return;
         }
-        player.sendActionBar(Component.text("§6O mestre está medindo o terreno..."));
+        plugin.getHudMessageService().show(player, Component.text("§6O mestre está medindo o terreno..."));
         survey(town, town.radius() + obra.beyond() + 4, work, terrain -> {
             if (terrain == null) {
                 return;
@@ -687,8 +692,8 @@ public final class ObraService {
         work.helpers.merge(id, stage.weight(key, amount), Double::sum);
         state.book(work.town).helped.merge(id, stage.weight(key, amount), Double::sum);
         state.markDirty();
-        player.sendActionBar(Component.text("§6" + obra.name() + " §7• ").append(ObraItems.name(key))
-                .append(Component.text(" §e" + work.paid.get(key) + "/" + stage.needs().get(key))));
+        plugin.getHudMessageService().show(player, Component.text("§6" + obra.name() + " §7• ")
+                .append(ObraItems.name(key)).append(Component.text(" §e" + work.paid.get(key) + "/" + stage.needs().get(key))));
         if (key.equals(ObraDefinition.HUNT)) {
             player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.4f, 1.4f);
         } else {

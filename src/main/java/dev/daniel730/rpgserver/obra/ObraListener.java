@@ -239,6 +239,12 @@ public final class ObraListener implements Listener, TabExecutor {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length > 0 && sender instanceof Player player && args[0].equalsIgnoreCase("cancelar")) {
+            if (!service.abandonPlacement(player)) {
+                player.sendMessage("§eVocê não está posicionando nenhuma construção.");
+            }
+            return true;
+        }
         if (args.length > 0 && sender instanceof Player player && designer.enabled() && designed(player, args)) {
             return true;
         }
@@ -333,8 +339,8 @@ public final class ObraListener implements Listener, TabExecutor {
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         boolean admin = sender.hasPermission("rpg.admin");
         List<String> options = switch (args.length) {
-            case 1 -> Stream.of("mestre", "pequenas", "modelos", "caixa", "desmontar", "admin")
-                    .filter(o -> o.equals("mestre") || (o.equals("admin") ? admin : designer.enabled())).toList();
+            case 1 -> Stream.of("mestre", "cancelar", "pequenas", "modelos", "caixa", "desmontar", "admin")
+                    .filter(o -> o.equals("mestre") || o.equals("cancelar") || (o.equals("admin") ? admin : designer.enabled())).toList();
             case 2 -> admin ? List.of("por", "concluir", "desfazer") : List.<String>of();
             case 3 -> admin ? service.towns().stream().map(t -> t.name()).toList() : List.<String>of();
             case 4 -> admin ? service.obras().stream().map(ObraDefinition::id).toList() : List.<String>of();
