@@ -48,6 +48,10 @@ commands:
     description: Liga ou desliga a música da taverna só para você
     usage: /musica [on|off|status|pack]
     aliases: [music, som]
+  rastrear:
+    description: Trilha no chão até um lugar, só para você
+    usage: /rastrear <x> <y|~> <z> [nome] | parar
+    aliases: [track, guiar]
 
 permissions:
   rpg.admin:
