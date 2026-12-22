@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -158,14 +159,17 @@ final class ObraBuilder {
         });
     }
 
-    /** Puts back what the stage replaced, except where players changed the building since. */
-    boolean undo(String obra, ObraModel model, int stage, World world, int perTick, Location evacuation,
-                 Runnable whenDone) throws IOException {
+    /**
+     * Puts back what the stage replaced, except where players changed the building since. {@code looks} is the
+     * building in every palette it may have had.
+     */
+    boolean undo(String obra, ObraModel model, List<ObraModel> looks, int stage, World world, int perTick,
+                 Location evacuation, Runnable whenDone) throws IOException {
         File backup = backupFile(obra, stage);
         if (!backup.isFile()) {
             return false;
         }
-        ObraModel before = ObraModel.read(new FileInputStream(backup));
+        ObraModel before = asItIsNow(ObraModel.read(new FileInputStream(backup)), stage, model, looks);
         List<BlockData> built = states(model);
         Map<Long, Material> expected = new LinkedHashMap<>();
         model.stages().get(stage).forEach(e -> expected.put(key(e.x(), e.y(), e.z()),
@@ -180,6 +184,34 @@ final class ObraBuilder {
                     whenDone.run();
                 }));
         return true;
+    }
+
+    /** What stood there before the stage, with the building's own blocks in the palette it has now. */
+    static ObraModel asItIsNow(ObraModel before, int stage, ObraModel model, List<ObraModel> looks) {
+        Map<Long, Integer> earlier = new HashMap<>();
+        for (int i = 0; i < stage; i++) {
+            model.stages().get(i).forEach(e -> earlier.put(key(e.x(), e.y(), e.z()), e.state()));
+        }
+        List<String> palette = new ArrayList<>(before.palette());
+        Map<String, Integer> added = new HashMap<>();
+        List<ObraModel.Entry> entries = before.stages().get(0).stream().map(e -> {
+            Integer ours = earlier.get(key(e.x(), e.y(), e.z()));
+            String was = name(before.palette().get(e.state()));
+            if (ours == null || was.equals(name(model.palette().get(ours)))
+                    || looks.stream().noneMatch(l -> was.equals(name(l.palette().get(ours))))) {
+                return e;
+            }
+            return new ObraModel.Entry(e.x(), e.y(), e.z(), added.computeIfAbsent(model.palette().get(ours), state -> {
+                palette.add(state);
+                return palette.size() - 1;
+            }));
+        }).toList();
+        return new ObraModel(palette, List.of(entries));
+    }
+
+    private static String name(String state) {
+        int bracket = state.indexOf('[');
+        return bracket < 0 ? state : state.substring(0, bracket);
     }
 
     /** Swaps the blocks of a building that stands, except where players put something else since. */

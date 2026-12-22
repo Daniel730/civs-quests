@@ -2,7 +2,8 @@ package dev.daniel730.rpgserver.obra;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.NavigableMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 
 /**
@@ -18,12 +19,17 @@ final class SeireiteiWalls extends ObraWalls {
     private static final String[] COLOURS = {"black_concrete", "blue_concrete", "red_concrete", "white_concrete"};
     private static final String[] SQUADS = {"一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二", "十三"};
 
-    /** A block of the wall's face, {@code k} blocks into its panel; its cloth goes from {@code low} to {@code high}. */
+    /** A block of the wall's face, {@code k} blocks into its panel, with room for a cloth from {@code low} to {@code high}. */
     private record Cell(Column at, int k, int low, int high) {
     }
 
+    /** Where the number of a squad hangs. */
+    private record Cloth(List<Column> blocks, Column middle, int low, int high) {
+    }
+
     /** Panels with room for a cloth, by their position along the wall: the town's face and then the outer one. */
-    private final List<NavigableMap<Integer, List<Cell>>> panels = List.of(new TreeMap<>(), new TreeMap<>());
+    private final List<Map<Integer, List<Cell>>> panels = List.of(new TreeMap<>(), new TreeMap<>());
+    private final List<List<Cloth>> cloths = List.of(new ArrayList<>(), new ArrayList<>());
 
     SeireiteiWalls(ObraTerrain terrain, int cx, int cz, int r, String shape) {
         super(terrain, cx, cz, r, shape);
@@ -83,7 +89,7 @@ final class SeireiteiWalls extends ObraWalls {
         }
         if (clear && k >= 3 && k <= 5 && t - 4 >= g + 4) {
             panels.get(outside ? 1 : 0).computeIfAbsent(i / 8, p -> new ArrayList<>())
-                    .add(new Cell(new Column(x, z), k, Math.max(g + 4, t - 5), t - 2));
+                    .add(new Cell(new Column(x, z), k, g + 4, t - 2));
         }
     }
 
@@ -96,23 +102,36 @@ final class SeireiteiWalls extends ObraWalls {
     void body() {
         super.body();
         for (int face = 0; face < panels.size(); face++) {
-            int out = face == 0 ? -1 : 1;
-            NavigableMap<Integer, List<Cell>> cloths = panels.get(face);
-            cloths.values().removeIf(p -> p.stream().mapToInt(Cell::k).distinct().count() < 3);
-            List<Integer> all = List.copyOf(cloths.keySet());
+            List<Cloth> all = panels.get(face).values().stream().map(SeireiteiWalls::cloth)
+                    .filter(Objects::nonNull).toList();
             int used = Math.min(SQUADS.length, all.size());
-            cloths.keySet().retainAll(java.util.stream.IntStream.range(0, used)
-                    .mapToObj(n -> all.get(n * all.size() / used)).toList());
-            cloths.values().forEach(p -> p.forEach(c -> {
-                for (int y = c.low; y <= c.high; y++) {
-                    set(c.at.x(), y, c.at.z(), "black_wool");
-                }
-                double[] to = away(c.at);
-                for (int d = 1; d <= 4; d++) {
-                    open((int) Math.round(c.at.x() + to[0] * out * d), (int) Math.round(c.at.z() + to[1] * out * d),
-                            c.low, c.high);
-                }
-            }));
+            for (int squad = 0; squad < used; squad++) {
+                Cloth cloth = all.get(squad * all.size() / used);
+                cloths.get(face).add(cloth);
+                hang(cloth, face == 0 ? -1 : 1);
+            }
+        }
+    }
+
+    /** A straight cloth, also where the walkway goes up; null if the panel is too low for it. */
+    private static Cloth cloth(List<Cell> panel) {
+        int high = panel.stream().mapToInt(Cell::high).min().orElseThrow();
+        int low = Math.max(high - 3, panel.stream().mapToInt(Cell::low).max().orElseThrow());
+        boolean whole = panel.stream().mapToInt(Cell::k).distinct().count() == 3;
+        return !whole || high - low < 2 ? null : new Cloth(panel.stream().map(Cell::at).toList(),
+                panel.stream().filter(c -> c.k == 4).findFirst().orElseThrow().at, low, high);
+    }
+
+    private void hang(Cloth cloth, int out) {
+        for (Column c : cloth.blocks) {
+            for (int y = cloth.low; y <= cloth.high; y++) {
+                set(c.x(), y, c.z(), "black_wool");
+            }
+            double[] to = away(c);
+            for (int d = 1; d <= 4; d++) {
+                open((int) Math.round(c.x() + to[0] * out * d), (int) Math.round(c.z() + to[1] * out * d),
+                        cloth.low, cloth.high);
+            }
         }
     }
 
@@ -186,18 +205,17 @@ final class SeireiteiWalls extends ObraWalls {
                 sign(c, 4.5, NAMES[side(o.x(), o.z())], c.x() + dx * .56, o.ground() + 9.4, c.z() + dz * .56, dx, dz);
             }
         }
-        for (int face = 0; face < panels.size(); face++) {
+        for (int face = 0; face < cloths.size(); face++) {
             int out = face == 0 ? -1 : 1;
             int squad = 0;
-            for (List<Cell> panel : panels.get(face).values()) {
-                Cell c = panel.stream().filter(p -> p.k == 4).findFirst().orElseThrow();
+            for (Cloth cloth : cloths.get(face)) {
+                Column c = cloth.middle;
                 String number = SQUADS[squad++];
                 double scale = number.length() > 1 ? 4.5 : 7;
-                double y = (c.low + c.high + 1) / 2.0 - scale / 8;
-                double[] to = away(c.at);
+                double y = (cloth.low + cloth.high + 1) / 2.0 - scale / 8;
+                double[] to = away(c);
                 double off = r + out * (round ? 3.25 : 2.56) - to[2];
-                sign(c.at, scale, "§f" + number, c.at.x() + to[0] * off, y, c.at.z() + to[1] * off, to[0] * out,
-                        to[1] * out);
+                sign(c, scale, "§f" + number, c.x() + to[0] * off, y, c.z() + to[1] * off, to[0] * out, to[1] * out);
             }
         }
     }

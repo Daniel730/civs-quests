@@ -1028,7 +1028,8 @@ public final class CivsDesigner {
         };
         try {
             ObraModel model = builder.instance(job.id);
-            if (model == null || !builder.undo(job.id, model, 0, world, perTick(model), outside(job), done)) {
+            if (model == null
+                    || !builder.undo(job.id, model, List.of(), 0, world, perTick(model), outside(job), done)) {
                 done.run();
             }
         } catch (IOException e) {

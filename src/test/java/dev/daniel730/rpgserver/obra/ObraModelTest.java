@@ -138,6 +138,28 @@ public class ObraModelTest {
         assertEquals(List.of("minecraft:cut_sandstone", "minecraft:lantern[hanging=true]"), painted.palette());
     }
 
+    /** The second stage was built over a fence of the first one, which has other blocks now. */
+    @Test
+    public void undoingAStagePutsBackTheEarlierOnesInTheirNewBlocks() {
+        ObraModel.Entry fence = new ObraModel.Entry(0, 0, 0, 0);
+        ObraModel.Entry changed = new ObraModel.Entry(1, 0, 0, 0);
+        ObraModel grey = new ObraModel(List.of("minecraft:oak_fence[east=true]", "minecraft:stone"),
+                List.of(List.of(fence, changed), List.of(new ObraModel.Entry(0, 0, 0, 1),
+                        new ObraModel.Entry(1, 0, 0, 1), new ObraModel.Entry(2, 0, 0, 1))));
+        ObraModel red = grey.painted(s -> s.replace("oak", "mangrove"));
+        ObraModel dark = grey.painted(s -> s.replace("oak", "crimson"));
+        ObraModel kept = new ObraModel(List.of("minecraft:mangrove_fence[east=false]", "minecraft:gold_block"),
+                List.of(List.of(new ObraModel.Entry(0, 0, 0, 0), new ObraModel.Entry(1, 0, 0, 1),
+                        new ObraModel.Entry(2, 0, 0, 0))));
+
+        Map<ObraGrid.Pos, String> now = ObraBuilder.asItIsNow(kept, 1, dark, List.of(grey, red, dark)).blocks();
+        assertEquals("crimson_fence[east=true]", now.get(new ObraGrid.Pos(0, 0, 0)));
+        assertEquals("a block somebody chose", "gold_block", now.get(new ObraGrid.Pos(1, 0, 0)));
+        assertEquals("not ours", "mangrove_fence[east=false]", now.get(new ObraGrid.Pos(2, 0, 0)));
+        assertEquals("same blocks", kept.blocks(),
+                ObraBuilder.asItIsNow(kept, 1, red, List.of(grey, red, dark)).blocks());
+    }
+
     @Test
     public void whoeverWorksOnTheWallHasRoomAndTheTowersSeeOut() {
         ObraTerrain hills = new ObraTerrain(-60, -60, 121);

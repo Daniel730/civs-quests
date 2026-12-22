@@ -991,8 +991,8 @@ public final class ObraService {
         boolean started = false;
         try {
             ObraModel model = standing(work, obra);
-            started = model != null && builder.undo(work.key(), model, work.done - 1, world(), perTick(),
-                    evacuationPoint(work.town), () -> {
+            started = model != null && builder.undo(work.key(), model, looks(work, obra), work.done - 1, world(),
+                    perTick(), evacuationPoint(work.town), () -> {
                         running.remove(work.key());
                         work.done--;
                         work.paid.clear();
@@ -1015,8 +1015,17 @@ public final class ObraService {
 
     /** The building as it stands in the world, or null when it was not settled yet. */
     private ObraModel standing(Work work, ObraDefinition obra) throws IOException {
-        ObraModel raw = obra.fixedTown() != null ? builder.model(obra.model()) : builder.instance(work.key());
+        ObraModel raw = unpainted(work, obra);
         return raw == null ? null : raw.painted(s -> paint(work.palette, s));
+    }
+
+    private ObraModel unpainted(Work work, ObraDefinition obra) throws IOException {
+        return obra.fixedTown() != null ? builder.model(obra.model()) : builder.instance(work.key());
+    }
+
+    private List<ObraModel> looks(Work work, ObraDefinition obra) throws IOException {
+        ObraModel raw = unpainted(work, obra);
+        return palettes.keySet().stream().map(p -> raw.painted(s -> paint(p, s))).toList();
     }
 
     /** What the buildings put there, or null when the place is not theirs. */
