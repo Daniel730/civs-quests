@@ -183,7 +183,7 @@ public final class ObraListener implements Listener, TabExecutor {
     public void onTownWorkBreak(BlockBreakEvent event) {
         Player player = event.getPlayer();
         Block block = event.getBlock();
-        if (player.getGameMode() == GameMode.CREATIVE || player.hasPermission("rpgserver.admin")) {
+        if (player.getGameMode() == GameMode.CREATIVE || player.hasPermission("rpg.admin")) {
             return;
         }
         if (built(block) != null && !ObraItems.harvest(block.getType())

@@ -165,6 +165,7 @@ public final class ObraService {
         return work != null && work.placed && !(work.x == 0 && work.y == 0 && work.z == 0);
     }
 
+    /** Where the works of the player's towns are; whoever travels looks for the floor there, once it is loaded. */
     public List<WorkPoint> teleportPoints(Player player) {
         World w = world();
         if (!enabled() || w == null || player == null || state == null) {
@@ -184,15 +185,7 @@ public final class ObraService {
                 if (def == null) {
                     continue;
                 }
-                int safeY;
-                if (work.y > w.getMinHeight()
-                        && w.getBlockAt(work.x, work.y, work.z).isPassable()
-                        && w.getBlockAt(work.x, work.y + 1, work.z).isPassable()) {
-                    safeY = work.y;
-                } else {
-                    safeY = w.getHighestBlockYAt(work.x, work.z) + 1;
-                }
-                Location loc = new Location(w, work.x + 0.5, safeY, work.z + 0.5);
+                Location loc = new Location(w, work.x + 0.5, work.y, work.z + 0.5);
                 points.add(new WorkPoint(work.town, work.id, def.name(), def.icon(), loc, work.done, def.stages().size()));
             }
         }

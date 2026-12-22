@@ -9,6 +9,7 @@ import dev.daniel730.rpgserver.profile.PlayerProfile;
 import dev.daniel730.rpgserver.quest.Quest;
 import dev.daniel730.rpgserver.quest.QuestManager;
 import dev.daniel730.rpgserver.quest.QuestProgressSync;
+import dev.daniel730.rpgserver.world.SafeLanding;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Particle;
@@ -145,7 +146,8 @@ public final class PlayerHubListener implements Listener {
                 }
             }
             case OPEN_CIVS_MENU -> openCivsMenu(player, click.payload());
-            case TELEPORT_LOCATION -> teleportToLocation(player, holder.getTeleportTarget(slot), click.payload());
+            case TELEPORT_LOCATION -> teleportToLocation(player, holder.getTeleportTarget(slot),
+                    holder.isExactTarget(slot), click.payload());
             case WARP -> {
                 player.closeInventory();
                 if (plugin.getEssentialsHook() != null) {
@@ -220,12 +222,26 @@ public final class PlayerHubListener implements Listener {
         }
     }
 
-    private void teleportToLocation(Player player, Location target, String label) {
+    private void teleportToLocation(Player player, Location target, boolean exact, String label) {
         player.closeInventory();
         if (target == null || target.getWorld() == null) {
             plugin.getMessageUtil().send(player, "<red>Destino indisponível no momento.</red>");
             return;
         }
+        if (exact) {
+            travel(player, target, label);
+            return;
+        }
+        SafeLanding.near(target).whenComplete((spot, error) -> {
+            if (error != null) {
+                plugin.getMessageUtil().send(player, "<red>Não foi possível teleportar agora.</red>");
+            } else if (player.isOnline()) {
+                travel(player, spot, label);
+            }
+        });
+    }
+
+    private void travel(Player player, Location target, String label) {
         player.teleportAsync(target).whenComplete((ok, error) -> {
             if (error != null || !Boolean.TRUE.equals(ok)) {
                 plugin.getMessageUtil().send(player, "<red>Não foi possível teleportar agora.</red>");

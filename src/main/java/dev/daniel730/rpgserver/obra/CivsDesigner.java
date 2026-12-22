@@ -451,7 +451,7 @@ public final class CivsDesigner {
         if (draft.reform() && before != null) {
             return new Bill(List.of(), Map.of()); // already paid for
         }
-        Collection<ItemStack> reused = draft.old == null ? List.of() : before != null ? before.paid
+        Collection<ItemStack> reused = draft.old == null ? List.of() : before != null ? owed(before)
                 : CivsSalvage.drops(draft.old.at().getWorld(), draft.standing);
         Material free = draft.small == null ? draft.blueprint.icon() : Material.AIR; // the blueprint is that block
         List<ItemStack> available = new ArrayList<>(Arrays.asList(player.getInventory().getStorageContents()));
@@ -819,7 +819,7 @@ public final class CivsDesigner {
             Map<Long, Material> known = built.getOrDefault(job.world, Map.of());
             job.salvaged.addAll(CivsSalvage.drops(world, blocks.stream().filter(p -> known.get(
                     ObraBuilder.key(p.x(), p.y(), p.z())) != world.getBlockAt(p.x(), p.y(), p.z()).getType()).toList()));
-            before.paid.stream().filter(i -> draft.reform() || civs().blueprint(i, null) == null)
+            owed(before).stream().filter(i -> draft.reform() || civs().blueprint(i, null) == null)
                     .forEach(i -> job.reused.add(i.clone()));
             job.old = before.id;
         }
@@ -1201,6 +1201,9 @@ public final class CivsDesigner {
         }
         List<Pos> blocks = new ArrayList<>(model.blocks().keySet());
         blocks.add(new Pos(job.x, job.y, job.z));
+        List<ItemStack> owed = owed(job);
+        job.paid.clear();
+        job.paid.addAll(owed);
         job.contents.addAll(CivsSalvage.contents(mark.getWorld(), blocks));
         if (registered) {
             civs().removeBuilding(mark);
@@ -1215,6 +1218,15 @@ public final class CivsDesigner {
         }
         takeDown(job);
         return null;
+    }
+
+    /** What was paid, less the chests, furnaces and the like that somebody already broke off and kept. */
+    private List<ItemStack> owed(Job job) {
+        List<ItemStack> paid = new ArrayList<>(job.paid.stream().map(ItemStack::clone).toList());
+        World world = Bukkit.getWorld(job.world);
+        ObraModel model = world == null ? null : model(job);
+        return model == null ? paid : without(paid, new HashMap<>(CivsSalvage.kept(model.blocks(),
+                new Pos(job.x, job.y, job.z), p -> world.getType(p.x(), p.y(), p.z()))));
     }
 
     private void takeDown(Job job) {

@@ -18,7 +18,6 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.World;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -412,7 +411,7 @@ public final class PlayerHubGui {
         Location lobby = lobbyRaw.isBlank() ? null : NewcomerService.parsePoint(lobbyRaw);
         if (lobby != null && globalSlot <= globalEnd) {
             placeTeleportItem(holder, content, globalSlot++, Material.LANTERN, "Taverna dos Amigos",
-                    "<gray>Lobby inicial do servidor</gray>", lobby, messages);
+                    "<gray>Lobby inicial do servidor</gray>", lobby, true, messages);
         }
 
         if (plugin.getPortalService() != null) {
@@ -424,15 +423,15 @@ public final class PlayerHubGui {
                 if (target != null) {
                     archNames.add(dest.name().toLowerCase(Locale.ROOT));
                     placeTeleportItem(holder, content, globalSlot++, Material.LODESTONE, dest.name(),
-                            "<gray>Portal da Taverna</gray>", target, messages);
+                            "<gray>Portal da Taverna</gray>", target, true, messages);
                 }
             }
         }
 
-        Location bed = player.getRespawnLocation();
+        Location bed = player.getRespawnLocation(false); // checking the bed would load its chunk right now
         if (bed != null && globalSlot <= globalEnd) {
             placeTeleportItem(holder, content, globalSlot++, Material.RED_BED, "Cama / Respawn",
-                    "<gray>Seu ponto de renascimento</gray>", bed, messages);
+                    "<gray>Seu ponto de renascimento</gray>", bed, false, messages);
         }
 
         if (plugin.getCivsHook() != null && plugin.getCivsHook().isEnabled()) {
@@ -448,9 +447,8 @@ public final class PlayerHubGui {
                 }
                 Location center = town.center();
                 if (center != null && center.getWorld() != null) {
-                    Location safe = safeSurfaceLocation(center);
                     placeTeleportItem(holder, content, globalSlot++, Material.BELL, "Vila: " + town.name(),
-                            "<gray>Centro da sua vila</gray>", safe, messages);
+                            "<gray>Centro da sua vila</gray>", center, false, messages);
                 }
             }
         }
@@ -480,7 +478,7 @@ public final class PlayerHubGui {
                 }
                 String stages = "<gray>Etapas:</gray> <white>" + point.done() + "/" + point.total() + "</white>";
                 placeTeleportItem(holder, content, workSlot++, point.icon(), point.name(), stages,
-                        point.location(), messages);
+                        point.location(), false, messages);
             }
         }
 
@@ -500,11 +498,12 @@ public final class PlayerHubGui {
         }
     }
 
+    /** {@code exact}: somebody chose that very spot. Otherwise a floor is looked for there when the player travels. */
     private static void placeTeleportItem(PlayerHubHolder holder, List<GuiMotion.SlotItem> content,
                                           int slot, Material icon, String label, String subtitle,
-                                          Location target, MessageUtil messages) {
+                                          Location target, boolean exact, MessageUtil messages) {
         holder.mapAction(slot, PlayerHubHolder.HubClick.teleport(label));
-        holder.mapTeleport(slot, target);
+        holder.mapTeleport(slot, target, exact);
         String coords = "<dark_gray>" + target.getWorld().getName() + " • "
                 + target.getBlockX() + ", " + target.getBlockY() + ", " + target.getBlockZ() + "</dark_gray>";
         inventorySet(holder, content, slot, actionItem(icon != null ? icon : Material.COMPASS,
@@ -512,19 +511,6 @@ public final class PlayerHubGui {
                 List.of(messages.parse(subtitle),
                         messages.parse(coords),
                         messages.parse("<yellow>▶ Clique para viajar</yellow>")), true));
-    }
-
-    private static Location safeSurfaceLocation(Location loc) {
-        World world = loc.getWorld();
-        int x = loc.getBlockX();
-        int y = loc.getBlockY();
-        int z = loc.getBlockZ();
-        int safeY = (y > world.getMinHeight()
-                && world.getBlockAt(x, y, z).isPassable()
-                && world.getBlockAt(x, y + 1, z).isPassable())
-                ? y
-                : world.getHighestBlockYAt(x, z) + 1;
-        return new Location(world, x + 0.5, safeY, z + 0.5, loc.getYaw(), loc.getPitch());
     }
 
     private static String formatWarpName(String warp) {
