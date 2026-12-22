@@ -592,6 +592,45 @@ public final class CivsHook {
     /** A Civs building that already stands. */
     public record Building(String key, org.bukkit.Location at, int radiusX, int radiusY, int radiusZ) { }
 
+    /** Axis-aligned 3D bounds of a player-owned region or building. */
+    public record RegionBounds(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        public boolean contains(int x, int y, int z) {
+            return x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ;
+        }
+    }
+
+    /** Bounds of regions in {@code world} owned by {@code player} (or inside a town they own) within {@code maxDistance}. */
+    public List<RegionBounds> ownedRegionBounds(Player player, org.bukkit.World world, int maxDistance) {
+        if (!ensureCivsReady() || player == null || world == null) {
+            return List.of();
+        }
+        return withCivs(() -> {
+            List<RegionBounds> out = new ArrayList<>();
+            org.bukkit.Location origin = player.getLocation();
+            double maxSq = (double) maxDistance * maxDistance;
+            for (Region r : RegionManager.getInstance().getAllRegions()) {
+                org.bukkit.Location at = r.getLocation();
+                if (at == null || !world.equals(at.getWorld()) || !mayChange(player, r)) {
+                    continue;
+                }
+                Town town = TownManager.getInstance().getTownAt(at);
+                boolean ownsTown = town != null && town.getRawPeople().get(player.getUniqueId()) != null
+                        && town.getRawPeople().get(player.getUniqueId()).contains(Constants.OWNER);
+                if (!ownsTown && world.equals(origin.getWorld()) && at.distanceSquared(origin) > maxSq) {
+                    continue;
+                }
+                out.add(new RegionBounds(
+                        at.getBlockX() - r.getRadiusXN(),
+                        at.getBlockY() - r.getRadiusYN(),
+                        at.getBlockZ() - r.getRadiusZN(),
+                        at.getBlockX() + r.getRadiusXP(),
+                        at.getBlockY() + r.getRadiusYP(),
+                        at.getBlockZ() + r.getRadiusZP()));
+            }
+            return out;
+        }, List.of());
+    }
+
     /**
      * Buildings of the player, or of the town they own, closest first. {@code types}: only these Civs types or
      * groups, or null for any.

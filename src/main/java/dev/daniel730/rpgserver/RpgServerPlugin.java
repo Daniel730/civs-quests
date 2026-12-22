@@ -619,4 +619,16 @@ public final class RpgServerPlugin extends JavaPlugin {
     public LootTableService getLootTableService() {
         return lootTableService;
     }
+
+    public CivsDesigner getCivsDesigner() {
+        return civsDesigner;
+    }
+
+    public LightModeService getLightModeService() {
+        return lightModeService;
+    }
+
+    public TavernMusicService getTavernMusicService() {
+        return tavernMusicService;
+    }
 }

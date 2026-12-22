@@ -87,6 +87,25 @@ public final class LightModeService implements Listener, CommandExecutor, TabCom
         return player.getPersistentDataContainer().has(key, PersistentDataType.BYTE);
     }
 
+    /** Toggles light mode for the player and returns the new state (true = on). */
+    public boolean toggle(Player player) {
+        if (!featureEnabled()) {
+            player.sendMessage("§7O modo leve está desligado neste servidor.");
+            return isOn(player);
+        }
+        if (isOn(player)) {
+            player.getPersistentDataContainer().remove(key);
+            restore(player);
+            player.sendMessage("§eModo leve desligado. §7Você voltou a ver tudo.");
+            return false;
+        }
+        player.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) 1);
+        apply(player);
+        player.sendMessage("§aModo leve ligado. §7Você vê menos longe, sem chuva nem neve a cair, com menos "
+                + "partículas, e os NPCs e letreiros só aparecem de perto. Use §f/leve off §7para voltar.");
+        return true;
+    }
+
     private void apply(Player player) {
         hidden.computeIfAbsent(player.getUniqueId(), id -> new HashSet<>());
         applyView(player);

@@ -139,13 +139,47 @@ public final class PlayerHubListener implements Listener {
                 }
             }
             case OPEN_CIVS_MENU -> openCivsMenu(player, click.payload());
-            case COMMAND -> player.performCommand(stripSlash(click.payload()));
+            case COMMAND -> {
+                String cmd = stripSlash(click.payload());
+                player.closeInventory();
+                player.performCommand(cmd);
+            }
             case TOGGLE_NOTIFICATIONS -> {
                 plugin.getQuestFeedbackService().toggleNotifications(player);
                 PlayerHubGui.render(plugin, player, holder);
             }
             case TOGGLE_BOSSBAR -> {
                 plugin.getQuestFeedbackService().toggleBossBar(player);
+                PlayerHubGui.render(plugin, player, holder);
+            }
+            case TOGGLE_LIGHT_MODE -> {
+                if (plugin.getLightModeService() != null) {
+                    plugin.getLightModeService().toggle(player);
+                }
+                PlayerHubGui.render(plugin, player, holder);
+            }
+            case TOGGLE_MUSIC -> {
+                if (plugin.getTavernMusicService() != null) {
+                    plugin.getTavernMusicService().toggle(player);
+                }
+                PlayerHubGui.render(plugin, player, holder);
+            }
+            case TOGGLE_TERRAFORM -> {
+                if (plugin.getCivsDesigner() != null) {
+                    boolean next = !plugin.getCivsDesigner().prefersTerraform(player);
+                    plugin.getCivsDesigner().setPrefersTerraform(player, next);
+                    plugin.getMessageUtil().send(player, "<gold>Terraformação padrão:</gold> "
+                            + (next ? "<green>Ligada</green>" : "<red>Desligada</red>"));
+                }
+                PlayerHubGui.render(plugin, player, holder);
+            }
+            case TOGGLE_AUTOPATH -> {
+                if (plugin.getCivsDesigner() != null) {
+                    boolean next = !plugin.getCivsDesigner().prefersAutoPath(player);
+                    plugin.getCivsDesigner().setPrefersAutoPath(player, next);
+                    plugin.getMessageUtil().send(player, "<gold>Caminhos automáticos:</gold> "
+                            + (next ? "<green>Ligados</green>" : "<red>Desligados</red>"));
+                }
                 PlayerHubGui.render(plugin, player, holder);
             }
             case OPEN_JOURNAL -> {
