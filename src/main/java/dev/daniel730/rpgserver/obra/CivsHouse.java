@@ -65,6 +65,7 @@ final class CivsHouse {
         porches();
         mark();
         lights();
+        new CivsRelief(c, wings, owner, door).build();
         surroundings();
         furnish();
     }
@@ -106,7 +107,7 @@ final class CivsHouse {
     }
 
     private void compose() {
-        int reach = Math.min(r - overhang, 11);
+        int reach = Math.min(r - Math.max(overhang, r < 4 ? 0 : 1), 11); // room for what stands out of the walls
         switch (c.spec.key()) {
             case "mill" -> tower(reach, false);
             case "bell_tower" -> tower(reach, true);
@@ -1346,8 +1347,10 @@ final class CivsHouse {
                 }
                 for (int x = w.x0; x <= w.x1; x++) {
                     boolean post = posts.contains(x) && x != door.x();
+                    boolean thick = x == w.x0 || x == w.x1;
                     for (int y = 0; y < eave && post; y++) {
-                        c.set(x, y, w.z0, style == CivsStyle.PORTUGUES || style.flat() ? "@wall" : "@frame[axis=y]");
+                        c.set(x, y, w.z0, style == CivsStyle.PORTUGUES || style.flat() ? "@wall"
+                                : thick ? "@frame[axis=y]" : "@wood_fence");
                     }
                     if (!post && x != door.x() && style != CivsStyle.PORTUGUES) {
                         c.decorate(x, 0, w.z0, "@wood_fence");
