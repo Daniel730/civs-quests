@@ -245,6 +245,18 @@ public final class ObraListener implements Listener, TabExecutor {
             }
             return true;
         }
+        if (args.length > 0 && sender instanceof Player player && args[0].equalsIgnoreCase("spec")) {
+            if (!service.togglePlacementSpec(player)) {
+                player.sendMessage("§eVocê não está posicionando nenhuma construção.");
+            }
+            return true;
+        }
+        if (args.length > 1 && sender instanceof Player player && args[0].equalsIgnoreCase("pos")) {
+            if (!service.placementSpecAction(player, args[1])) {
+                player.sendMessage("§eUse: /obra pos <confirmar | girar | planta | sugestao>");
+            }
+            return true;
+        }
         if (args.length > 0 && sender instanceof Player player && designer.enabled() && designed(player, args)) {
             return true;
         }
@@ -389,10 +401,12 @@ public final class ObraListener implements Listener, TabExecutor {
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         boolean admin = sender.hasPermission("rpg.admin");
         List<String> options = switch (args.length) {
-            case 1 -> Stream.of("mestre", "caminhos", "cancelar", "pequenas", "modelos", "caixa", "desmontar", "admin")
+            case 1 -> Stream.of("mestre", "caminhos", "cancelar", "spec", "pos", "pequenas", "modelos", "caixa", "desmontar", "admin")
                     .filter(o -> o.equals("mestre") || o.equals("caminhos") || o.equals("cancelar")
+                            || o.equals("spec") || o.equals("pos")
                             || (o.equals("admin") ? admin : designer.enabled())).toList();
             case 2 -> args[0].equalsIgnoreCase("caminhos") ? List.of("conectar", "desfazer", "auto")
+                    : args[0].equalsIgnoreCase("pos") ? List.of("confirmar", "girar", "planta", "sugestao")
                     : admin ? List.of("por", "concluir", "desfazer", "end", "atualizar") : List.<String>of();
             case 3 -> !admin ? List.<String>of()
                     : args[1].equalsIgnoreCase("end") ? List.of("abrir", "fechar")

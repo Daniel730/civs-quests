@@ -58,12 +58,26 @@ final class ObraTerraform {
      * Inside the footprint every free column is leveled to {@code groundY}; outside it blends at a 1:1 slope.
      */
     static Plan plan(Rect footprint, int groundY, ObraTerrain terrain, int margin, int clearAbove) {
+        return plan(footprint, groundY, terrain, margin, clearAbove, false);
+    }
+
+    /**
+     * Plans cuts and fills across {@code footprint}. When {@code preserveCeiling} is true (mountain, ravine,
+     * or cave), only {@code [groundY + 1 .. groundY + clearAbove]} is excavated so the natural roof remains intact.
+     */
+    static Plan plan(Rect footprint, int groundY, ObraTerrain terrain, int margin, int clearAbove,
+                     boolean preserveCeiling) {
         Map<Pos, String> blocks = new LinkedHashMap<>();
         Map<Long, Integer> targetHeights = new LinkedHashMap<>();
         int filledDirt = 0;
 
-        for (int x = footprint.minX() - margin; x <= footprint.maxX() + margin; x++) {
-            for (int z = footprint.minZ() - margin; z <= footprint.maxZ() + margin; z++) {
+        int span = Math.max(footprint.maxX() - footprint.minX(), footprint.maxZ() - footprint.minZ());
+        int effMargin = preserveCeiling
+                ? Math.min(2, margin)
+                : Math.min(margin, Math.max(1, span / 2 + 1));
+
+        for (int x = footprint.minX() - effMargin; x <= footprint.maxX() + effMargin; x++) {
+            for (int z = footprint.minZ() - effMargin; z <= footprint.maxZ() + effMargin; z++) {
                 if (!terrain.inside(x, z) || terrain.taken(x, z)) {
                     continue;
                 }
@@ -73,9 +87,28 @@ final class ObraTerraform {
 
                 int natSurface = terrain.surface(x, z);
                 int natFloor = terrain.floor(x, z);
-                int targetY = (d == 0) ? groundY : Math.clamp(natSurface, groundY - d, groundY + d);
                 boolean changed = false;
 
+                if (preserveCeiling) {
+                    int cutTop = groundY + (d == 0 ? clearAbove : Math.min(4, clearAbove));
+                    for (int y = groundY + 1; y <= cutTop; y++) {
+                        blocks.put(new Pos(x, y, z), ObraGrid.AIR);
+                    }
+                    changed = true;
+                    if (natFloor < groundY) {
+                        int bottom = Math.max(natFloor + 1, groundY - MAX_FILL_DEPTH);
+                        for (int y = bottom; y <= groundY; y++) {
+                            blocks.put(new Pos(x, y, z), d > 0 ? "stone" : "dirt");
+                            if (d == 0) {
+                                filledDirt++;
+                            }
+                        }
+                    }
+                    targetHeights.put(columnKey(x, z), groundY);
+                    continue;
+                }
+
+                int targetY = (d == 0) ? groundY : Math.clamp(natSurface, groundY - d, groundY + d);
                 if (natSurface > targetY) {
                     int top = Math.max(natSurface + 4, d == 0 ? groundY + clearAbove : natSurface + 4);
                     for (int y = targetY + 1; y <= top; y++) {
@@ -98,6 +131,62 @@ final class ObraTerraform {
 
                 if (changed) {
                     targetHeights.put(columnKey(x, z), targetY);
+                }
+            }
+        }
+        return new Plan(blocks, filledDirt, targetHeights);
+    }
+
+    /**
+     * When {@code preserveCeiling} is true, inspects 3D world blocks directly inside
+     * {@code [groundY - MAX_FILL_DEPTH .. groundY + clearAbove]} so natural roofs above mountains/ravines
+     * are preserved untouched and only solid natural blocks inside the building volume are excavated.
+     */
+    static Plan planInWorld(Rect footprint, int groundY, World world, ObraTerrain terrain, int margin,
+                            int clearAbove, boolean preserveCeiling, Predicate<Block> replaceable) {
+        if (!preserveCeiling || world == null) {
+            return plan(footprint, groundY, terrain, margin, clearAbove, preserveCeiling);
+        }
+        Map<Pos, String> blocks = new LinkedHashMap<>();
+        Map<Long, Integer> targetHeights = new LinkedHashMap<>();
+        int filledDirt = 0;
+        int effMargin = Math.min(2, margin);
+
+        for (int x = footprint.minX() - effMargin; x <= footprint.maxX() + effMargin; x++) {
+            for (int z = footprint.minZ() - effMargin; z <= footprint.maxZ() + effMargin; z++) {
+                if (!terrain.inside(x, z) || terrain.taken(x, z)) {
+                    continue;
+                }
+                int dx = Math.max(0, Math.max(footprint.minX() - x, x - footprint.maxX()));
+                int dz = Math.max(0, Math.max(footprint.minZ() - z, z - footprint.maxZ()));
+                int d = Math.max(dx, dz);
+                boolean changed = false;
+
+                int cutTop = groundY + (d == 0 ? clearAbove : Math.min(4, clearAbove));
+                for (int y = groundY + 1; y <= cutTop; y++) {
+                    Block b = world.getBlockAt(x, y, z);
+                    if (!b.getType().isAir() && replaceable.test(b)) {
+                        blocks.put(new Pos(x, y, z), ObraGrid.AIR);
+                        changed = true;
+                    }
+                }
+
+                for (int y = groundY; y >= groundY - MAX_FILL_DEPTH; y--) {
+                    Block b = world.getBlockAt(x, y, z);
+                    if (!b.getType().isAir() && !b.isLiquid()) {
+                        break;
+                    }
+                    if (replaceable.test(b)) {
+                        blocks.put(new Pos(x, y, z), d > 0 ? "stone" : "dirt");
+                        if (d == 0) {
+                            filledDirt++;
+                        }
+                        changed = true;
+                    }
+                }
+
+                if (changed) {
+                    targetHeights.put(columnKey(x, z), groundY);
                 }
             }
         }

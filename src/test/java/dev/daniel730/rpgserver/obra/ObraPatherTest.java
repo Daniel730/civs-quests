@@ -93,4 +93,32 @@ public class ObraPatherTest {
         assertEquals(ObraPather.Style.DESERT, ObraPather.Style.forPalette("deserto"));
         assertEquals(ObraPather.Style.STONE, ObraPather.Style.forPalette("pedra"));
     }
+
+    @Test
+    public void continuesPastAdjacentRoadWhenStartingOnOne() {
+        ObraTerrain terrain = flat(20, 64);
+        for (int x = -10; x <= 10; x++) {
+            terrain.setRoad(x, 0, true);
+        }
+        List<Point> path = ObraPather.findPath(terrain, new Point(-8, 0), List.of(new Point(8, 0)), 40);
+        assertFalse(path.isEmpty());
+        Point last = path.getLast();
+        assertTrue("starting on a road must still reach the target building instead of stopping early",
+                Math.abs(last.x() - 8) + Math.abs(last.z()) <= 2);
+    }
+
+    @Test
+    public void routesUpTwoBlockStepAndPlacesSteppingBlock() {
+        ObraTerrain terrain = flat(12, 64);
+        for (int x = 0; x <= 12; x++) {
+            for (int z = -12; z <= 12; z++) {
+                terrain.set(x, z, 66, 66, false); // +2 step across the whole width
+            }
+        }
+        List<Point> path = ObraPather.findPath(terrain, new Point(-5, 0), List.of(new Point(5, 0)), 30);
+        assertFalse("dy == 2 should be traversable", path.isEmpty());
+        ObraModel model = ObraPather.pave(path, terrain, ObraPather.Style.VILLAGE, 0);
+        assertTrue("should place intermediate step block at y=65",
+                model.blocks().containsKey(new Pos(-1, 65, 0)));
+    }
 }

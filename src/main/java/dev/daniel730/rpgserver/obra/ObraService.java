@@ -606,9 +606,13 @@ public final class ObraService {
 
     /** Terrain around the town with everything that must be left alone marked as taken. */
     private void survey(TownSnapshot town, int radius, Work except, Consumer<ObraTerrain> then) {
+        survey(town, radius, except, null, then);
+    }
+
+    private void survey(TownSnapshot town, int radius, Work except, Integer referenceY, Consumer<ObraTerrain> then) {
         int cx = town.center().getBlockX();
         int cz = town.center().getBlockZ();
-        ObraTerrain.scan(plugin, world(), cx, cz, radius, terrain -> {
+        ObraTerrain.scan(plugin, world(), cx, cz, radius, referenceY, terrain -> {
             if (terrain != null) {
                 plugin.getCivsHook().regionRects(world()).forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
                 try {
@@ -680,7 +684,8 @@ public final class ObraService {
             int tolerance = work.terraform ? Math.max(obra.tolerance(), ObraTerraform.MAX_SPREAD) : obra.tolerance();
             placement.start(player, new ObraPlacement.Request(obra.name(), shape, s -> paint(work.palette, s),
                     new ObraPlacement.Area(terrain, town.center().getBlockX(), town.center().getBlockZ(),
-                            town.radius() + obra.beyond(), tolerance, "fica fora do anel aberto da vila"),
+                            town.radius() + obra.beyond(), tolerance, "fica fora do anel aberto da vila",
+                            work.terraform),
                     spots, suggestion, previous, at -> placed(player, work, obra, at)));
         });
     }
@@ -694,6 +699,14 @@ public final class ObraService {
         return placement.abandon(player);
     }
 
+    boolean togglePlacementSpec(Player player) {
+        return placement.toggleSpec(player);
+    }
+
+    boolean placementSpecAction(Player player, String action) {
+        return placement.specAction(player, action);
+    }
+
     /** Best places for the building in the town, computed away from the main thread. */
     void suggestions(Player player, Work work, ObraDefinition obra, Suggested then) {
         TownSnapshot town = town(work.town);
@@ -701,7 +714,7 @@ public final class ObraService {
             return;
         }
         plugin.getHudMessageService().show(player, Component.text("§6O mestre está medindo o terreno..."));
-        survey(town, town.radius() + obra.beyond() + 4, work, terrain -> {
+        survey(town, town.radius() + obra.beyond() + 4, work, player.getLocation().getBlockY(), terrain -> {
             if (terrain == null) {
                 return;
             }
@@ -712,9 +725,10 @@ public final class ObraService {
                 plugin.getLogger().warning("Obra " + obra.id() + ": " + e.getMessage());
                 return;
             }
+            int tolerance = work.terraform ? Math.max(obra.tolerance(), ObraTerraform.MAX_SPREAD) : obra.tolerance();
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 List<Spot> spots = shape.suggest(terrain, town.center().getBlockX(), town.center().getBlockZ(),
-                        town.radius() + obra.beyond(), town.radius(), obra.tolerance(), SUGGESTIONS);
+                        town.radius() + obra.beyond(), town.radius(), tolerance, SUGGESTIONS);
                 Bukkit.getScheduler().runTask(plugin, () -> then.accept(terrain, shape, spots));
             });
         });
@@ -946,13 +960,17 @@ public final class ObraService {
         ObraShape shape = ObraShape.of(builder.model(obra.model()));
         Spot at = spot(work);
         int reach = Math.max(shape.maxX() - shape.minX(), shape.maxZ() - shape.minZ()) / 2 + 3 + ObraTerraform.MARGIN;
-        ObraTerrain.scan(plugin, world(), work.x, work.z, reach, terrain -> {
+        ObraTerrain.scan(plugin, world(), work.x, work.z, reach, work.y - 1, terrain -> {
             try {
                 if (terrain == null) {
                     throw new IOException("terreno indisponível");
                 }
-                ObraTerraform.Plan tfPlan = ObraTerraform.plan(shape.rect(at), at.y() - 1, terrain,
-                        ObraTerraform.MARGIN, shape.maxY() + 4);
+                boolean preserveCeiling = ObraPlacement.hasCeiling(world(), work.x, work.y - 1, work.z);
+                ObraTerraform.Plan tfPlan = ObraTerraform.planInWorld(shape.rect(at), at.y() - 1, world(), terrain,
+                        ObraTerraform.MARGIN, shape.maxY() + 4, preserveCeiling,
+                        b -> ObraItems.natural(b.getType()) && built(b) == null
+                                && (designer == null || designer.built(b) == null)
+                                && !(plugin.getCivsHook() != null && plugin.getCivsHook().isInRegion(b.getLocation())));
                 tfPlan.targetHeights().forEach((k, targetY) ->
                         terrain.setGround(ObraTerraform.columnX(k), ObraTerraform.columnZ(k), targetY));
                 ObraModel model = shape.settled(at, s -> s, terrain, obra.base());
@@ -1055,7 +1073,8 @@ public final class ObraService {
             return;
         }
         int radius = ObraPather.DEFAULT_MAX_DISTANCE;
-        ObraTerrain.scan(plugin, targetWorld, start.x(), start.z(), radius + 4, terrain -> {
+        Integer refY = requester != null ? requester.getLocation().getBlockY() : null;
+        ObraTerrain.scan(plugin, targetWorld, start.x(), start.z(), radius + 4, refY, terrain -> {
             if (terrain == null) {
                 if (requester != null && requester.isOnline()) {
                     requester.sendMessage("§cNão deu para ler o terreno para traçar o caminho.");
@@ -1093,12 +1112,18 @@ public final class ObraService {
                         save();
                         Location ev = new Location(targetWorld, start.x() + 0.5,
                                 terrain.surface(start.x(), start.z()) + 1, start.z() + 0.5);
-                        builder.build(pathId, model, 0, targetWorld, Math.max(15, perTick()), ev, () -> {
-                            if (requester != null && requester.isOnline()) {
-                                requester.sendMessage("§a🛤 Caminho automático pronto (" + center.size()
-                                        + " blocos)! §7Desfaça com §f/obra caminhos desfazer§7.");
-                            }
-                        });
+                        builder.buildPath(pathId, model, targetWorld, Math.max(15, perTick()), ev,
+                                this::isPathReplaceable, changed -> {
+                                    if (requester != null && requester.isOnline()) {
+                                        if (changed > 0) {
+                                            requester.sendMessage("§a🛤 Caminho automático pronto (" + changed
+                                                    + " blocos alterados)! §7Desfaça com §f/obra caminhos desfazer§7.");
+                                        } else {
+                                            requester.sendMessage("§e🛤 Caminho já estava pavimentado ou bloqueado "
+                                                    + "por construções.");
+                                        }
+                                    }
+                                });
                     } catch (IOException e) {
                         plugin.getLogger().warning("Caminho automático " + pathId + ": " + e.getMessage());
                     }
@@ -1107,20 +1132,25 @@ public final class ObraService {
         });
     }
 
+    private boolean isPathReplaceable(Block b) {
+        return ObraItems.natural(b.getType()) && built(b) == null
+                && (designer == null || designer.built(b) == null);
+    }
+
     private List<ObraPather.Point> pathGoals(World targetWorld, String town, ObraPather.Point exclude) {
         List<ObraPather.Point> goals = new ArrayList<>();
         if (town != null && !town.isBlank()) {
             TownSnapshot snap = town(town);
             if (snap != null && snap.center().getWorld().equals(targetWorld)) {
                 ObraPather.Point center = new ObraPather.Point(snap.center().getBlockX(), snap.center().getBlockZ());
-                if (!center.equals(exclude)) {
+                if (Math.hypot(center.x() - exclude.x(), center.z() - exclude.z()) >= 6) {
                     goals.add(center);
                 }
             }
             Location masterLoc = master(town);
             if (masterLoc != null && masterLoc.getWorld().equals(targetWorld)) {
                 ObraPather.Point m = new ObraPather.Point(masterLoc.getBlockX(), masterLoc.getBlockZ());
-                if (!m.equals(exclude)) {
+                if (Math.hypot(m.x() - exclude.x(), m.z() - exclude.z()) >= 6) {
                     goals.add(m);
                 }
             }
@@ -1128,7 +1158,7 @@ public final class ObraService {
                 ObraDefinition o = obra(w.id);
                 if (o != null && w.placed && !o.wall()) {
                     ObraPather.Point p = new ObraPather.Point(w.x, w.z);
-                    if (Math.hypot(p.x() - exclude.x(), p.z() - exclude.z()) >= 4) {
+                    if (Math.hypot(p.x() - exclude.x(), p.z() - exclude.z()) >= 6) {
                         goals.add(p);
                     }
                 }
