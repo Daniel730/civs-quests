@@ -23,8 +23,11 @@ final class CivsArchitect {
     static Design draw(CivsSpec spec, CivsStyle style, CivsLook look, long plan) {
         CivsCanvas c = new CivsCanvas(spec, style, look, plan);
         boolean house = isHouse(spec);
+        boolean green = CivsGreens.draws(spec);
         if (house) {
             new CivsHouse(c).build();
+        } else if (green) {
+            new CivsGreens(c, plan).build();
         } else {
             new CivsGrounds(c).build();
         }
@@ -33,7 +36,9 @@ final class CivsArchitect {
         if (house) {
             CivsHouse.rug(c);
         }
-        c.set(0, c.centerY, 0, CivsNeeds.dressed(spec.icon()));
+        if (!green) {
+            c.set(0, c.centerY, 0, CivsNeeds.dressed(spec.icon()));
+        }
         Map<Pos, String> plain = new HashMap<>();
         c.grid.blocks.forEach((p, s) -> plain.put(p, look.block(s)));
         c.grid.blocks.clear();

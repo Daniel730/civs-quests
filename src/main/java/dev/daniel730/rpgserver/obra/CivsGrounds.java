@@ -4,11 +4,15 @@ import dev.daniel730.rpgserver.obra.CivsCanvas.Spot;
 import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
 /** Draws what is not a house: farms, pens, orchards, market stalls, quarries, graveyards and monuments. */
 final class CivsGrounds {
+
+    /** Kitchen garden of a town: a bit of everything and a shed at the back. */
+    private static final String KITCHEN_GARDEN = "@horta";
 
     private final CivsCanvas c;
     private final CivsStyle style;
@@ -26,7 +30,7 @@ final class CivsGrounds {
         String key = spec.key();
         if (r <= 3 && spec.amount("white_wool") >= 10 && spec.amount("oak_fence") > 0) {
             stall();
-        } else if (spec.asks("oak_fence_gate")) {
+        } else if (spec.asks("oak_fence_gate") || key.equals(KITCHEN_GARDEN)) {
             field();
         } else if (spec.amount("iron_bars") >= 20 && spec.asks("cobblestone_wall")) {
             graves();
@@ -104,7 +108,13 @@ final class CivsGrounds {
         String crop = crop();
         String log = asked("_log", "_stem");
         if (crop != null) {
-            sow(half, crop);
+            sow(half, half, List.of(crop));
+        } else if (spec.key().equals(KITCHEN_GARDEN)) {
+            List<String> crops = new ArrayList<>(List.of("wheat[age=7]", "carrots[age=7]", "potatoes[age=7]",
+                    "beetroots[age=3]"));
+            Collections.shuffle(crops, c.random);
+            shelter(half);
+            sow(half, half - (half > 4 ? 3 : 2), crops);
         } else if (spec.key().equals("greenhouse")) {
             glasshouse(half);
         } else if (log != null) {
@@ -251,14 +261,16 @@ final class CivsGrounds {
         }
     }
 
-    private void sow(int half, String crop) {
+    /** Beds with their water up to row {@code to}; each corner of the field gets its own crop when there are many. */
+    private void sow(int half, int to, List<String> crops) {
         boolean cross = c.chance(.5);
         for (int x = 1 - half; x < half; x++) {
-            for (int z = 1 - half; z < half; z++) {
+            for (int z = 1 - half; z < to; z++) {
                 if (x == 0 && z <= 0) {
                     continue;
                 }
                 boolean canal = cross ? z == 0 : Math.abs(x) == 2 && Math.floorMod(z, 3) == 1;
+                String crop = crops.get(((x > 0 ? 1 : 0) + (z > -half / 2 ? 2 : 0)) % crops.size());
                 if (canal) {
                     c.set(x, -1, z, "water");
                     if (Math.floorMod(x + z, 3) == 0) {
@@ -272,7 +284,7 @@ final class CivsGrounds {
             }
         }
         if (half >= 4) {
-            scarecrow(c.chance(.5) ? half - 1 : 1 - half, half - 1);
+            scarecrow(c.chance(.5) ? half - 1 : 1 - half, to - 1);
         }
     }
 

@@ -631,8 +631,8 @@ public final class ObraService {
         int missing = stage.missing(key, work.paid);
         int taken = ObraItems.take(player, key, missing);
         if (taken == 0) {
-            player.sendMessage(missing == 0 ? "§aIsso já está completo."
-                    : "§eVocê não tem: §f" + ObraItems.label(key) + "§e.");
+            player.sendMessage(missing == 0 ? Component.text("§aIsso já está completo.")
+                    : Component.text("§eVocê não tem: ").append(ObraItems.name(key)));
             return;
         }
         contribute(player, work, obra, key, taken);
@@ -683,8 +683,8 @@ public final class ObraService {
         work.helpers.merge(id, stage.weight(key, amount), Double::sum);
         state.book(work.town).helped.merge(id, stage.weight(key, amount), Double::sum);
         state.markDirty();
-        player.sendActionBar(Component.text("§6" + obra.name() + " §7• §f" + ObraItems.label(key) + " §e"
-                + work.paid.get(key) + "/" + stage.needs().get(key)));
+        player.sendActionBar(Component.text("§6" + obra.name() + " §7• ").append(ObraItems.name(key))
+                .append(Component.text(" §e" + work.paid.get(key) + "/" + stage.needs().get(key))));
         if (key.equals(ObraDefinition.HUNT)) {
             player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.4f, 1.4f);
         } else {
@@ -1103,13 +1103,25 @@ public final class ObraService {
         Map<String, ObraPeople.Sign> signs = new LinkedHashMap<>();
         for (Work work : state.all()) {
             ObraDefinition obra = obra(work.id);
-            Location at = obra == null || obra.label() == null || !finished(work.town, obra) ? null
-                    : point(work, obra, obra.label().at());
-            if (at != null) {
-                signs.put(work.key(), new ObraPeople.Sign(obra.label(), at));
+            if (obra == null || work.done == 0) {
+                continue;
+            }
+            if (work.done >= obra.base()) {
+                sign(signs, work.key(), work, obra, obra.label());
+            }
+            for (int i = 0; i < Math.min(work.done, obra.stages().size()); i++) {
+                sign(signs, work.key() + "#" + i, work, obra, obra.stages().get(i).label());
             }
         }
         people.label(world(), signs);
+    }
+
+    private void sign(Map<String, ObraPeople.Sign> signs, String key, Work work, ObraDefinition obra,
+                      ObraDefinition.Label label) {
+        Location at = label == null ? null : point(work, obra, label.at());
+        if (at != null) {
+            signs.put(key, new ObraPeople.Sign(label, at));
+        }
     }
 
     void moveMaster(String town, Location to) {

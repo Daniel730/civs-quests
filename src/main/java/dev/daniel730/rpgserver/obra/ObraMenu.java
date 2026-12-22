@@ -3,6 +3,7 @@ package dev.daniel730.rpgserver.obra;
 import dev.daniel730.rpgserver.obra.ObraDefinition.Stage;
 import dev.daniel730.rpgserver.obra.ObraState.Work;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -334,8 +335,8 @@ final class ObraMenu {
                     default -> "§7Clique para entregar o que você tem.";
                 });
             }
-            ItemStack icon = item(done ? Material.LIME_DYE : ObraItems.icon(key),
-                    "§e" + ObraItems.label(key), lore);
+            ItemStack icon = item(done ? Material.LIME_DYE : ObraItems.icon(key), "", lore);
+            icon.editMeta(m -> m.displayName(text("").append(ObraItems.name(key).color(NamedTextColor.YELLOW))));
             button(holder, slot++, icon, shift -> {
                 if (key.equals(ObraDefinition.COINS)) {
                     service.deliverCoins(player, work, obra, shift ? Integer.MAX_VALUE : 100);

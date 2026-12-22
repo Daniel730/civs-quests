@@ -18,7 +18,8 @@ final class ObraGrid {
             "beetroots", "water", "lava", "campfire", "cauldron", AIR, "slab", "trapdoor", "door", "potted", "banner",
             "ladder", "_bed", "cocoa", "bush", "sign", "leaves", "chest", "candle", "bell", "rail", "vine", "allium",
             "orchid", "bluet", "daisy", "lily", "torch", "button", "pressure_plate", "redstone_wire", "brewing",
-            "anvil", "lectern", "grindstone", "cactus", "sugar_cane", "sapling", "enchanting", "petals");
+            "anvil", "lectern", "grindstone", "cactus", "sugar_cane", "sapling", "enchanting", "petals", "short_grass",
+            "fern", "cluster", "azalea");
 
     record Pos(int x, int y, int z) {
     }

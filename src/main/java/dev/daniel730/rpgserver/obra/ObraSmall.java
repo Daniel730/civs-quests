@@ -58,20 +58,25 @@ record ObraSmall(String id, String name, Material icon, String about, int radius
             items.getKeys(false).forEach(k -> price.add(Map.entry(Arrays.stream(Material.values())
                     .filter(m -> !m.isLegacy() && m.isItem() && ObraItems.matches(k.toUpperCase(Locale.ROOT), m))
                     .collect(Collectors.toCollection(LinkedHashSet::new)), items.getInt(k))));
-            List<CivsSpec.Need> holds = new ArrayList<>();
-            ConfigurationSection h = ObraDefinition.section(s, "holds");
-            h.getKeys(false).forEach(k -> holds.add(new CivsSpec.Need(Set.of(k), h.getInt(k))));
             List<Npc> people = s.getMapList("people").stream()
                     .map(raw -> Npc.parse(new MemoryConfiguration().createSection("p", raw))).toList();
-            int radius = s.getInt("radius", 4);
             Material icon = Material.matchMaterial(s.getString("icon", "BRICKS"));
             out.put(id, new ObraSmall(id, s.getString("name", id), icon == null ? Material.BRICKS : icon,
-                    s.getString("about", ""), radius, s.getString("role", ""), s.getString("title", ""), people,
-                    s.getInt("calm"), s.getInt("heals"),
-                    s.getInt("max", 8), s.getBoolean("counts", true), s.getInt("coins"), price,
-                    new CivsSpec(MARK + id, s.getString("mark", "barrel"), radius, s.getInt("height", radius + 2),
-                            holds)));
+                    s.getString("about", ""), s.getInt("radius", 4), s.getString("role", ""), s.getString("title", ""),
+                    people, s.getInt("calm"), s.getInt("heals"), s.getInt("max", 8), s.getBoolean("counts", true),
+                    s.getInt("coins"), price, spec(id, s)));
         }
         return out;
+    }
+
+    /** Size and furniture; a name such as "_door" stands for every block that ends like it. */
+    static CivsSpec spec(String id, ConfigurationSection s) {
+        List<CivsSpec.Need> holds = new ArrayList<>();
+        ConfigurationSection h = ObraDefinition.section(s, "holds");
+        h.getKeys(false).forEach(k -> holds.add(new CivsSpec.Need(!k.startsWith("_") ? Set.of(k)
+                : Arrays.stream(Material.values()).filter(m -> !m.isLegacy()).map(m -> m.name().toLowerCase(Locale.ROOT))
+                        .filter(n -> n.endsWith(k)).collect(Collectors.toSet()), h.getInt(k))));
+        int radius = s.getInt("radius", 4);
+        return new CivsSpec(MARK + id, s.getString("mark", "barrel"), radius, s.getInt("height", radius + 2), holds);
     }
 }

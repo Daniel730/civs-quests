@@ -12,6 +12,7 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.World;
+import org.bukkit.entity.Cat;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
@@ -37,6 +38,9 @@ import java.util.Set;
 
 /** Whoever works in the towns' buildings, one body for each and always in place, and the signs of the buildings. */
 final class ObraPeople {
+
+    /** Profession of somebody who prefers to be a black cat. */
+    private static final String CAT = "cat";
 
     private static final double SEES = 7;
 
@@ -96,7 +100,7 @@ final class ObraPeople {
         everybody.forEach(p -> expected.put(p.tag(), p));
         known = expected;
         bodies.clear();
-        for (Entity entity : world.getEntitiesByClasses(Villager.class, Mannequin.class)) {
+        for (Entity entity : world.getEntitiesByClasses(Villager.class, Mannequin.class, Cat.class)) {
             String tag = tag(entity);
             if (tag == null) {
                 continue;
@@ -112,7 +116,8 @@ final class ObraPeople {
         }
         for (Person person : expected.values()) {
             if (!bodies.containsKey(person.tag()) && loaded(person.at())) {
-                bodies.put(person.tag(), person.outfit() == null ? villager(person) : figure(person));
+                bodies.put(person.tag(), person.outfit() != null ? figure(person)
+                        : person.profession().equalsIgnoreCase(CAT) ? cat(person) : villager(person));
             }
         }
     }
@@ -132,6 +137,16 @@ final class ObraPeople {
             }
             v.setVillagerLevel(5);
             settle(v, person);
+        });
+    }
+
+    private Cat cat(Person person) {
+        return person.at().getWorld().spawn(person.at(), Cat.class, c -> {
+            c.setAI(false);
+            c.setAdult();
+            c.setCatType(Cat.Type.ALL_BLACK);
+            c.setSitting(true);
+            settle(c, person);
         });
     }
 

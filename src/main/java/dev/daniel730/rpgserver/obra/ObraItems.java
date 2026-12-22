@@ -1,5 +1,6 @@
 package dev.daniel730.rpgserver.obra;
 
+import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.entity.Player;
@@ -98,6 +99,7 @@ final class ObraItems {
             case "FLOWERS" -> Material.POPPY;
             case "GLASS" -> Material.GLASS;
             case "STONE" -> Material.COBBLESTONE;
+            case "SAND" -> Material.SAND;
             case "FOOD" -> Material.BREAD;
             default -> {
                 Material m = Material.matchMaterial(key);
@@ -106,8 +108,9 @@ final class ObraItems {
         };
     }
 
-    static String label(String key) {
-        return switch (key) {
+    /** What players read; plain materials keep the game's own name, so everybody reads it in their language. */
+    static Component name(String key) {
+        String name = switch (key) {
             case ObraDefinition.COINS -> "Moedas";
             case ObraDefinition.HUNT -> "Monstros derrotados";
             case "LOGS" -> "Troncos (qualquer madeira)";
@@ -118,11 +121,9 @@ final class ObraItems {
             case "SAND" -> "Areia";
             case "STONE" -> "Pedra (pedregulho, pedra, andesito, ardósia...)";
             case "FOOD" -> "Comida (carne, peixe, pão, trigo, legumes)";
-            case "IRON_INGOT" -> "Barra de ferro";
-            case "GOLD_INGOT" -> "Barra de ouro";
-            case "WHEAT_SEEDS" -> "Sementes de trigo";
-            default -> key.toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+            default -> null;
         };
+        return name != null ? Component.text(name) : Component.translatable(icon(key).translationKey());
     }
 
     /** Ground and plants: in a finished building they still give what they always give. */

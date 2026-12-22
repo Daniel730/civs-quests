@@ -7,6 +7,7 @@ import dev.daniel730.rpgserver.obra.ObraMenu.Holder;
 import dev.daniel730.rpgserver.obra.ObraPeople.Person;
 import dev.daniel730.rpgserver.obra.ObraState.Book;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -225,7 +226,7 @@ final class ObraFolk {
         lore.add(have >= amount ? "§8Clique para entregar" : "§8Traga tudo de uma vez");
         ItemStack icon = goods(ObraItems.icon(wanted), amount, lore);
         if (ObraItems.group(wanted)) {
-            icon.editMeta(m -> m.displayName(text("§e" + ObraItems.label(wanted))));
+            icon.editMeta(m -> m.displayName(text("").append(ObraItems.name(wanted).color(NamedTextColor.YELLOW))));
         }
         button(holder, slot, icon, shift -> {
             if (daily.did(player, key)) {
@@ -331,7 +332,7 @@ final class ObraFolk {
         ConfigurationSection c = section("feast");
         Book book = service.book(person.town());
         Holder holder = open(person, 27, Material.CAKE);
-        List<String> lore = new ArrayList<>(List.of("§7Toda a gente de " + person.town() + " ganha:"));
+        List<String> lore = new ArrayList<>(List.of("§7Todos de " + person.town() + " ganham:"));
         String effects = String.join(",", c.getStringList("effects"));
         lore.addAll(effectLines(effects));
         if (ObraDaily.today().equals(book.days.get("banquete"))) {
@@ -656,7 +657,7 @@ final class ObraFolk {
         String key = "cesta:" + person.place();
         TownSnapshot town = service.town(person.town());
         if (town == null || !town.members().contains(player.getUniqueId())) {
-            say(player, person, "A colheita daqui é para a gente de " + person.town() + ".");
+            say(player, person, "A colheita daqui é para quem é de " + person.town() + ".");
         } else if (daily.did(player, key)) {
             say(player, person, "Já dei a sua cesta de hoje. A terra também descansa!");
         } else {
