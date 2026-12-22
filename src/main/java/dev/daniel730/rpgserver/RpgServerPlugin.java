@@ -58,6 +58,8 @@ import dev.daniel730.rpgserver.obra.CivsDesignerListener;
 import dev.daniel730.rpgserver.obra.ObraListener;
 import dev.daniel730.rpgserver.obra.ObraPlacement;
 import dev.daniel730.rpgserver.obra.ObraService;
+import dev.daniel730.rpgserver.storage.StorageCommand;
+import dev.daniel730.rpgserver.storage.VillageStorageService;
 import dev.daniel730.rpgserver.tracker.TrackerCommand;
 import dev.daniel730.rpgserver.tracker.WaypointTrackerService;
 import dev.daniel730.rpgserver.util.MessageUtil;
@@ -112,6 +114,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private LightModeService lightModeService;
     private TavernMusicService tavernMusicService;
     private WaypointTrackerService waypointTrackerService;
+    private VillageStorageService villageStorageService;
     private NewcomerService newcomerService;
     private PortalService portalService;
     private ObraService obraService;
@@ -242,6 +245,15 @@ public final class RpgServerPlugin extends JavaPlugin {
             getCommand("rastrear").setTabCompleter(trackerCommand);
         }
         waypointTrackerService.start();
+        villageStorageService = new VillageStorageService(this);
+        getServer().getPluginManager().registerEvents(villageStorageService, this);
+        if (getCommand("baus") != null) {
+            StorageCommand storageCommand = new StorageCommand(villageStorageService);
+            getCommand("baus").setExecutor(storageCommand);
+            getCommand("baus").setTabCompleter(storageCommand);
+        }
+        villageStorageService.recover();
+        villageStorageService.start();
         newcomerService = new NewcomerService(this);
         getServer().getPluginManager().registerEvents(newcomerService, this);
         newcomerService.start();
@@ -331,6 +343,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         }
         if (waypointTrackerService != null) {
             waypointTrackerService.stop();
+        }
+        if (villageStorageService != null) {
+            villageStorageService.stop();
         }
         if (obraService != null) {
             obraService.stop();
@@ -422,6 +437,7 @@ public final class RpgServerPlugin extends JavaPlugin {
             if (tavernMusicService != null) {
                 tavernMusicService.start();
             }
+            villageStorageService.start();
             newcomerService.start();
             portalService.reload();
             foodService.start();
@@ -650,5 +666,9 @@ public final class RpgServerPlugin extends JavaPlugin {
 
     public TavernMusicService getTavernMusicService() {
         return tavernMusicService;
+    }
+
+    public VillageStorageService getVillageStorageService() {
+        return villageStorageService;
     }
 }
