@@ -49,6 +49,8 @@ final class CivsJobs {
         double coins;
         /** Part of the price that came out of the town's bank, and goes back there. */
         double help;
+        /** Name of its files (blocks and the ground under it); another one at each place it moves to. */
+        String site;
         final List<ItemStack> paid = new ArrayList<>();       // the blueprint and the blocks delivered
         final List<ItemStack> reused = new ArrayList<>();     // went from the building that stood there into this one
         final List<ItemStack> salvaged = new ArrayList<>();   // left over from it
@@ -58,6 +60,20 @@ final class CivsJobs {
             this.id = id;
             this.player = player;
             this.type = type;
+            this.site = id;
+        }
+
+        Place place() {
+            return new Place(site, x, y, z, turns, post);
+        }
+
+        void place(Place to) {
+            site = to.site;
+            x = to.x;
+            y = to.y;
+            z = to.z;
+            turns = to.turns;
+            post = to.post;
         }
 
         boolean at(Location block) {
@@ -70,12 +86,90 @@ final class CivsJobs {
         }
     }
 
+    /** Where a building stands: its files, the block that marks it, its turns and where its resident waits. */
+    record Place(String site, int x, int y, int z, int turns, String post) {
+        private String text() {
+            return String.join(";", site, "" + x, "" + y, "" + z, "" + turns, post == null ? "" : post);
+        }
+
+        private static Place parse(String text) {
+            String[] p = text.split(";", -1);
+            return new Place(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]),
+                    Integer.parseInt(p[4]), p[5].isEmpty() ? null : p[5]);
+        }
+    }
+
+    /** A finished building that went somewhere else. */
+    static final class Move {
+        /** The new place is being prepared; the building still stands in the old one. */
+        static final String PREPARING = "preparar";
+        /** The building is in the new place; the old one is being given back to nature. */
+        static final String CLEANING = "limpar";
+
+        final String batch;
+        final String job;
+        final Place from;
+        Place to;
+        String phase;
+        /** Beds by position "x,y,z", for the players who sleep there and are away. */
+        final Map<String, String> beds = new LinkedHashMap<>();
+
+        Move(String batch, String job, Place from, Place to) {
+            this.batch = batch;
+            this.job = job;
+            this.from = from;
+            this.to = to;
+        }
+    }
+
+    /** One building of a plan that still has to go to {@code x}, {@code z}. */
+    record Next(String job, int x, int z, int turns) {
+        private static Next parse(String text) {
+            String[] p = text.split(";");
+            return new Next(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]));
+        }
+
+        private String text() {
+            return String.join(";", job, "" + x, "" + z, "" + turns);
+        }
+    }
+
+    /** Moves made together, which are undone together, and the roads taken away and made for them. */
+    static final class Batch {
+        /** What it is doing, in this order; null when it is over. */
+        static final String CLEARING = "tirar-caminhos";
+        static final String MOVING = "mudar";
+        static final String PAVING = "caminhos";
+        static final String UNDOING = "desfazer";
+
+        final String id;
+        final String town;
+        final UUID player;
+        final long when;
+        String stage;
+        final List<Next> todo = new ArrayList<>();
+        /** Kinds of great building that got room in it. */
+        final List<String> lots = new ArrayList<>();
+        final List<String> oldRoads = new ArrayList<>();
+        final List<String> newRoads = new ArrayList<>();
+
+        Batch(String id, String town, UUID player, long when) {
+            this.id = id;
+            this.town = town;
+            this.player = player;
+            this.when = when;
+        }
+    }
+
     static final String WORK = "obra";       // blocks being placed
     static final String BUILT = "pronta";    // waiting for the player, to be registered in Civs
     static final String READY = "entregue";  // registered; taking it down gives everything back
     static final String UNDO = "desfazer";   // blocks being taken back
 
     private final File file;
+    /** Oldest first. */
+    final List<Move> moves = new ArrayList<>();
+    final Map<String, Batch> batches = new LinkedHashMap<>();
     final Map<String, Job> jobs = new LinkedHashMap<>();
     /** Things that did not fit in somebody's inventory. */
     final Map<UUID, List<ItemStack>> crates = new LinkedHashMap<>();
@@ -97,6 +191,29 @@ final class CivsJobs {
         ConfigurationSection boxes = y.getConfigurationSection("crates");
         if (boxes != null) {
             boxes.getKeys(false).forEach(id -> crates.put(UUID.fromString(id), items(boxes, id)));
+        }
+        ConfigurationSection groups = y.getConfigurationSection("batches");
+        if (groups != null) {
+            for (String id : groups.getKeys(false)) {
+                ConfigurationSection s = groups.getConfigurationSection(id);
+                Batch batch = new Batch(id, s.getString("town"), UUID.fromString(s.getString("player")),
+                        s.getLong("when"));
+                batch.stage = s.getString("stage");
+                s.getStringList("todo").forEach(t -> batch.todo.add(Next.parse(t)));
+                batch.lots.addAll(s.getStringList("lots"));
+                batch.oldRoads.addAll(s.getStringList("old-roads"));
+                batch.newRoads.addAll(s.getStringList("new-roads"));
+                batches.put(id, batch);
+            }
+        }
+        for (Map<?, ?> m : y.getMapList("moves")) {
+            Move move = new Move((String) m.get("batch"), (String) m.get("job"), Place.parse((String) m.get("from")),
+                    Place.parse((String) m.get("to")));
+            move.phase = (String) m.get("phase");
+            if (m.get("beds") instanceof Map<?, ?> beds) {
+                beds.forEach((a, b) -> move.beds.put((String) a, (String) b));
+            }
+            moves.add(move);
         }
     }
 
@@ -122,6 +239,7 @@ final class CivsJobs {
         job.town = s.getString("town");
         job.who = s.getString("who");
         job.post = s.getString("post");
+        job.site = s.getString("site", id);
         job.stage = s.getString("stage", WORK);
         job.coins = s.getDouble("coins");
         job.help = s.getDouble("help");
@@ -168,6 +286,7 @@ final class CivsJobs {
             s.set("town", job.town);
             s.set("who", job.who);
             s.set("post", job.post);
+            s.set("site", job.site.equals(job.id) ? null : job.site);
             s.set("stage", job.stage);
             s.set("coins", job.coins);
             s.set("help", job.help);
@@ -177,6 +296,33 @@ final class CivsJobs {
             s.set("contents", List.copyOf(job.contents));
         }
         crates.forEach((id, items) -> y.set("crates." + id, items.isEmpty() ? null : List.copyOf(items)));
+        for (Batch batch : batches.values()) {
+            ConfigurationSection s = y.createSection("batches." + batch.id);
+            s.set("town", batch.town);
+            s.set("player", batch.player.toString());
+            s.set("when", batch.when);
+            s.set("stage", batch.stage);
+            s.set("todo", batch.todo.stream().map(Next::text).toList());
+            s.set("lots", List.copyOf(batch.lots));
+            s.set("old-roads", List.copyOf(batch.oldRoads));
+            s.set("new-roads", List.copyOf(batch.newRoads));
+        }
+        List<Map<String, Object>> all = new ArrayList<>();
+        for (Move move : moves) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("batch", move.batch);
+            m.put("job", move.job);
+            m.put("from", move.from.text());
+            m.put("to", move.to.text());
+            if (move.phase != null) {
+                m.put("phase", move.phase);
+            }
+            if (!move.beds.isEmpty()) {
+                m.put("beds", new LinkedHashMap<>(move.beds));
+            }
+            all.add(m);
+        }
+        y.set("moves", all.isEmpty() ? null : all);
         y.save(file);
     }
 }

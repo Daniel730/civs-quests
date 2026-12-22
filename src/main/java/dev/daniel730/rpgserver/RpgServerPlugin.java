@@ -648,6 +648,10 @@ public final class RpgServerPlugin extends JavaPlugin {
         return obraService;
     }
 
+    public PortalService getPortalService() {
+        return portalService;
+    }
+
     public FoodService getFoodService() {
         return foodService;
     }

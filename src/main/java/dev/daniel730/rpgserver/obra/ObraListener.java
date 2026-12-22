@@ -32,6 +32,7 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -113,6 +114,11 @@ public final class ObraListener implements Listener, TabExecutor {
         if (effects != null) {
             service.applyEffects(event.getPlayer(), Arrays.asList(effects.split(",")), 0);
         }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        menu.forget(event.getPlayer());
     }
 
     // ---- progress -----------------------------------------------------------
@@ -329,6 +335,8 @@ public final class ObraListener implements Listener, TabExecutor {
                 player.sendMessage(moveMaster(player));
             } else if (args.length > 0 && args[0].equalsIgnoreCase("caminhos")) {
                 caminhos(player, town, args);
+            } else if (args.length > 0 && args[0].equalsIgnoreCase("reorganizar") && designer.enabled()) {
+                menu.tidy(player, town, args.length > 1 ? args[1] : "");
             } else if (args.length > 0 && args[0].equalsIgnoreCase("pequenas") && designer.enabled()) {
                 menu.openSmall(player, town);
             } else {
@@ -470,11 +478,12 @@ public final class ObraListener implements Listener, TabExecutor {
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         boolean admin = sender.hasPermission("rpg.admin");
         List<String> options = switch (args.length) {
-            case 1 -> Stream.of("mestre", "caminhos", "cancelar", "spec", "pos", "pequenas", "modelos", "caixa", "desmontar", "admin")
+            case 1 -> Stream.of("mestre", "caminhos", "cancelar", "spec", "pos", "pequenas", "modelos", "reorganizar", "caixa", "desmontar", "admin")
                     .filter(o -> o.equals("mestre") || o.equals("caminhos") || o.equals("cancelar")
                             || o.equals("spec") || o.equals("pos")
                             || (o.equals("admin") ? admin : designer.enabled())).toList();
             case 2 -> args[0].equalsIgnoreCase("caminhos") ? List.of("conectar", "desfazer", "auto")
+                    : args[0].equalsIgnoreCase("reorganizar") ? List.of("plano", "desfazer")
                     : args[0].equalsIgnoreCase("pos") ? List.of("confirmar", "girar", "planta", "sugestao")
                     : admin ? List.of("por", "concluir", "desfazer", "end", "atualizar") : List.<String>of();
             case 3 -> !admin ? List.<String>of()
