@@ -189,7 +189,7 @@ final class ObraArena implements Listener {
         List<ConfigurationSection> waves = fight.waves;
         if (!fight.fighting) {
             if (--fight.clock > 0) {
-                players(fight).forEach(p -> p.sendActionBar(Component.text(fight.over ? "§6Voltando em "
+                players(fight).forEach(p -> plugin.getHudMessageService().show(p, Component.text(fight.over ? "§6Voltando em "
                         + fight.clock : "§e" + waves.get(fight.wave).getString("name") + " em " + fight.clock)));
             } else if (fight.over) {
                 close(fight);
@@ -228,7 +228,7 @@ final class ObraArena implements Listener {
         String status = "§6" + waves.get(fight.wave - 1).getString("name") + " §7• §fonda " + fight.wave + "/"
                 + waves.size() + " §7• §c" + fight.monsters.size() + (fight.monsters.size() == 1 ? " inimigo"
                 : " inimigos");
-        players(fight).forEach(p -> p.sendActionBar(Component.text(status)));
+        players(fight).forEach(p -> plugin.getHudMessageService().show(p, Component.text(status)));
     }
 
     private void begin(Fight fight, ConfigurationSection wave) {

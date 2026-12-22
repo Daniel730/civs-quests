@@ -20,6 +20,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -148,7 +149,7 @@ public final class ObraPlacement implements Listener {
                 + (fixed ? "" : "§eRoda do rato§7 mostra os lugares que o mestre sugere ("
                 + request.suggestions.size() + ")  §8•  ")
                 + (request.controls.redraws() ? "§eAgachar + F§7 desenha outra planta  §8•  " : "")
-                + "§eAgachar + clique esquerdo§7 cancela");
+                + "§eQ§7, §eAgachar + clique esquerdo§7 ou §e/obra cancelar§7 cancela");
         if (task == null) {
             task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, TICKS);
         }
@@ -166,6 +167,7 @@ public final class ObraPlacement implements Listener {
         Session s = sessions.remove(player.getUniqueId());
         if (s != null) {
             hideGhost(s);
+            plugin.getHudMessageService().clear(player);
             if (message != null) {
                 player.sendMessage(message);
             }
@@ -174,6 +176,17 @@ public final class ObraPlacement implements Listener {
             task.cancel();
             task = null;
         }
+    }
+
+    /** The player gave up; false when nothing was being placed. */
+    boolean abandon(Player player) {
+        Session s = sessions.get(player.getUniqueId());
+        if (s == null) {
+            return false;
+        }
+        cancel(player, "§ePosicionamento cancelado.");
+        s.request.controls.cancelled();
+        return true;
     }
 
     private static void hold(Session s, Spot spot) {
@@ -187,13 +200,12 @@ public final class ObraPlacement implements Listener {
     private void tick() {
         for (Session s : new ArrayList<>(sessions.values())) {
             if (++s.age > LIMIT || !s.player.isOnline() || !s.player.getWorld().equals(s.world)) {
-                cancel(s.player, "§ePosicionamento cancelado.");
-                s.request.controls.cancelled();
+                abandon(s.player);
                 continue;
             }
             Spot next = s.locked ? s.spot : aimed(s);
             if (next == null) {
-                s.player.sendActionBar(Component.text("§eAponte para o chão onde quer construir"));
+                show(s, "§eAponte para o chão onde quer construir");
                 continue;
             }
             s.still = next.equals(s.spot) ? s.still + 1 : 0;
@@ -255,13 +267,19 @@ public final class ObraPlacement implements Listener {
                 : q.controls.check(at);
     }
 
-    private static void status(Session s) {
+    private void show(Session s, String text) {
+        // an empty hand has nothing to drop, so the game does not tell the server about Q
+        String key = s.player.getInventory().getItemInMainHand().isEmpty() ? "Agachar + clique esquerdo" : "Q";
+        plugin.getHudMessageService().show(s.player, Component.text(text + " §8• §e" + key + "§7 cancela"));
+    }
+
+    private void status(Session s) {
         String place = s.suggestion >= 0 ? "§bSugestão " + (s.suggestion + 1) + "/" + s.request.suggestions.size()
                 + " §8• " : "";
         int away = (int) Math.hypot(s.spot.x() - s.player.getLocation().getX(),
                 s.spot.z() - s.player.getLocation().getZ());
-        s.player.sendActionBar(Component.text(place + (s.problem == null ? "§a✔ Cabe aqui §7(F constrói)"
-                : "§c✖ " + s.problem) + (s.locked && away > 30 ? " §8• §7a " + away + " blocos, siga a luz" : "")));
+        show(s, place + (s.problem == null ? "§a✔ Cabe aqui §8• §eF§7 constrói"
+                : "§c✖ " + s.problem) + (s.locked && away > 30 ? " §8• §7a " + away + " blocos, siga a luz" : ""));
     }
 
     private static void outline(Session s) {
@@ -338,8 +356,7 @@ public final class ObraPlacement implements Listener {
         }
         s.lastClick = System.currentTimeMillis();
         if (event.getPlayer().isSneaking()) {
-            cancel(event.getPlayer(), "§ePosicionamento cancelado.");
-            s.request.controls.cancelled();
+            abandon(event.getPlayer());
             return;
         }
         s.turns = (s.turns + 1) % 4;
@@ -349,6 +366,13 @@ public final class ObraPlacement implements Listener {
             s.still = 0;
         }
         event.getPlayer().playSound(event.getPlayer().getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 1.4f);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onDrop(PlayerDropItemEvent event) {
+        if (abandon(event.getPlayer())) {
+            event.setCancelled(true); // the item stays with the player
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
