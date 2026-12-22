@@ -1,12 +1,12 @@
 package dev.daniel730.rpgserver.obra;
 
+import dev.daniel730.rpgserver.RpgServerPlugin;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.ChunkSnapshot;
 import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.World;
-import org.bukkit.plugin.Plugin;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -16,6 +16,9 @@ import java.util.function.Consumer;
 
 /** Ground of a square around a town: height, water, and columns somebody already built on. */
 final class ObraTerrain {
+
+    /** Civs hangs its rings of light 80 blocks over the middle of the town, never lower than this. */
+    private static final int SKY = 144;
 
     final int x0;
     final int z0;
@@ -35,7 +38,8 @@ final class ObraTerrain {
     }
 
     /** Reads the world without blocking the server and hands the result over on the main thread. */
-    static void scan(Plugin plugin, World world, int centerX, int centerZ, int radius, Consumer<ObraTerrain> then) {
+    static void scan(RpgServerPlugin plugin, World world, int centerX, int centerZ, int radius,
+                     Consumer<ObraTerrain> then) {
         ObraTerrain t = new ObraTerrain(centerX - radius, centerZ - radius, radius * 2 + 1);
         List<CompletableFuture<ChunkSnapshot>> parts = new ArrayList<>();
         for (int cx = t.x0 >> 4; cx <= t.x0 + t.size - 1 >> 4; cx++) {
@@ -44,8 +48,9 @@ final class ObraTerrain {
             }
         }
         int bottom = world.getMinHeight();
+        Material ring = plugin.getCivsHook().townRing();
         CompletableFuture.allOf(parts.toArray(CompletableFuture[]::new))
-                .thenRunAsync(() -> parts.forEach(p -> t.read(p.join(), bottom)))
+                .thenRunAsync(() -> parts.forEach(p -> t.read(p.join(), bottom, ring)))
                 .whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (error != null) {
                         plugin.getLogger().warning("Terreno não pôde ser lido: " + error.getMessage());
@@ -54,7 +59,7 @@ final class ObraTerrain {
                 }));
     }
 
-    private void read(ChunkSnapshot chunk, int bottom) {
+    private void read(ChunkSnapshot chunk, int bottom, Material ring) {
         for (int i = 0; i < 16; i++) {
             for (int j = 0; j < 16; j++) {
                 int x = chunk.getX() * 16 + i;
@@ -70,6 +75,9 @@ final class ObraTerrain {
                     if (m == Material.WATER || m == Material.KELP_PLANT || m == Material.KELP
                             || m == Material.SEAGRASS || m == Material.TALL_SEAGRASS || Tag.ICE.isTagged(m)) {
                         water = Math.max(water, y);
+                    } else if (m == ring && y >= SKY && chunk.getBlockType(i, y - 1, j).isAir()) {
+                        y--; // nobody builds up there, and nothing here reaches it
+                        continue;
                     } else if (!ObraItems.natural(m)) {
                         built = true;
                         if (m.isOccluding()) {

@@ -2,17 +2,18 @@ package dev.daniel730.rpgserver.obra;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.hook.CivsHook.TownSnapshot;
+import dev.daniel730.rpgserver.obra.ObraDefinition.Npc;
 import dev.daniel730.rpgserver.obra.ObraDefinition.Stage;
+import dev.daniel730.rpgserver.obra.ObraPeople.Person;
 import dev.daniel730.rpgserver.obra.ObraShape.Rect;
 import dev.daniel730.rpgserver.obra.ObraShape.Spot;
+import dev.daniel730.rpgserver.obra.ObraState.Book;
 import dev.daniel730.rpgserver.obra.ObraState.Work;
 import io.papermc.paper.math.Position;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.title.Title;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Bukkit;
-import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -23,19 +24,11 @@ import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.entity.Display;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.TextDisplay;
-import org.bukkit.entity.Villager;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.event.Listener;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
-import org.bukkit.util.Transformation;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 import java.io.File;
 import java.io.IOException;
@@ -51,6 +44,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 
 /**
  * Ready-made buildings that appear stage by stage as players deliver materials, coins and hunts.
@@ -66,11 +60,16 @@ public final class ObraService {
     private final ObraBuilder builder;
     private final ObraPlacement placement;
     private final File configFile;
-    /** "role|town" on every villager of the buildings. */
-    private final NamespacedKey npcKey;
-    private final NamespacedKey labelKey;
+    private final ObraPeople people;
+    private final ObraFolk folk;
+    private final ObraArena arena;
+    private final ObraWatch watch;
+    /** Makes the little buildings. */
+    private CivsDesigner designer;
     private YamlConfiguration config = new YamlConfiguration();
     private List<ObraDefinition> obras = List.of();
+    private Map<String, ObraKind> kinds = Map.of();
+    private Map<String, ObraSmall> small = Map.of();
     private Map<String, Palette> palettes = Map.of();
     private ObraState state;
     private BukkitTask task;
@@ -84,8 +83,19 @@ public final class ObraService {
         this.placement = placement;
         this.builder = new ObraBuilder(plugin);
         this.configFile = new File(plugin.getDataFolder(), "obras.yml");
-        this.npcKey = new NamespacedKey(plugin, "obra_npc");
-        this.labelKey = new NamespacedKey(plugin, "obra_label");
+        this.people = new ObraPeople(plugin);
+        this.folk = new ObraFolk(plugin, this);
+        this.arena = new ObraArena(plugin, this);
+        this.watch = new ObraWatch(plugin, this);
+    }
+
+    void use(CivsDesigner designer) {
+        this.designer = designer;
+    }
+
+    /** Everything that listens to the game on behalf of the finished buildings. */
+    public List<Listener> listeners() {
+        return List.of(arena, watch);
     }
 
     public void start() {
@@ -95,6 +105,8 @@ public final class ObraService {
         }
         config = YamlConfiguration.loadConfiguration(configFile);
         obras = ObraDefinition.parse(config.getConfigurationSection("obras"));
+        kinds = ObraKind.parse(config.getConfigurationSection("categories"));
+        small = ObraSmall.parse(config.getConfigurationSection("small"));
         palettes = Palette.parse(config.getConfigurationSection("palettes"));
         if (state == null) {
             state = new ObraState(new File(plugin.getDataFolder(), "obras-state.yml"));
@@ -109,6 +121,7 @@ public final class ObraService {
         }
         indexBuiltBlocks();
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 100L, 20L * 30);
+        watch.start();
         for (Work work : state.all()) {
             ObraDefinition obra = obra(work.id);
             if (work.building && obra != null) {
@@ -119,6 +132,8 @@ public final class ObraService {
 
     public void stop() {
         placement.stop();
+        watch.stop();
+        arena.stop();
         if (task != null) {
             task.cancel();
             task = null;
@@ -142,6 +157,35 @@ public final class ObraService {
 
     Map<String, Palette> palettes() {
         return palettes;
+    }
+
+    ObraPeople people() {
+        return people;
+    }
+
+    ObraFolk folk() {
+        return folk;
+    }
+
+    ObraArena arena() {
+        return arena;
+    }
+
+    CivsDesigner designer() {
+        return designer;
+    }
+
+    ObraKind kind(String category) {
+        return kinds.getOrDefault(category, new ObraKind(category, category, List.of()));
+    }
+
+    Map<String, ObraSmall> small() {
+        return small;
+    }
+
+    /** Little building behind a job's type, or null. */
+    ObraSmall small(String type) {
+        return ObraSmall.is(type) ? small.get(type.substring(ObraSmall.MARK.length())) : null;
     }
 
     ObraDefinition obra(String id) {
@@ -214,14 +258,43 @@ public final class ObraService {
         if (ring == 0 || ringFinished(town, ring)) {
             return null;
         }
-        Set<String> missing = new LinkedHashSet<>();
-        for (ObraDefinition obra : obras(town)) {
-            if (obra.ring() == ring && !categoryFinished(town, ring, obra.category())) {
-                missing.add(obra.name());
-            }
-        }
+        List<String> missing = missing(town, ring);
         return missing.isEmpty() ? "§eO próximo anel de " + town + " ainda não foi aberto."
                 : "§eAntes de expandir " + town + ", termine as obras deste anel: §f" + String.join(", ", missing);
+    }
+
+    /** What the town still has to build in this ring, or nothing when the ring has no buildings yet. */
+    List<String> missing(String town, int ring) {
+        Set<String> out = new LinkedHashSet<>();
+        List<ObraDefinition> own = obras(town).stream().filter(o -> o.ring() == ring).toList();
+        for (ObraDefinition obra : own) {
+            if (!categoryFinished(town, ring, obra.category())) {
+                out.add(obra.name());
+            }
+        }
+        int left = own.isEmpty() ? 0 : smallNeeded(ring) - smallCount(town);
+        if (left > 0) {
+            out.add(left + (left == 1 ? " obra pequena ou modelo do Civs" : " obras pequenas ou modelos do Civs"));
+        }
+        return List.copyOf(out);
+    }
+
+    /** Little buildings a town needs to finish this ring, counting the ones of the rings inside it. */
+    int smallNeeded(int ring) {
+        return small.isEmpty() ? 0 : ring * config.getInt("small-per-ring", 6);
+    }
+
+    /** Finished buildings that fill the town and count for its rings: the little ones and the Civs models. */
+    int smallCount(String town) {
+        return (int) smallWorks(town).stream().filter(j -> small(j.type).counts()).count() + models(town);
+    }
+
+    int models(String town) {
+        return designer == null ? 0 : designer.models(town);
+    }
+
+    List<CivsJobs.Job> smallWorks(String town) {
+        return designer == null ? List.of() : designer.small(town);
     }
 
     private boolean categoryFinished(String town, int ring, String category) {
@@ -231,7 +304,17 @@ public final class ObraService {
 
     private boolean ringFinished(String town, int ring) {
         List<ObraDefinition> own = obras(town).stream().filter(o -> o.ring() == ring).toList();
-        return !own.isEmpty() && own.stream().allMatch(o -> categoryFinished(town, ring, o.category()));
+        return !own.isEmpty() && missing(town, ring).isEmpty();
+    }
+
+    /** Ring the town is filling now, or 0 when every open one is done. */
+    int currentRing(String town) {
+        for (int ring = 1; ring <= openRings(town); ring++) {
+            if (!missing(town, ring).isEmpty()) {
+                return ring;
+            }
+        }
+        return 0;
     }
 
     // ---- works --------------------------------------------------------------
@@ -247,19 +330,63 @@ public final class ObraService {
         return work;
     }
 
+    /** The building stands; it may still have upgrades ahead. */
     boolean finished(String town, ObraDefinition obra) {
+        return level(town, obra) > 0;
+    }
+
+    /** 0 until the building stands. */
+    int level(String town, ObraDefinition obra) {
         Work work = state.work(town, obra.id());
-        return work != null && work.done >= obra.stages().size();
+        return work == null ? 0 : obra.level(work.done);
     }
 
     int finishedCount(String town) {
         return (int) obras.stream().filter(o -> finished(town, o)).count();
     }
 
+    /** Whether some building of the town grew enough to have who does this. */
+    boolean has(String town, String role) {
+        return obras(town).stream().anyMatch(o -> kind(o.category()).levels().stream().limit(level(town, o))
+                .anyMatch(l -> l.role().equals(role)));
+    }
+
+    Book book(String town) {
+        return state.book(town);
+    }
+
+    /** Extra share of experience where this player is, thanks to the town's monument. */
+    public double fame(Player player) {
+        String town = enabled() ? plugin.getCivsHook().townNameAt(player.getLocation()) : null;
+        return town != null && has(town, "fama") ? config.getDouble("fame", 0.1) : 0;
+    }
+
+    /** Adds to the town's story, which the historian tells. */
+    void count(String town, String what, int amount) {
+        state.book(town).counts.merge(what, amount, Integer::sum);
+        state.markDirty();
+    }
+
+    void changed() {
+        state.markDirty();
+    }
+
+    /** How far the town is in something the historian keeps track of. */
+    int metric(String town, String what) {
+        return switch (what) {
+            case "obras" -> finishedCount(town);
+            case "niveis" -> obras(town).stream().mapToInt(o -> level(town, o)).sum();
+            case "aneis" -> (int) IntStream.rangeClosed(1, openRings(town)).filter(r -> ringFinished(town, r)).count();
+            case "pequenas" -> smallCount(town);
+            case "esferas" -> spheres();
+            default -> state.book(town).counts.getOrDefault(what, 0);
+        };
+    }
+
     int spheres() {
         return Math.min(7, (int) state.all().stream().filter(w -> {
             ObraDefinition obra = obra(w.id);
-            return obra != null && obra.sphere() && w.done >= obra.stages().size();
+            return obra != null && obra.sphere() && obra.level(w.done) > 0;
         }).count());
     }
 
@@ -272,6 +399,7 @@ public final class ObraService {
     private void tick() {
         findMasters();
         ensureNpcs();
+        folk.collectTaxes();
         try {
             state.saveIfDirty();
         } catch (IOException e) {
@@ -380,6 +508,7 @@ public final class ObraService {
                 plugin.getCivsHook().regionRects(world()).forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
                 try {
                     takeWorks(town.name(), except, terrain);
+                    designer.reserve(world(), terrain);
                 } catch (IOException e) {
                     plugin.getLogger().warning("Obras de " + town.name() + ": " + e.getMessage());
                 }
@@ -474,7 +603,7 @@ public final class ObraService {
             }
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 List<Spot> spots = shape.suggest(terrain, town.center().getBlockX(), town.center().getBlockZ(),
-                        town.radius() + obra.beyond(), obra.tolerance(), SUGGESTIONS);
+                        town.radius() + obra.beyond(), town.radius(), obra.tolerance(), SUGGESTIONS);
                 Bukkit.getScheduler().runTask(plugin, () -> then.accept(terrain, shape, spots));
             });
         });
@@ -504,21 +633,12 @@ public final class ObraService {
             return;
         }
         int missing = stage.missing(key, work.paid);
-        int taken = 0;
-        ItemStack[] contents = player.getInventory().getStorageContents();
-        for (int i = 0; i < contents.length && taken < missing; i++) {
-            if (ObraItems.deliverable(key, contents[i])) {
-                int n = Math.min(contents[i].getAmount(), missing - taken);
-                contents[i].setAmount(contents[i].getAmount() - n);
-                taken += n;
-            }
-        }
+        int taken = ObraItems.take(player, key, missing);
         if (taken == 0) {
-            player.sendMessage(missing == 0 ? "§aIsso já está completo."
-                    : "§eVocê não tem: §f" + ObraItems.label(key) + "§e.");
+            player.sendMessage(missing == 0 ? Component.text("§aIsso já está completo.")
+                    : Component.text("§eVocê não tem: ").append(ObraItems.name(key)));
             return;
         }
-        player.getInventory().setStorageContents(contents);
         contribute(player, work, obra, key, taken);
     }
 
@@ -537,18 +657,24 @@ public final class ObraService {
         contribute(player, work, obra, ObraDefinition.COINS, amount);
     }
 
-    /** A monster counts for the first building of the hunter's towns that asks for hunting, else the capital's. */
+    /**
+     * A monster counts for the first building of the hunter's towns that asks for hunting, else the capital's.
+     * Buildings that do not stand yet come before upgrades.
+     */
     void countHunt(Player player) {
         List<String> names = new ArrayList<>(towns().stream()
                 .filter(t -> t.members().contains(player.getUniqueId())).map(TownSnapshot::name).toList());
         names.add(capital());
         for (String town : names) {
-            for (Work work : state.works(town)) {
-                ObraDefinition obra = obra(work.id);
-                Stage stage = obra == null ? null : openStage(work, obra);
-                if (stage != null && stage.missing(ObraDefinition.HUNT, work.paid) > 0) {
-                    contribute(player, work, obra, ObraDefinition.HUNT, 1);
-                    return;
+            for (boolean upgrades : new boolean[]{false, true}) {
+                for (Work work : state.works(town)) {
+                    ObraDefinition obra = obra(work.id);
+                    Stage stage = obra == null ? null : openStage(work, obra);
+                    if (stage != null && work.done >= obra.base() == upgrades
+                            && stage.missing(ObraDefinition.HUNT, work.paid) > 0) {
+                        contribute(player, work, obra, ObraDefinition.HUNT, 1);
+                        return;
+                    }
                 }
             }
         }
@@ -557,10 +683,12 @@ public final class ObraService {
     private void contribute(Player player, Work work, ObraDefinition obra, String key, int amount) {
         Stage stage = obra.stages().get(work.done);
         work.paid.merge(key, amount, Integer::sum);
-        work.helpers.merge(player.getUniqueId().toString(), stage.weight(key, amount), Double::sum);
+        String id = player.getUniqueId().toString();
+        work.helpers.merge(id, stage.weight(key, amount), Double::sum);
+        state.book(work.town).helped.merge(id, stage.weight(key, amount), Double::sum);
         state.markDirty();
-        player.sendActionBar(Component.text("§6" + obra.name() + " §7• §f" + ObraItems.label(key) + " §e"
-                + work.paid.get(key) + "/" + stage.needs().get(key)));
+        player.sendActionBar(Component.text("§6" + obra.name() + " §7• ").append(ObraItems.name(key))
+                .append(Component.text(" §e" + work.paid.get(key) + "/" + stage.needs().get(key))));
         if (key.equals(ObraDefinition.HUNT)) {
             player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.4f, 1.4f);
         } else {
@@ -615,7 +743,7 @@ public final class ObraService {
             ObraShape shape = ObraShape.of(builder.model(obra.model()));
             int reach = Math.max(shape.maxX() - shape.minX(), shape.maxZ() - shape.minZ()) / 2 + 3;
             ObraTerrain.scan(plugin, world(), work.x, work.z, reach, terrain -> then.accept(
-                    terrain == null ? null : shape.settled(spot(work), s -> paint(work, s), terrain)));
+                    terrain == null ? null : shape.settled(spot(work), s -> paint(work, s), terrain, obra.base())));
         }
     }
 
@@ -637,12 +765,17 @@ public final class ObraService {
                 return;
             }
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-                ObraModel wall = ObraWalls.generate(terrain, work.x, work.z, r, work.shape, gates);
+                ObraWalls.Wall drawn = ObraWalls.generate(terrain, work.x, work.z, r, work.shape, gates);
+                ObraModel wall = drawn.model();
                 ObraModel painted = new ObraModel(wall.palette().stream().map(s -> paint(work, s)).toList(),
                         wall.stages().stream().map(stage -> stage.stream().filter(e -> keep.stream().noneMatch(b ->
                                 e.x() >= b[0] && e.y() >= b[1] && e.z() >= b[2] && e.x() <= b[3] && e.y() <= b[4]
                                         && e.z() <= b[5])).toList()).toList());
-                Bukkit.getScheduler().runTask(plugin, () -> then.accept(painted));
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    work.posts.clear();
+                    work.posts.addAll(drawn.posts());
+                    then.accept(painted);
+                });
             });
         });
     }
@@ -693,18 +826,42 @@ public final class ObraService {
         save();
         Bukkit.getOnlinePlayers().forEach(this::payPendingXp);
 
-        boolean whole = finished(work.town, obra);
-        String subtitle = whole ? obra.sphere() ? "§fObra concluída. O reino ganhou uma esfera do dragão!"
-                : "§fObra concluída!" : "§fEtapa pronta: " + stage.name();
+        int level = level(work.town, obra);
+        String news = kind(obra.category()).level(level).gives();
+        String subtitle = level == 0 ? "§fEtapa pronta: " + stage.name()
+                : level > 1 ? "§eNível " + level + "§f: " + news
+                : obra.sphere() ? "§fObra concluída. O reino ganhou uma esfera do dragão!" : "§fObra concluída!";
         for (Player player : Bukkit.getOnlinePlayers()) {
             player.showTitle(Title.title(Component.text("§6" + obra.name()), Component.text(subtitle)));
-            player.playSound(player.getLocation(), whole ? Sound.UI_TOAST_CHALLENGE_COMPLETE
+            player.playSound(player.getLocation(), level > 0 ? Sound.UI_TOAST_CHALLENGE_COMPLETE
                     : Sound.BLOCK_ANVIL_USE, 1f, 1f);
         }
+        if (level > 0) {
+            Bukkit.broadcast(Component.text("§6⚒ " + obra.name() + " §7(" + work.town + ")§f: §e★ nível " + level
+                    + (news.isEmpty() ? "" : "§f. " + news + ".")));
+        }
         ensureNpcs();
-        if (whole && ringFinished(work.town, obra.ring())) {
-            Bukkit.broadcast(Component.text("§6★ O anel " + obra.ring() + " de " + work.town
-                    + " está completo!" + (work.town.equalsIgnoreCase(capital()) ? " §fA vila já pode crescer." : "")));
+        if (level == 1) {
+            announceRing(work.town, obra.ring());
+        }
+    }
+
+    /** Called when something that counts for the ring was finished. */
+    private void announceRing(String town, int ring) {
+        if (ringFinished(town, ring)) {
+            Bukkit.broadcast(Component.text("§6★ O anel " + ring + " de " + town + " está completo!"
+                    + (town.equalsIgnoreCase(capital()) ? " §fA vila já pode crescer." : "")));
+        }
+    }
+
+    /** A little building is ready or gone. */
+    void smallChanged(String town, boolean built) {
+        ensureNpcs();
+        int count = smallCount(town);
+        for (int ring = 1; built && ring <= openRings(town); ring++) {
+            if (count == smallNeeded(ring)) {
+                announceRing(town, ring);
+            }
         }
     }
 
@@ -736,6 +893,7 @@ public final class ObraService {
                         work.helpers.clear();
                         if (work.done == 0 && obra.fixedTown() == null) {
                             builder.dropInstance(work.key()); // may be placed elsewhere now
+                            work.posts.clear();
                         }
                         save();
                         indexBuiltBlocks();
@@ -783,7 +941,7 @@ public final class ObraService {
         }
     }
 
-    /** Shows the finished building only to this player for a few seconds. */
+    /** Shows the building with what is being paid for, only to this player and for a few seconds. */
     void preview(Player player, Work work, ObraDefinition obra) {
         World world = world();
         if (!work.placed) {
@@ -804,7 +962,8 @@ public final class ObraService {
                     previewing.remove(player.getUniqueId());
                     return;
                 }
-                Map<Position, BlockData> ghost = ObraPlacement.ghost(model);
+                Map<Position, BlockData> ghost = ObraPlacement.ghost(new ObraModel(model.palette(),
+                        model.stages().subList(0, Math.min(model.stages().size(), Math.max(obra.base(), work.done + 1)))));
                 player.sendMultiBlockChange(ghost);
                 player.sendMessage("§bPrévia de " + obra.name() + ": §faparece só para você por 20 segundos, em "
                         + work.x + ", " + work.z + ". Ande para longe e volte se algo não aparecer.");
@@ -822,12 +981,6 @@ public final class ObraService {
     }
 
     // ---- npcs ---------------------------------------------------------------
-
-    private record NpcSpot(String role, String town, String name, String profession, Location at) {
-        String tag() {
-            return role + "|" + town;
-        }
-    }
 
     private Location master(String town) {
         String at = state.masters.get(town);
@@ -884,110 +1037,95 @@ public final class ObraService {
         }
     }
 
-    private List<NpcSpot> expectedNpcs() {
-        List<NpcSpot> out = new ArrayList<>();
+    /** Everybody who should be at work now. */
+    private List<Person> everybody() {
+        List<Person> out = new ArrayList<>();
         for (TownSnapshot town : towns()) {
-            out.add(new NpcSpot(MASTER, town.name(), "Mestre de Obras", "toolsmith", master(town.name())));
+            out.add(new Person(MASTER, town.name(), "", "Mestre de Obras", "Obras da vila", "toolsmith", "", null,
+                    master(town.name())));
             for (Work work : state.works(town.name())) {
                 ObraDefinition obra = obra(work.id);
-                if (obra != null && obra.npc() != null && finished(town.name(), obra)) {
-                    out.add(new NpcSpot(obra.npc().role(), town.name(), obra.npc().name(), obra.npc().profession(),
-                            point(work, obra, obra.npc().at())));
+                if (obra != null) {
+                    obra.npcs().headMap(obra.level(work.done), true).forEach((level, npc) ->
+                            out.addAll(workers(work, obra, kind(obra.category()).level(level), npc)));
                 }
             }
+            if (designer != null) {
+                out.addAll(designer.residents(town.name()));
+            }
         }
-        out.removeIf(n -> n.at() == null);
+        out.removeIf(p -> p.at() == null);
         return out;
     }
 
-    /** One tagged villager per role and town, exactly at its place; extras and outdated ones are removed. */
+    private List<Person> workers(Work work, ObraDefinition obra, ObraKind.Level does, Npc npc) {
+        if (!obra.wall()) {
+            return List.of(worker(work, does, npc, work.id, point(work, obra, npc.at())));
+        }
+        List<Person> out = new ArrayList<>();
+        posts(work, does.role()).forEach(at ->
+                out.add(worker(work, does, npc, work.id + "#" + out.size(), at)));
+        return out;
+    }
+
+    private static Person worker(Work work, ObraKind.Level does, Npc npc, String place, Location at) {
+        return new Person(does.role(), work.town, place, npc.name(), does.title(), npc.profession(), npc.says(),
+                npc.outfit(), at);
+    }
+
+    /** Where the wall keeps its people and armed towers. */
+    private List<Location> posts(Work work, String role) {
+        return work.posts.stream().filter(p -> p.startsWith(role + " "))
+                .map(p -> location(p.substring(role.length() + 1))).toList();
+    }
+
+    /** Towers that shoot, from every wall that got them. */
+    List<Location> towers() {
+        List<Location> out = new ArrayList<>();
+        for (Work work : state.all()) {
+            ObraDefinition obra = obra(work.id);
+            if (obra != null && obra.wall() && kind(obra.category()).levels().stream().limit(obra.level(work.done))
+                    .anyMatch(l -> l.role().equals(ObraWalls.TOWER))) {
+                out.addAll(posts(work, ObraWalls.TOWER));
+            }
+        }
+        return out;
+    }
+
+    /** Middle of the tournament floor of the building this person works in, or null. */
+    Location arenaOf(Person person) {
+        ObraDefinition obra = obra(person.place());
+        Work work = obra == null ? null : state.work(person.town(), obra.id());
+        return work == null || obra.arena() == null ? null : point(work, obra, obra.arena());
+    }
+
     void ensureNpcs() {
         if (!enabled()) {
             return;
         }
-        Map<String, NpcSpot> expected = new LinkedHashMap<>();
-        expectedNpcs().forEach(n -> expected.put(n.tag(), n));
-        Set<String> present = new HashSet<>();
-        for (Villager villager : world().getEntitiesByClass(Villager.class)) {
-            String tag = tag(villager);
-            if (tag == null) {
-                continue;
-            }
-            NpcSpot spot = expected.get(tag);
-            if (spot == null || spot.at().distanceSquared(villager.getLocation()) > 1 || !present.add(tag)) {
-                villager.remove();
-            }
-        }
-        for (NpcSpot spot : expected.values()) {
-            if (!present.contains(spot.tag()) && loaded(spot.at())) {
-                spawn(spot);
-            }
-        }
-        ensureLabels();
-    }
-
-    private boolean loaded(Location at) {
-        return world().isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4) && at.getChunk().isEntitiesLoaded();
-    }
-
-    /** Same idea as the NPCs: one text per finished building that has a sign. */
-    private void ensureLabels() {
-        Map<String, Location> places = new LinkedHashMap<>();
-        Map<String, ObraDefinition.Label> texts = new HashMap<>();
+        people.ensure(world(), everybody());
+        Map<String, ObraPeople.Sign> signs = new LinkedHashMap<>();
         for (Work work : state.all()) {
             ObraDefinition obra = obra(work.id);
-            Location at = obra == null || obra.label() == null || !finished(work.town, obra) ? null
-                    : point(work, obra, obra.label().at());
-            if (at != null) {
-                places.put(work.key(), at);
-                texts.put(work.key(), obra.label());
+            if (obra == null || work.done == 0) {
+                continue;
+            }
+            if (work.done >= obra.base()) {
+                sign(signs, work.key(), work, obra, obra.label());
+            }
+            for (int i = 0; i < Math.min(work.done, obra.stages().size()); i++) {
+                sign(signs, work.key() + "#" + i, work, obra, obra.stages().get(i).label());
             }
         }
-        Set<String> present = new HashSet<>();
-        for (TextDisplay text : world().getEntitiesByClass(TextDisplay.class)) {
-            String id = text.getPersistentDataContainer().get(labelKey, PersistentDataType.STRING);
-            if (id != null && (!places.containsKey(id) || places.get(id).distanceSquared(text.getLocation()) > 0.01
-                    || !present.add(id))) {
-                text.remove();
-            }
+        people.label(world(), signs);
+    }
+
+    private void sign(Map<String, ObraPeople.Sign> signs, String key, Work work, ObraDefinition obra,
+                      ObraDefinition.Label label) {
+        Location at = label == null ? null : point(work, obra, label.at());
+        if (at != null) {
+            signs.put(key, new ObraPeople.Sign(label, at));
         }
-        places.forEach((id, at) -> {
-            if (!present.contains(id) && loaded(at)) {
-                world().spawn(at, TextDisplay.class, t -> {
-                    t.text(LegacyComponentSerializer.legacySection().deserialize(texts.get(id).text()));
-                    t.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
-                    t.setBrightness(new Display.Brightness(15, 15));
-                    float scale = texts.get(id).scale();
-                    t.setTransformation(new Transformation(new Vector3f(), new Quaternionf(),
-                            new Vector3f(scale, scale, 1f), new Quaternionf()));
-                    t.getPersistentDataContainer().set(labelKey, PersistentDataType.STRING, id);
-                });
-            }
-        });
-    }
-
-    private void spawn(NpcSpot spot) {
-        world().spawn(spot.at(), Villager.class, v -> {
-            v.setAI(false);
-            v.setInvulnerable(true);
-            v.setSilent(true);
-            v.setCollidable(false);
-            v.setRemoveWhenFarAway(false);
-            Villager.Profession profession = Registry.VILLAGER_PROFESSION.get(
-                    NamespacedKey.minecraft(spot.profession().toLowerCase(Locale.ROOT)));
-            if (profession != null) {
-                v.setProfession(profession);
-            }
-            v.setVillagerLevel(5);
-            v.customName(Component.text("§6" + spot.name()));
-            v.setCustomNameVisible(true);
-            v.getPersistentDataContainer().set(npcKey, PersistentDataType.STRING, spot.tag());
-        });
-    }
-
-    /** "role|town" of one of our villagers, or null. */
-    String tag(Entity entity) {
-        return entity.getPersistentDataContainer().get(npcKey, PersistentDataType.STRING);
     }
 
     void moveMaster(String town, Location to) {
@@ -997,11 +1135,15 @@ public final class ObraService {
         ensureNpcs();
     }
 
-    /** Parses "x,y,z,yaw" in the configured world; null when malformed. */
     private Location location(String raw) {
+        return location(world(), raw);
+    }
+
+    /** Parses "x,y,z,yaw"; null when malformed. */
+    static Location location(World world, String raw) {
         String[] p = raw.split(",");
         try {
-            return new Location(world(), Double.parseDouble(p[0].trim()), Double.parseDouble(p[1].trim()),
+            return new Location(world, Double.parseDouble(p[0].trim()), Double.parseDouble(p[1].trim()),
                     Double.parseDouble(p[2].trim()), p.length > 3 ? Float.parseFloat(p[3].trim()) : 0f, 0f);
         } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
             return null;
@@ -1010,14 +1152,14 @@ public final class ObraService {
 
     // ---- effects ------------------------------------------------------------
 
-    /** Applies "EFEITO:nível:segundos" entries. */
-    void applyEffects(Player player, List<String> effects) {
+    /** Applies "EFEITO:nível:segundos" entries, for {@code seconds} when that is not 0. */
+    void applyEffects(Player player, List<String> effects, int seconds) {
         for (String raw : effects) {
             PotionEffect effect = parseEffect(raw);
             if (effect == null) {
                 plugin.getLogger().warning("obras.yml: efeito inválido '" + raw + "'");
             } else {
-                player.addPotionEffect(effect);
+                player.addPotionEffect(seconds == 0 ? effect : effect.withDuration(seconds * 20));
             }
         }
     }

@@ -16,7 +16,7 @@ import java.util.Set;
 /**
  * Wall around a town that follows its terrain: a walkway that never climbs more than one block per step,
  * open towers and four gatehouses. It goes round whatever is already occupied.
- * Stages are the north, east, south and west sides.
+ * Stages are the north, east, south and west sides, then the sentry boxes at the gates and the armed towers.
  */
 final class ObraWalls {
 
@@ -24,8 +24,16 @@ final class ObraWalls {
     static final String SQUARE = "quadrada";
     private static final int REACH = 4;
 
+    static final String CAPTAIN = "capitao";
+    static final String GUARD = "guarda";
+    static final String TOWER = "torre";
+
     /** Moves the gate of one side along the wall and widens it: half width 2 is five blocks. */
     record Gate(int shift, int halfWidth) {
+    }
+
+    /** {@code posts}: "capitao|guarda|torre x,y,z,yaw" for whoever works on the wall. */
+    record Wall(ObraModel model, List<String> posts) {
     }
 
     private record Column(int x, int z) {
@@ -45,6 +53,9 @@ final class ObraWalls {
     private final Map<Long, Double> patches = new HashMap<>();
     private final int length;
     private final int[] top;
+    private final List<Column> towers = new ArrayList<>();
+    private final List<Opening> openings = new ArrayList<>();
+    private final List<String> posts = new ArrayList<>();
 
     private ObraWalls(ObraTerrain terrain, int cx, int cz, int r, String shape) {
         this.terrain = terrain;
@@ -62,10 +73,25 @@ final class ObraWalls {
         return r + 12;
     }
 
-    static ObraModel generate(ObraTerrain terrain, int cx, int cz, int r, String shape, Map<String, Gate> gates) {
+    static Wall generate(ObraTerrain terrain, int cx, int cz, int r, String shape, Map<String, Gate> gates) {
         ObraWalls w = new ObraWalls(terrain, cx, cz, r, shape);
         w.build(gates);
-        return w.finish();
+        List<Map<Pos, String>> stages = new ArrayList<>(w.finish());
+        w.captain();
+        stages.add(w.added(() -> w.openings.forEach(w::sentries)));
+        stages.add(w.added(() -> w.towers.forEach(w::arm)));
+        return new Wall(ObraGrid.model(stages), w.posts);
+    }
+
+    /** Blocks that a drawing step puts on the finished wall. */
+    private Map<Pos, String> added(Runnable step) {
+        Map<Pos, String> before = new HashMap<>(grid.blocks);
+        step.run();
+        grid.blocks.keySet().removeIf(p -> !before.containsKey(p) && terrain.taken(p.x(), p.z()));
+        grid.connect();
+        Map<Pos, String> out = new HashMap<>(grid.blocks);
+        out.entrySet().removeIf(e -> e.getValue().equals(before.get(e.getKey())));
+        return out;
     }
 
     private int ground(int x, int z) {
@@ -156,7 +182,6 @@ final class ObraWalls {
                 }
             }
         }
-        List<Column> towers = new ArrayList<>();
         if (round) {
             for (int i = 0; i < 8; i++) {
                 double a = Math.PI / 8 + i * Math.PI / 4;
@@ -172,7 +197,6 @@ final class ObraWalls {
                 }
             }
         }
-        List<Opening> openings = new ArrayList<>();
         for (int d = 0; d < 4; d++) {
             int dx = ObraGrid.STEP[d][0];
             int dz = ObraGrid.STEP[d][1];
@@ -181,14 +205,14 @@ final class ObraWalls {
             int z = dz * r + (dx != 0 ? g.shift : 0);
             openings.add(new Opening(dx, dz, x, z, g.halfWidth, ground(x, z), index(x, z)));
         }
-        walkway(towers, openings);
-        body(towers, openings);
+        walkway();
+        body();
         towers.forEach(t -> tower(t.x, t.z));
         openings.forEach(this::gatehouse);
     }
 
     /** Height of the walkway: above the ground everywhere, level at towers and gates, one step at a time. */
-    private void walkway(List<Column> towers, List<Opening> openings) {
+    private void walkway() {
         java.util.Arrays.fill(top, Integer.MIN_VALUE / 2);
         cells.forEach((c, e) -> {
             if (Math.abs(e) <= 1.5) {
@@ -227,7 +251,7 @@ final class ObraWalls {
         }
     }
 
-    private void body(List<Column> towers, List<Opening> openings) {
+    private void body() {
         java.util.function.BiPredicate<Integer, Integer> plain = (i, margin) ->
                 towers.stream().allMatch(t -> distance(i, index(t.x, t.z)) > 5 + margin)
                         && openings.stream().allMatch(o -> distance(i, o.index) > o.half + 6 + margin);
@@ -610,7 +634,154 @@ final class ObraWalls {
         }
     }
 
-    private ObraModel finish() {
+    // ---- people and weapons -------------------------------------------------
+
+    /** Block {@code a} along the wall and {@code b} out of the gate, negative towards the town. */
+    private static Column before(Opening o, int a, int b) {
+        return o.dx != 0 ? new Column(o.x + o.dx * b, o.z + a) : new Column(o.x + a, o.z + o.dz * b);
+    }
+
+    private void post(String role, double x, double y, double z, int dx, int dz) {
+        int yaw = dz > 0 ? 0 : dz < 0 ? 180 : dx < 0 ? 90 : 270;
+        posts.add(role + " " + (x + cx + .5) + "," + y + "," + (z + cz + .5) + "," + yaw);
+    }
+
+    /** He waits on the town side of the gate that is easiest to reach. */
+    private void captain() {
+        List<Opening> near = new ArrayList<>(openings);
+        near.sort(java.util.Comparator.comparingInt(o -> Math.abs(o.ground - ground(0, 0))));
+        for (Opening o : near) {
+            for (int b = -6; b >= -8; b--) {
+                for (int a : new int[]{o.half + 2, -o.half - 2, o.half + 3, -o.half - 3}) {
+                    Column c = before(o, a, b);
+                    if (!terrain.taken(c.x + cx, c.z + cz) && !terrain.water(c.x + cx, c.z + cz)
+                            && Math.abs(ground(c.x, c.z) - o.ground) < 4
+                            && grid.get(c.x + cx, ground(c.x, c.z) + 1, c.z + cz) == null) {
+                        post(CAPTAIN, c.x, ground(c.x, c.z) + 1, c.z, -o.dx, -o.dz);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /** A roofed post on each side of the road, with a brazier in front. */
+    private void sentries(Opening o) {
+        int out = ObraGrid.side(o.dx > 0 ? "east" : o.dx < 0 ? "west" : o.dz > 0 ? "south" : "north");
+        String inwards = ObraGrid.SIDES[(out + 2) % 4];
+        for (int side : new int[]{-1, 1}) {
+            int from = o.half + 2;
+            boolean free = true;
+            for (int a = from - 1; a <= from + 2; a++) {
+                for (int b = 5; b <= 8; b++) {
+                    Column c = before(o, a * side, b);
+                    free &= !terrain.taken(c.x + cx, c.z + cz) && Math.abs(ground(c.x, c.z) - o.ground) < 7;
+                }
+            }
+            if (!free) {
+                continue;
+            }
+            int g = o.ground; // never lower than the ground he looks over
+            for (int b = 7; b <= 9; b++) {
+                Column c = before(o, (from + 1) * side, b);
+                g = Math.clamp(ground(c.x, c.z), g, o.ground + 6);
+            }
+            for (int a = from - 1; a <= from + 2; a++) {
+                for (int b = 5; b <= 8; b++) {
+                    Column c = before(o, a * side, b);
+                    boolean box = a >= from && b < 7;
+                    boolean fire = a == from - 1 && b == 8;
+                    if (!box && !fire) {
+                        continue;
+                    }
+                    for (int y = terrain.floor(c.x + cx, c.z + cz) + 1; y < g; y++) {
+                        set(c.x, y, c.z, masonry(a + 80, y, g - 3));
+                    }
+                    set(c.x, g, c.z, fire ? "deepslate_bricks" : "polished_andesite");
+                    for (int y = g + 1; y < g + 7; y++) {
+                        set(c.x, y, c.z, ObraGrid.AIR);
+                    }
+                    if (fire) {
+                        set(c.x, g + 1, c.z, "deepslate_brick_wall");
+                        set(c.x, g + 2, c.z, "polished_andesite");
+                        set(c.x, g + 3, c.z, "campfire[lit=true]");
+                        continue;
+                    }
+                    boolean end = a != from + 1;
+                    if (end && b == 6) {
+                        set(c.x, g + 1, c.z, "dark_oak_fence");
+                        set(c.x, g + 2, c.z, "dark_oak_fence");
+                        set(c.x, g + 3, c.z, "dark_oak_planks");
+                    } else if (b == 6) {
+                        set(c.x, g + 3, c.z, "spruce_trapdoor[facing=" + ObraGrid.SIDES[out]
+                                + ",half=top,open=true]");
+                    } else if (end) {
+                        set(c.x, g + 1, c.z, a == from ? "dark_oak_planks" : "barrel[facing=up]");
+                        set(c.x, g + 2, c.z, a == from ? "dark_oak_planks" : "potted_fern");
+                        set(c.x, g + 3, c.z, "dark_oak_planks");
+                    } else {
+                        set(c.x, g + 3, c.z, "lantern[hanging=true]");
+                    }
+                    set(c.x, g + 4, c.z, b == 5 ? "deepslate_tiles"
+                            : "deepslate_tile_stairs[facing=" + inwards + ",half=bottom]");
+                }
+            }
+            Column guard = before(o, (from + 1) * side, 6);
+            post(GUARD, guard.x, g + 1, guard.z, o.dx, o.dz);
+        }
+    }
+
+    /** A ballista that looks away from the town, its bolts, and a flag on the roof. */
+    private void arm(Column tower) {
+        int px = tower.x;
+        int pz = tower.z;
+        if (grid.get(px + cx, top[index(px, pz)] + 3, pz + cz) == null) {
+            return; // something of a player's stands here instead
+        }
+        int t = top[index(px, pz)];
+        int out = 0;
+        for (int d = 1; d < 4; d++) {
+            if (norm(px + ObraGrid.STEP[d][0], pz + ObraGrid.STEP[d][1])
+                    > norm(px + ObraGrid.STEP[out][0], pz + ObraGrid.STEP[out][1])) {
+                out = d;
+            }
+        }
+        int ox = ObraGrid.STEP[out][0];
+        int oz = ObraGrid.STEP[out][1];
+        int sx = -oz;
+        int sz = ox;
+        String axis = ox != 0 ? "x" : "z";
+        set(px + ox * 2, t + 1, pz + oz * 2, "stone_brick_wall");
+        set(px + ox * 2, t + 2, pz + oz * 2, "stripped_dark_oak_log[axis=" + axis + "]");
+        set(px + ox * 3, t + 2, pz + oz * 3, "stripped_dark_oak_log[axis=" + axis + "]");
+        set(px + ox * 4, t + 2, pz + oz * 4, "lightning_rod[facing=" + ObraGrid.SIDES[out] + "]");
+        for (int side : new int[]{-1, 1}) {
+            set(px + ox * 3 + sx * side, t + 2, pz + oz * 3 + sz * side, "dark_oak_fence");
+            set(px + ox * 2 + sx * side * 2, t + 2, pz + oz * 2 + sz * side * 2, "dark_oak_fence");
+            set(px + ox * 3 + sx * side * 2, t + 2, pz + oz * 3 + sz * side * 2, "dark_oak_fence");
+            set(px + ox * 2 + sx * side, t + 2, pz + oz * 2 + sz * side,
+                    "iron_chain[axis=" + (ox != 0 ? "z" : "x") + "]");
+        }
+        set(px - ox * 2 + sx * 2, t + 1, pz - oz * 2 + sz * 2, "barrel[facing=up]");
+        set(px - ox * 2 + sx * 2, t + 2, pz - oz * 2 + sz * 2, "barrel[facing=up]");
+        set(px - ox * 2 - sx * 2, t + 1, pz - oz * 2 - sz * 2, "fletching_table");
+        int peak = t + 5;
+        while (grid.get(px + cx, peak, pz + cz) != null && !grid.get(px + cx, peak, pz + cz).startsWith("lightning_rod")) {
+            peak++;
+        }
+        for (int y = peak; y < peak + 4; y++) {
+            set(px, y, pz, "dark_oak_fence");
+        }
+        for (int i = 1; i <= 3; i++) {
+            set(px + sx * i, peak + 3, pz + sz * i, "blue_wool");
+            if (i < 3) {
+                set(px + sx * i, peak + 2, pz + sz * i, i == 1 ? "yellow_wool" : "blue_wool");
+            }
+        }
+        post(TOWER, px + ox * 5, t + 2.5, pz + oz * 5, ox, oz); // in front of the bolt, where nothing is in the way
+    }
+
+    private List<Map<Pos, String>> finish() {
         grid.blocks.keySet().removeIf(p -> terrain.taken(p.x(), p.z()));
         dropLoosePieces();
         // on a lake the wall stands on the bottom
@@ -643,7 +814,7 @@ final class ObraWalls {
             int z = p.z() - cz;
             stages.get(Math.abs(z) >= Math.abs(x) ? z < 0 ? 0 : 2 : x > 0 ? 1 : 3).put(p, state);
         });
-        return ObraGrid.model(stages);
+        return stages;
     }
 
     /** Going round other buildings can leave a few columns standing alone. */

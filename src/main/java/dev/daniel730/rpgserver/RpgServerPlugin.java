@@ -214,6 +214,7 @@ public final class RpgServerPlugin extends JavaPlugin {
         civsDesigner = new CivsDesigner(this, obraPlacement, obraService);
         ObraListener obraListener = new ObraListener(this, obraService, civsDesigner);
         getServer().getPluginManager().registerEvents(obraListener, this);
+        obraService.listeners().forEach(l -> getServer().getPluginManager().registerEvents(l, this));
         getServer().getPluginManager().registerEvents(new CivsDesignerListener(this, civsDesigner, obraPlacement),
                 this);
         if (getCommand("obra") != null) {
@@ -563,6 +564,10 @@ public final class RpgServerPlugin extends JavaPlugin {
 
     public HeartStackService getHeartStackService() {
         return heartStackService;
+    }
+
+    public ObraService getObraService() {
+        return obraService;
     }
 
     public FoodService getFoodService() {

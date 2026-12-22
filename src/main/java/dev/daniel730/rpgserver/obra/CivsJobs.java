@@ -35,6 +35,10 @@ final class CivsJobs {
         boolean reform;        // same Civs building with another look: nothing to register
         /** Job of the ready-made building that stood there. */
         String old;
+        /** Little buildings only: the town it belongs to, who lives there and where they stand ("x,y,z,yaw"). */
+        String town;
+        String who;
+        String post;
         String stage = WORK;
         double coins;
         /** Part of the price that came out of the town's bank, and goes back there. */
@@ -103,6 +107,9 @@ final class CivsJobs {
         job.old = s.getString("old");
         job.replaces = s.getBoolean("replaces");
         job.reform = s.getBoolean("reform");
+        job.town = s.getString("town");
+        job.who = s.getString("who");
+        job.post = s.getString("post");
         job.stage = s.getString("stage", WORK);
         job.coins = s.getDouble("coins");
         job.help = s.getDouble("help");
@@ -140,6 +147,9 @@ final class CivsJobs {
             s.set("old", job.old);
             s.set("replaces", job.replaces);
             s.set("reform", job.reform);
+            s.set("town", job.town);
+            s.set("who", job.who);
+            s.set("post", job.post);
             s.set("stage", job.stage);
             s.set("coins", job.coins);
             s.set("help", job.help);

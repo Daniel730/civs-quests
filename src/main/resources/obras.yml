@@ -20,7 +20,9 @@ towns:
 
 blocks-per-tick: 25
 
-# Para "town" evoluir para o tipo indicado, este anel precisa de uma obra pronta de cada categoria.
+# Para "town" evoluir para o tipo indicado, este anel precisa de uma obra pronta de cada categoria
+# e de small-per-ring obras pequenas ou modelos do Civs por anel (contam os de toda a vila: 6 no primeiro,
+# 12 até ao segundo...).
 # Anel sem obras cadastradas também tranca, até as obras dele serem lançadas.
 # O tipo atual de qualquer vila também diz quais anéis ela já tem abertos. Obras de anéis antigos nunca fecham.
 expansion-gate:
@@ -28,6 +30,7 @@ expansion-gate:
   town: 2
   city: 3
   metropolis: 4
+small-per-ring: 6
 
 # Paletas: trocam os blocos do modelo pelo nome (expressão regular: bloco novo). A primeira regra que serve vence.
 palettes:
@@ -85,19 +88,56 @@ palettes:
       - {'blue_wool': 'red_wool'}
       - {'yellow_wool': 'black_wool'}
 
+# Tipos de obra e o que cada nível dá à vila. O papel (role) diz o que faz a pessoa que chega com o nível.
+# O nível 1 é a obra pronta; cada melhoria (upgrades) constrói mais uma parte e traz o nível seguinte.
 categories:
-  cozinha: "Cozinhas"
-  loja: "Lojas"
-  treino: "Casas de treino"
-  castelo: "Castelos"
-  muralha: "Muralhas"
-  monumento: "Monumentos"
+  cozinha:
+    name: "Cozinhas"
+    levels:
+      - {role: cozinheiro, title: "Cozinha", gives: "Pratos com bônus para a aventura"}
+      - {role: ajudante, title: "Troca de colheita", gives: "Troca a sua colheita por pratos prontos"}
+      - {role: banquete, title: "Banquetes", gives: "Um banquete por dia que dá bônus à vila inteira"}
+  loja:
+    name: "Lojas"
+    levels:
+      - {role: vendedor, title: "Loja de blocos", gives: "Vende blocos de construção por moedas"}
+      - {role: comprador, title: "Encomendas", gives: "Três encomendas por dia, pagas em moedas"}
+      - {role: mensageiro, title: "Missões de mercador", gives: "As missões do caminho do mercador"}
+  treino:
+    name: "Casas de treino"
+    levels:
+      - {role: treinador, title: "Treino", gives: "Um treino por dia, com bônus de meia hora"}
+      - {role: veterano, title: "Missões de guerreiro", gives: "As missões do caminho do guerreiro"}
+      - {role: arena, title: "Torneio", gives: "Uma arena com ondas de inimigos, sozinho ou com amigos"}
+  castelo:
+    name: "Castelos"
+    levels:
+      - {role: conselheiro, title: "Conselho do reino", gives: "Missões da vila e do caminho do construtor"}
+      - {role: ferreiro, title: "Forja", gives: "Conserta ferramentas e armaduras por moedas"}
+      - {role: tesoureiro, title: "Tesouro", gives: "Moedas todos os dias para o banco da vila"}
+  muralha:
+    name: "Muralhas"
+    levels:
+      - {role: capitao, title: "Caçadas do dia", gives: "Três caçadas por dia, pagas em moedas"}
+      - {role: guarda, title: "Guardas", gives: "Guardas nos portões que atacam monstros"}
+      - {role: torre, title: "Torres armadas", gives: "Balistas nas torres que atiram em monstros"}
+  monumento:
+    name: "Monumentos"
+    levels:
+      - {role: "", title: "Monumento", gives: "Um símbolo da vila"}
+      - {role: historiador, title: "História da vila", gives: "Conquistas da vila, com prêmios para o banco"}
+      - {role: fama, title: "Fama", gives: "10% mais experiência dentro da vila"}
 
 # Cada etapa pede: items (MATERIAL ou GRUPO: quantidade), coins (moedas) e hunt (monstros).
-# Grupos: LOGS, PLANKS, STONE, GLASS, WOOL, FLOWERS, FOOD
+# Grupos: LOGS, PLANKS, STONE, GLASS, WOOL, FLOWERS, SAND, FOOD
 # Obras dos anéis 2 em diante só abrem quando a vila cresce até o anel (ver expansion-gate).
 # category: tipo de obra; vários modelos da mesma categoria aparecem juntos para escolher.
-# model: ficheiro .obra.gz virado para norte, com y 0 logo acima do chão. npc.at e label.at usam essas coordenadas.
+# model: ficheiro .obra.gz virado para norte, com y 0 logo acima do chão. at (npcs, label, arena) usa essas coordenadas.
+# upgrades: níveis 2 e 3, uma etapa cada, na mesma ordem das últimas etapas do modelo. Não são precisos para o anel.
+# npcs: quem chega com cada nível. look veste alguém com corpo de jogador (skin: alex, ari, efe, kai, makena, noor,
+#   steve, sunny ou zuri; "#rrggbb" é couro tingido, o resto é um item). Sem look é um aldeão da profissão dada;
+#   profession: cat é um gato preto. Nas muralhas os lugares saem do próprio muro.
+# arena: chão do torneio, no modelo (só casas de treino).
 # tolerance: desnível máximo do terreno. beyond: quantos blocos pode sair do anel (obras grandes).
 # wall/radius: muralha gerada à volta da vila.
 # fixed-town: obra que só existe nessa vila, com modelo já em coordenadas do mundo.
@@ -110,11 +150,17 @@ obras:
     description: "Comida quente com bônus antes da aventura."
     category: cozinha
     model: ichiraku
-    npc: {role: ichiraku, name: "Teuchi", profession: BUTCHER, at: "6.5,0,5.5,180"}
     label: {text: "§4§l一楽", at: "6.5,7.2,1.95,180", scale: 7}
+    npcs:
+      1: {name: "Teuchi", at: "6.5,0,5.5,180", says: "Um lámen quentinho antes da aventura?", look: {skin: steve, head: "#f4f1ea", body: "#f4f1ea", legs: "#e6e0d2", feet: "#5a4632", hand: BOWL}}
+      2: {name: "Ayame", at: "6.5,0,14.5,0", says: "Traga o que colheu e eu transformo em comida de verdade!", look: {skin: alex, head: "#fbfbfb", body: "#f7e9d0", legs: "#7a2f2f", feet: "#5a4632", hand: IRON_SHOVEL}}
+      3: {name: "Choji", at: "17,0,2.5,180", says: "Ninguém fica de barriga vazia nesta vila. Eu divido... quase tudo!", look: {skin: efe, body: "#a3262a", legs: "#3a3a44", feet: "#3a3a44", hand: COOKED_PORKCHOP}}
     stages:
       - {name: "Balcão e paredes", items: {LOGS: 48, WOOL: 12}, coins: 150, hunt: 0, skill-xp: {building: 200}}
       - {name: "Telhado e letreiro", items: {PLANKS: 96, FOOD: 24}, coins: 150, hunt: 0, skill-xp: {building: 250}}
+    upgrades:
+      - {name: "Cozinha dos fundos", items: {LOGS: 32, PLANKS: 64, FOOD: 24}, coins: 400, hunt: 0, skill-xp: {building: 300}, label: {text: "§4厨房", at: "6.5,4.2,16.05,0", scale: 3}}
+      - {name: "Deque dos banquetes", items: {LOGS: 48, PLANKS: 96, WOOL: 24}, coins: 800, hunt: 0, skill-xp: {building: 400}, label: {text: "§f宴会", at: "17,4.1,0.95,180", scale: 3}}
   urahara:
     name: "Loja do Urahara"
     ring: 1
@@ -122,11 +168,17 @@ obras:
     description: "Vende blocos de construção por moedas."
     category: loja
     model: urahara
-    npc: {role: urahara, name: "Urahara", profession: MASON, at: "8.5,0,5.5,180"}
     label: {text: "§0浦原商店", at: "8.5,6.25,0.95,180", scale: 6.5}
+    npcs:
+      1: {name: "Urahara", at: "8.5,0,5.5,180", says: "Ara, ara! Um humilde lojista às suas ordens.", look: {skin: sunny, head: "#4d7a45", body: "#24402c", legs: "#4d7a45", feet: "#8a5a2c", hand: STICK}}
+      2: {name: "Tessai", at: "5,0,16.5,180", says: "O gerente pediu estas três coisas para hoje. Pagamento na hora.", look: {skin: kai, body: "#e9e2cf", legs: "#2a2a3c", feet: "#1d1d26", hand: BARREL}}
+      3: {name: "Yoruichi", profession: cat, at: "13.5,1.07,16.5,180", says: "Um gato ouve muita coisa. Quer saber quem está precisando de um mercador?"}
     stages:
       - {name: "Loja", items: {LOGS: 64, STONE: 128}, coins: 250, hunt: 0, skill-xp: {building: 250}}
       - {name: "Telhados", items: {STONE: 192, GLASS: 16}, coins: 350, hunt: 15, skill-xp: {building: 300}}
+    upgrades:
+      - {name: "Armazém", items: {LOGS: 48, STONE: 128, BARREL: 8}, coins: 500, hunt: 0, skill-xp: {building: 350}, label: {text: "§0倉庫", at: "5,3.15,14.95,180", scale: 3}}
+      - {name: "Torre dos mensageiros", items: {PLANKS: 96, STONE: 96, PAPER: 24}, coins: 900, hunt: 20, skill-xp: {building: 450}, label: {text: "§f伝令", at: "13.5,3.1,14.95,180", scale: 3}}
   kame:
     name: "Kame House"
     ring: 1
@@ -134,11 +186,18 @@ obras:
     description: "Um treino por dia com o Mestre Kame."
     category: treino
     model: kame
-    npc: {role: kame, name: "Mestre Kame", profession: FISHERMAN, at: "10.5,0,4.5,180"}
     label: {text: "§4§lKAME HOUSE", at: "11.5,7.05,6.95,180", scale: 3.8}
+    npcs:
+      1: {name: "Mestre Kame", at: "10.5,0,4.5,180", says: "Trabalhar bem, aprender bem, comer bem e descansar bem!", look: {skin: steve, head: TURTLE_HELMET, body: "#e8762c", legs: "#2f55a4", feet: "#c9a36a", hand: STICK}}
+      2: {name: "Kuririn", at: "-0.5,0,6.5,180", says: "O mestre só treina quem prova que aguenta. Tenho umas missões para você.", look: {skin: kai, body: "#f07818", legs: "#f07818", feet: "#2c4fa3"}}
+      3: {name: "Mr. Satan", at: "11.5,0,-2.5,180", says: "O campeão mundial sou eu! Mas deixo você tentar o torneio.", look: {skin: efe, body: "#5b3216", legs: "#ece8dd", feet: "#2e2018", hand: BLAZE_ROD}}
+    arena: "9.5,-19,9.5,180"
     stages:
       - {name: "Ilha", items: {SAND: 128, LOGS: 32}, coins: 150, hunt: 20, skill-xp: {building: 250}}
       - {name: "Casa", items: {PLANKS: 96, WOOL: 16}, coins: 250, hunt: 20, skill-xp: {building: 300}}
+    upgrades:
+      - {name: "Dojo", items: {PLANKS: 96, WOOL: 24, HAY_BLOCK: 8}, coins: 500, hunt: 20, skill-xp: {building: 350}, label: {text: "§4道場", at: "-0.5,4.1,4.95,180", scale: 3}}
+      - {name: "Arena do torneio", items: {STONE: 320, LOGS: 48, GLASS: 32}, coins: 1000, hunt: 40, skill-xp: {building: 500}, label: {text: "§4§l天下一武道会", at: "9.5,5.1,-3.05,180", scale: 3.4}}
   castelo:
     name: "Castelo do Reino"
     ring: 1
@@ -149,12 +208,19 @@ obras:
     model: castelo
     tolerance: 14
     beyond: 20
+    npcs:
+      1: {name: "Shikamaru", at: "17.5,1.07,26.5,180", says: "Que saco... mas para o reino crescer eu tenho um plano.", look: {skin: kai, body: "#5d7040", legs: "#26304a", feet: "#26304a", hand: PAPER}}
+      2: {name: "Winry", at: "6.5,0,5.5,0", says: "O que você fez com esse equipamento?! Me dá aqui que eu conserto.", look: {skin: sunny, head: "#2f7d5b", body: "#1f1f24", legs: "#4a4f5c", feet: "#6b4a2b", hand: MACE}}
+      3: {name: "Nami", at: "28,0.07,5.5,0", says: "Cada obra pronta traz dinheiro para a vila. E de dinheiro eu entendo!", look: {skin: alex, body: "#3aa7d6", legs: "#345aa8", feet: "#d98a35", hand: GOLD_INGOT}}
     stages:
       - {name: "Fundação e muralha", items: {STONE: 512, LOGS: 64}, coins: 500, hunt: 25, skill-xp: {building: 500}}
       - {name: "Torres e portão", items: {STONE: 512, IRON_INGOT: 32}, coins: 750, hunt: 40, skill-xp: {building: 600}}
       - {name: "Pátio, fonte e hortas", items: {LOGS: 64, FLOWERS: 32, WHEAT_SEEDS: 32}, coins: 500, hunt: 0, skill-xp: {building: 500}}
       - {name: "Salão do reino", items: {STONE: 640, GLASS: 96, PLANKS: 192}, coins: 1000, hunt: 40, skill-xp: {building: 800}}
       - {name: "Torre do rei", items: {STONE: 512, WOOL: 32, GOLD_INGOT: 32}, coins: 1500, hunt: 60, skill-xp: {building: 1000}}
+    upgrades:
+      - {name: "Forja real", items: {STONE: 192, IRON_INGOT: 32, COAL: 48}, coins: 800, hunt: 0, skill-xp: {building: 600}, label: {text: "§6FORJA", at: "7,4.15,8.05,0", scale: 3}}
+      - {name: "Casa do tesouro", items: {STONE: 256, GOLD_INGOT: 24, GLASS: 32}, coins: 1500, hunt: 40, skill-xp: {building: 800}, label: {text: "§6TESOURO", at: "28,4.15,8.05,0", scale: 2.6}}
   muralha:
     name: "Muralha do primeiro anel"
     ring: 1
@@ -164,11 +230,17 @@ obras:
     category: muralha
     wall: true
     radius: 58
+    npcs:
+      1: {name: "Capitão Levi", says: "Três alvos por dia. Faça direito e volte inteiro.", look: {skin: kai, body: "#c8b391", legs: "#f1efe9", feet: "#4a2f1b", hand: IRON_SWORD}}
+      2: {name: "Guarda do portão", says: "Pode passar. Os monstros é que não passam!", look: {skin: ari, head: IRON_HELMET, body: "#3f6b4a", legs: "#d9d2c2", feet: "#4a2f1b", hand: CROSSBOW}}
     stages:
       - {name: "Muro norte", items: {STONE: 512}, coins: 400, hunt: 40, skill-xp: {building: 500}}
       - {name: "Muro leste", items: {STONE: 512}, coins: 400, hunt: 40, skill-xp: {building: 500}}
       - {name: "Muro sul", items: {STONE: 512}, coins: 400, hunt: 40, skill-xp: {building: 500}}
       - {name: "Muro oeste", items: {STONE: 640}, coins: 600, hunt: 60, skill-xp: {building: 600}}
+    upgrades:
+      - {name: "Casas da guarda", items: {STONE: 384, LOGS: 64, IRON_INGOT: 16}, coins: 800, hunt: 40, skill-xp: {building: 600}}
+      - {name: "Balistas nas torres", items: {LOGS: 96, IRON_INGOT: 48, STRING: 24}, coins: 1200, hunt: 60, skill-xp: {building: 800}}
   hokage:
     name: "Monte Hokage"
     ring: 2
@@ -178,11 +250,16 @@ obras:
     category: monumento
     fixed-town: Kingdomshow
     model: monte-hokage
+    npcs:
+      2: {name: "Iruka", at: "1966.5,120.07,-1995.5,180", says: "Toda vila tem uma história. Venha ver o que já escrevemos da nossa.", look: {skin: steve, body: "#5d7040", legs: "#23304f", feet: "#23304f", hand: BOOK}}
     stages:
       - {name: "Montanha e túnel", items: {STONE: 1024, DIRT: 128}, coins: 1000, hunt: 60, skill-xp: {building: 900}}
       - {name: "Hashirama e Tobirama", items: {STONE: 512, IRON_INGOT: 48}, coins: 1000, hunt: 40, skill-xp: {building: 700}}
       - {name: "Hiruzen e Minato", items: {STONE: 512, IRON_INGOT: 48}, coins: 1000, hunt: 40, skill-xp: {building: 700}}
       - {name: "Mirante", items: {LOGS: 96, FLOWERS: 32}, coins: 500, hunt: 0, skill-xp: {building: 500}}
+    upgrades:
+      - {name: "Arquivo da vila", items: {STONE: 256, BOOK: 24, LANTERN: 8}, coins: 800, hunt: 0, skill-xp: {building: 700}, label: {text: "§6ARQUIVO", at: "1967,123.15,-2002.05,180", scale: 2.5}}
+      - {name: "Vontade do Fogo", items: {STONE: 128, GLASS: 96, GOLD_INGOT: 32}, coins: 1500, hunt: 60, skill-xp: {building: 900}, label: {text: "§c§l火", at: "1970.05,162.1,-2004.5,-90", scale: 5}}
   muralha2:
     name: "Muralha do segundo anel"
     ring: 2
@@ -192,13 +269,107 @@ obras:
     category: muralha
     wall: true
     radius: 78
+    npcs:
+      1: {name: "Comandante Erwin", says: "Para lá deste muro ainda é território deles. Entregue o seu coração!", look: {skin: sunny, body: "#c8b391", legs: "#f1efe9", feet: "#4a2f1b", hand: IRON_SWORD}}
+      2: {name: "Ceifador do Gotei 13", says: "Nenhum Hollow entra no Seireitei no meu turno.", look: {skin: zuri, body: "#15151a", legs: "#15151a", feet: "#e9e2cf", hand: IRON_SWORD}}
     stages:
       - {name: "Muro norte", items: {STONE: 768}, coins: 600, hunt: 60, skill-xp: {building: 700}}
       - {name: "Muro leste", items: {STONE: 768}, coins: 600, hunt: 60, skill-xp: {building: 700}}
       - {name: "Muro sul", items: {STONE: 768}, coins: 600, hunt: 60, skill-xp: {building: 700}}
       - {name: "Muro oeste", items: {STONE: 512}, coins: 600, hunt: 60, skill-xp: {building: 700}}
+    upgrades:
+      - {name: "Casas da guarda", items: {STONE: 512, LOGS: 96, IRON_INGOT: 24}, coins: 1000, hunt: 60, skill-xp: {building: 800}}
+      - {name: "Balistas nas torres", items: {LOGS: 128, IRON_INGOT: 64, STRING: 32}, coins: 1500, hunt: 80, skill-xp: {building: 1000}}
 
-# Loja do Urahara: bloco, quantidade, preço e quantas obras prontas são precisas.
+# Obras pequenas: um desenho em qualquer estilo, paleta e cor, posto onde o jogador quiser dentro da vila.
+# about: "|" muda de linha. role: o que faz quem mora lá (people), uma pessoa diferente em cada uma.
+# calm: a quantos blocos não nascem monstros. heals: a quantos blocos a vida recupera. max: quantas a vila pode ter.
+# counts: se conta para completar o anel. items: o que se entrega (o que faltar paga-se em moedas).
+# holds: móveis que o desenho tem de ter; "_door" vale para qualquer porta.
+small:
+  casa:
+    name: "Casa de morador"
+    icon: OAK_DOOR
+    about: "Alguém se muda para a vila e pede|um favor por dia, pago em moedas."
+    radius: 4
+    height: 8
+    role: morador
+    title: "Morador"
+    max: 12
+    coins: 80
+    items: {PLANKS: 64, STONE: 48, GLASS: 6}
+    holds: {_door: 1, _bed: 1, crafting_table: 1, furnace: 1, chest: 1, bookshelf: 2}
+    people:
+      - {name: "Tanjiro", says: "Dá para sentir pelo cheiro que você é boa pessoa!", look: {skin: efe, body: "#1f6b58", legs: "#26262c", feet: "#e9e2cf", hand: IRON_SWORD}}
+      - {name: "Nezuko", says: "Hmmm! Hm-hmm!", look: {skin: noor, body: "#f2a6b8", legs: "#5a3a34", feet: "#e9e2cf", hand: BAMBOO}}
+      - {name: "Luffy", says: "Eu vou ser o Rei dos Piratas! Mas antes, tem carne?", look: {skin: kai, head: "#e2c063", body: "#c22a2a", legs: "#3e68b5", feet: "#b08850", hand: COOKED_BEEF}}
+      - {name: "Zoro", says: "Eu não estou perdido. A vila é que mudou de lugar.", look: {skin: ari, body: "#2f7a43", legs: "#1d2420", feet: "#1d2420", hand: IRON_SWORD}}
+      - {name: "Saitama", says: "Mudei para cá por causa das promoções do mercado.", look: {skin: steve, head: "#f0cfae", body: "#f1cb2f", legs: "#f1cb2f", feet: "#c22a2a"}}
+      - {name: "Gon", says: "Meu pai também era aventureiro. Você já o viu por aí?", look: {skin: kai, body: "#3f9a4c", legs: "#3f9a4c", feet: "#2f6b38", hand: FISHING_ROD}}
+      - {name: "Killua", says: "Se trouxer doces, somos amigos para sempre.", look: {skin: sunny, body: "#e9eef5", legs: "#6a6fa8", feet: "#4b3b7a", hand: COOKIE}}
+      - {name: "Anya", says: "Anya gosta de amendoim. Anya gosta de você!", look: {skin: alex, body: "#1f1f26", legs: "#1f1f26", feet: "#f4f1ea", hand: BEETROOT_SEEDS}}
+      - {name: "Frieren", says: "Fico só um pouquinho. Uns cinquenta anos, talvez.", look: {skin: sunny, body: "#f4f1ea", legs: "#2a2a34", feet: "#6b4a2b", hand: BLAZE_ROD}}
+      - {name: "Senku", says: "Dez bilhões por cento de certeza de que esta vila vai longe!", look: {skin: ari, body: "#d8c79b", legs: "#d8c79b", feet: "#8a6a3c", hand: GLASS_BOTTLE}}
+      - {name: "Kiki", says: "Se precisar de uma entrega, minha vassoura está sempre pronta!", look: {skin: noor, head: "#d0202c", body: "#2a2140", legs: "#2a2140", feet: "#b23a3a", hand: HAY_BLOCK}}
+      - {name: "L", says: "Há 7% de chance de você gostar de bolo tanto quanto eu.", look: {skin: kai, body: "#f4f1ea", legs: "#4a6fae", hand: CAKE}}
+  horta:
+    name: "Horta"
+    icon: WHEAT
+    about: "Quem cuida dela dá uma cesta de|colheita por dia a cada um da vila."
+    radius: 6
+    role: lavrador
+    title: "Horta"
+    max: 6
+    coins: 50
+    mark: composter
+    items: {LOGS: 24, WHEAT_SEEDS: 16, CARROT: 8, POTATO: 8}
+    people:
+      - {name: "Samwise", says: "Ba-ta-tas! Para cozinhar, amassar ou pôr num ensopado.", look: {skin: efe, body: "#7a5a2e", legs: "#4f6b3a", hand: WOODEN_HOE}}
+      - {name: "Sasha", says: "Eu juro que não comi nenhuma. Está bem, só uma.", look: {skin: steve, body: "#c8b391", legs: "#f1efe9", feet: "#4a2f1b", hand: BAKED_POTATO}}
+      - {name: "Thorfinn", says: "Não tenho inimigos. Só terra para plantar.", look: {skin: sunny, body: "#8a7a5c", legs: "#5a4632", feet: "#3b2a1a", hand: IRON_HOE}}
+      - {name: "Professora Sprout", says: "Tape os ouvidos se vir alguma mandrágora!", look: {skin: noor, head: "#8a6a3c", body: "#6b7a3a", legs: "#6b7a3a", feet: "#5a4632", hand: FLOWER_POT}}
+      - {name: "Linus", says: "A natureza dá tudo a quem sabe esperar.", look: {skin: makena, body: "#d9a441", legs: "#8a5a2c", hand: SWEET_BERRIES}}
+      - {name: "Vó Pinako", says: "Leve tudo, criança, está magra demais!", look: {skin: zuri, body: "#5a6b8a", legs: "#3a3a44", feet: "#5a4632", hand: BREAD}}
+  praca:
+    name: "Praça"
+    icon: BELL
+    about: "Fonte, coreto, árvore ou monumento, conforme|o estilo. Quem descansa nela recupera vida."
+    radius: 6
+    max: 4
+    heals: 7
+    calm: 16
+    coins: 120
+    items: {STONE: 160, PLANKS: 32, FLOWERS: 8}
+  jardim:
+    name: "Jardim"
+    icon: FLOWERING_AZALEA
+    about: "Canteiros, lago ou jardim zen, conforme o estilo.|Nenhum monstro nasce por perto."
+    radius: 4
+    max: 8
+    calm: 24
+    coins: 50
+    items: {FLOWERS: 16, LOGS: 16, STONE: 24}
+  ponte:
+    name: "Ponte sobre o riacho"
+    icon: OAK_FENCE
+    about: "Um riacho com margens floridas e uma ponte.|Nenhum monstro nasce por perto."
+    radius: 5
+    max: 4
+    calm: 24
+    coins: 60
+    items: {STONE: 48, LOGS: 24, FLOWERS: 6}
+  poste:
+    name: "Poste de luz"
+    icon: LANTERN
+    about: "Ilumina a rua e afasta os monstros,|quase sem ocupar espaço."
+    radius: 1
+    max: 24
+    calm: 24
+    counts: false
+    coins: 10
+    items: {LOGS: 4, COAL: 4}
+
+# Vendedor: bloco, quantidade, preço e quantas obras prontas são precisas.
 shop:
   - {item: STONE_BRICKS, amount: 64, price: 60, obras: 0}
   - {item: SPRUCE_PLANKS, amount: 64, price: 50, obras: 0}
@@ -219,14 +390,160 @@ shop:
   - {item: SMOOTH_QUARTZ, amount: 64, price: 220, obras: 5}
   - {item: GOLD_BLOCK, amount: 4, price: 600, obras: 5}
 
-# Ichiraku: pratos com efeitos (EFEITO:nível:segundos).
+# Cozinheiro: pratos com efeitos (EFEITO:nível:segundos).
 menu:
   - {name: "Lámen da casa", price: 25, effects: ["REGENERATION:1:20", "RESISTANCE:1:480"]}
   - {name: "Lámen do Naruto", price: 40, effects: ["STRENGTH:1:480", "SPEED:1:480"]}
   - {name: "Lámen do construtor", price: 40, effects: ["HASTE:2:600", "JUMP_BOOST:1:600"]}
 
-# Kame House: um treino por dia real.
+# Casas de treino: um treino por dia real.
 training:
   - {name: "Treino de força", icon: IRON_SWORD, effects: ["STRENGTH:1:1800"]}
   - {name: "Treino de velocidade", icon: FEATHER, effects: ["SPEED:2:1800"]}
   - {name: "Treino de resistência", icon: SHIELD, effects: ["RESISTANCE:1:1800"]}
+
+# Encomendas do comprador: três por dia e por vila, iguais para todos, pagas uma vez a cada jogador.
+orders:
+  - {item: LOGS, amount: 64, coins: 60, text: "Madeira nunca é demais num armazém.", skill-xp: {building: 20}}
+  - {item: STONE, amount: 128, coins: 60, text: "Pedra para os pedreiros, da que você tiver.", skill-xp: {mining: 20}}
+  - {item: COAL, amount: 32, coins: 60, text: "O inverno chega e as lareiras têm fome.", skill-xp: {mining: 20}}
+  - {item: IRON_INGOT, amount: 16, coins: 100, text: "Faltou ferro para as ferraduras.", skill-xp: {mining: 30}}
+  - {item: COPPER_INGOT, amount: 32, coins: 65, text: "Cobre para telhas e canos.", skill-xp: {mining: 20}}
+  - {item: REDSTONE, amount: 32, coins: 80, text: "O gerente inventou mais uma engenhoca.", skill-xp: {mining: 25}}
+  - {item: LAPIS_LAZULI, amount: 24, coins: 80, text: "Um cliente quer tingir tudo de azul.", skill-xp: {mining: 25}}
+  - {item: GLASS, amount: 32, coins: 55, text: "Quebraram as janelas da escola outra vez.", skill-xp: {crafting: 20}}
+  - {item: BRICK, amount: 48, coins: 70, text: "Tijolos para a chaminé nova.", skill-xp: {crafting: 25}}
+  - {item: WOOL, amount: 24, coins: 60, text: "Cobertores para quem acabou de chegar.", skill-xp: {crafting: 20}}
+  - {item: LEATHER, amount: 12, coins: 75, text: "Couro para botas e selas.", skill-xp: {crafting: 20}}
+  - {item: BOOK, amount: 8, coins: 90, text: "O arquivo da vila pediu livros.", skill-xp: {crafting: 25}}
+  - {item: PAPER, amount: 32, coins: 60, text: "Papel para os mapas da expedição.", skill-xp: {crafting: 20}}
+  - {item: BREAD, amount: 24, coins: 65, text: "A guarda da noite come muito pão.", skill-xp: {crafting: 20}}
+  - {item: FOOD, amount: 48, coins: 70, text: "Qualquer comida serve, é para a viagem.", skill-xp: {crafting: 20}}
+  - {item: PUMPKIN, amount: 16, coins: 55, text: "Abóboras! Não pergunte, é segredo.", skill-xp: {crafting: 15}}
+  - {item: SUGAR_CANE, amount: 48, coins: 50, text: "Cana para os doces da feira.", skill-xp: {crafting: 15}}
+  - {item: FLOWERS, amount: 24, coins: 50, text: "Flores para enfeitar a praça.", skill-xp: {exploration: 20}}
+  - {item: ARROW, amount: 48, coins: 70, text: "As torres gastam flechas demais.", skill-xp: {crafting: 20}}
+  - {item: GUNPOWDER, amount: 12, coins: 90, text: "Pólvora para os fogos do festival.", skill-xp: {sword: 25}}
+  - {item: STRING, amount: 24, coins: 60, text: "Linha boa vem de aranha, infelizmente.", skill-xp: {sword: 20}}
+  - {item: BONE, amount: 24, coins: 60, text: "Osso vira adubo. É a vida no campo.", skill-xp: {sword: 20}}
+
+# Ajudante de cozinha: colheita por pratos do food.yml, algumas vezes por dia.
+swaps:
+  per-day: 3
+  list:
+    - {item: POTATO, amount: 24, dish: ensopado_do_cacador, dishes: 2}
+    - {item: CARROT, amount: 24, dish: ensopado_do_cacador, dishes: 2}
+    - {item: BEETROOT, amount: 18, dish: merenda_do_pedreiro, dishes: 2}
+    - {item: WHEAT, amount: 32, dish: torta_do_viajante, dishes: 2}
+
+# Banquete: um por dia e por vila. Quem chama paga, e todos da vila (e quem a visita) ganham os efeitos.
+feast:
+  effects: ["HASTE:1:1800", "SPEED:1:1800", "LUCK:1:1800"]
+  minutes: 30
+  coins: 150
+  food: 24
+
+# Torneio: ondas de inimigos na arena por baixo da casa de treino. Quem cai sai sem perder nada.
+# amount 1 fica com mais vida quando há amigos; os outros vêm em maior número.
+arena:
+  wait: 15
+  prize: {coins: 150, skill-xp: {sword: 80}}
+  waves:
+    - name: "Capangas do Rei Pilaf"
+      mobs:
+        - {type: ZOMBIE, name: "Capanga do Pilaf", amount: 4, health: 14, damage: 2, head: "#3f7fbf", body: "#d9a441", legs: "#3f7fbf", feet: "#5a4632"}
+    - name: "Saibamen"
+      mobs:
+        - {type: ZOMBIE, name: "Saibaman", amount: 6, health: 10, damage: 2.5, scale: 0.6, speed: 0.3, head: "#5fae3f", body: "#5fae3f", legs: "#4a8f30", feet: "#4a8f30"}
+    - name: "Exército Red Ribbon"
+      mobs:
+        - {type: SKELETON, name: "Atirador Red Ribbon", amount: 3, health: 18, head: "#b3202a", body: "#6b6b3a", legs: "#6b6b3a", feet: "#1d1d20", hand: BOW}
+        - {type: ZOMBIE, name: "Soldado Red Ribbon", amount: 3, health: 22, damage: 3, head: "#b3202a", body: "#6b6b3a", legs: "#6b6b3a", feet: "#1d1d20", hand: IRON_SWORD}
+    - name: "Forças Especiais Ginyu"
+      mobs:
+        - {type: ZOMBIE, name: "Guldo", amount: 1, health: 24, damage: 3, scale: 0.7, head: "#4f8f3a", body: "#e9e2cf", legs: "#2a2a34", feet: "#e9e2cf"}
+        - {type: ZOMBIE, name: "Recoome", amount: 1, health: 45, damage: 5, scale: 1.25, speed: 0.22, head: "#e07a2c", body: "#e9e2cf", legs: "#2a2a34", feet: "#e9e2cf"}
+        - {type: ZOMBIE, name: "Burter", amount: 1, health: 28, damage: 3.5, scale: 1.1, speed: 0.36, head: "#2f55a4", body: "#e9e2cf", legs: "#2f55a4", feet: "#e9e2cf"}
+        - {type: SKELETON, name: "Jeice", amount: 1, health: 28, head: "#f4f1ea", body: "#c2452c", legs: "#2a2a34", feet: "#e9e2cf", hand: BOW}
+        - {type: ZOMBIE, name: "Capitão Ginyu", amount: 1, health: 40, damage: 4.5, speed: 0.28, head: "#7a4fa3", body: "#e9e2cf", legs: "#2a2a34", feet: "#e9e2cf", hand: IRON_AXE}
+    - name: "Freeza, a forma final"
+      mobs:
+        - {type: ZOMBIE, name: "Freeza", amount: 1, health: 130, damage: 7, scale: 1.15, speed: 0.31, head: "#f3eefb", body: "#8a4fc0", legs: "#f3eefb", feet: "#f3eefb"}
+        - {type: SKELETON, name: "Soldado do Freeza", amount: 2, health: 24, head: "#7a4fa3", body: "#e9e2cf", legs: "#2f55a4", feet: "#e9e2cf", hand: BOW}
+
+# Forja: moedas por ponto de desgaste (uma picareta de diamante gasta até ao fim custa cerca de 125).
+smith:
+  coins-per-point: 0.08
+
+# Tesouro: o que entra no banco da vila por dia, com uma parte por obra grande e por obra pequena.
+treasury: {base: 60, per-obra: 20, per-small: 5}
+
+# Caçadas do capitão: três por dia e por vila.
+hunts:
+  - {name: "Zumbis", icon: ROTTEN_FLESH, mobs: [ZOMBIE, HUSK, DROWNED, ZOMBIE_VILLAGER], amount: 20, coins: 60, skill-xp: {sword: 30}}
+  - {name: "Esqueletos", icon: BONE, mobs: [SKELETON, STRAY, BOGGED, PARCHED], amount: 15, coins: 70, skill-xp: {sword: 30}}
+  - {name: "Creepers", icon: GUNPOWDER, mobs: [CREEPER], amount: 8, coins: 80, skill-xp: {bow: 30}}
+  - {name: "Aranhas", icon: SPIDER_EYE, mobs: [SPIDER, CAVE_SPIDER], amount: 12, coins: 55, skill-xp: {sword: 25}}
+  - {name: "Bruxas", icon: GLASS_BOTTLE, mobs: [WITCH], amount: 2, coins: 90, skill-xp: {bow: 30}}
+  - {name: "Endermen", icon: ENDER_PEARL, mobs: [ENDERMAN], amount: 4, coins: 90, skill-xp: {sword: 35}}
+  - {name: "Slimes", icon: SLIME_BALL, mobs: [SLIME, MAGMA_CUBE], amount: 15, coins: 60, skill-xp: {sword: 25}}
+  - {name: "Saqueadores", icon: CROSSBOW, mobs: [PILLAGER, VINDICATOR, EVOKER, RAVAGER, VEX], amount: 8, coins: 110, skill-xp: {sword: 40}}
+  - {name: "Criaturas do Nether", icon: BLAZE_POWDER, mobs: [ZOMBIFIED_PIGLIN, PIGLIN, PIGLIN_BRUTE, HOGLIN, BLAZE, WITHER_SKELETON, GHAST], amount: 12, coins: 120, skill-xp: {sword: 40}}
+  - {name: "Phantoms", icon: PHANTOM_MEMBRANE, mobs: [PHANTOM], amount: 4, coins: 100, skill-xp: {bow: 40}}
+  - {name: "Patrulha da noite", icon: IRON_SWORD, mobs: [ZOMBIE, HUSK, DROWNED, ZOMBIE_VILLAGER, SKELETON, STRAY, BOGGED, PARCHED, CREEPER, SPIDER, CAVE_SPIDER, WITCH, SLIME, ENDERMAN], amount: 35, coins: 80, skill-xp: {sword: 35}}
+
+# Conquistas da vila, contadas por quem cuida do arquivo (até 18). metric: obras, niveis, aneis, pequenas, esferas,
+# pedidos, favores, cacadas, torneios ou banquetes.
+achievements:
+  - {id: pedra, name: "A primeira pedra", icon: STONE_BRICKS, text: "Terminar uma obra grande", metric: obras, amount: 1, coins: 50}
+  - {id: respeito, name: "Vila de respeito", icon: BRICKS, text: "Terminar três obras grandes", metric: obras, amount: 3, coins: 150}
+  - {id: reino, name: "Um reino de verdade", icon: NETHER_STAR, text: "Terminar sete obras grandes", metric: obras, amount: 7, coins: 600}
+  - {id: anel, name: "O anel fechado", icon: TARGET, text: "Completar o primeiro anel", metric: aneis, amount: 1, coins: 300}
+  - {id: anel2, name: "Para lá da muralha", icon: SPYGLASS, text: "Completar o segundo anel", metric: aneis, amount: 2, coins: 700}
+  - {id: melhor, name: "Sempre a melhorar", icon: ANVIL, text: "Somar dez níveis nas obras", metric: niveis, amount: 10, coins: 300}
+  - {id: maximo, name: "Nada por acabar", icon: BEACON, text: "Somar vinte níveis nas obras", metric: niveis, amount: 20, coins: 800}
+  - {id: bairro, name: "Cara de vila", icon: OAK_DOOR, text: "Ter seis obras pequenas ou modelos do Civs", metric: pequenas, amount: 6, coins: 150}
+  - {id: cidade, name: "Bairro cheio", icon: LANTERN, text: "Ter quinze obras pequenas ou modelos do Civs", metric: pequenas, amount: 15, coins: 350}
+  - {id: radar, name: "Radar do dragão", icon: ORANGE_DYE, text: "Reunir duas esferas do dragão", metric: esferas, amount: 2, coins: 250}
+  - {id: fregues, name: "Freguesia feliz", icon: BARREL, text: "Entregar dez encomendas", metric: pedidos, amount: 10, coins: 100}
+  - {id: imperio, name: "Império do comércio", icon: EMERALD, text: "Entregar cinquenta encomendas", metric: pedidos, amount: 50, coins: 400}
+  - {id: vizinhos, name: "Boa vizinhança", icon: BREAD, text: "Fazer quinze favores aos moradores", metric: favores, amount: 15, coins: 150}
+  - {id: segura, name: "Muralha segura", icon: IRON_SWORD, text: "Completar dez caçadas", metric: cacadas, amount: 10, coins: 150}
+  - {id: terror, name: "Terror dos monstros", icon: DIAMOND_SWORD, text: "Completar cinquenta caçadas", metric: cacadas, amount: 50, coins: 500}
+  - {id: alunos, name: "Escola da Tartaruga", icon: TURTLE_HELMET, text: "Vencer três torneios", metric: torneios, amount: 3, coins: 200}
+  - {id: forte, name: "O mais forte sob o céu", icon: GOLDEN_HELMET, text: "Vencer quinze torneios", metric: torneios, amount: 15, coins: 600}
+  - {id: mesa, name: "Mesa farta", icon: CAKE, text: "Oferecer cinco banquetes", metric: banquetes, amount: 5, coins: 200}
+
+# Favores dos moradores: um por dia em cada casa, diferente em cada uma.
+favours:
+  - {item: BREAD, amount: 6, coins: 20, text: "Acabou o pão. Me arruma uns para o café?"}
+  - {item: TORCH, amount: 16, coins: 20, text: "Minha rua está escura demais à noite."}
+  - {item: FLOWERS, amount: 6, coins: 20, text: "Queria umas flores para a janela."}
+  - {item: WOOL, amount: 8, coins: 25, text: "Estou fazendo um tapete e faltou lã."}
+  - {item: APPLE, amount: 6, coins: 25, text: "Prometi uma torta de maçã na vizinhança."}
+  - {item: EGG, amount: 6, coins: 20, text: "Preciso de ovos para o bolo."}
+  - {item: PAPER, amount: 9, coins: 20, text: "Quero escrever cartas para casa."}
+  - {item: GLASS, amount: 6, coins: 20, text: "Entrou uma bola pela minha janela."}
+  - {item: CHARCOAL, amount: 12, coins: 20, text: "A lareira apagou e a lenha está molhada."}
+  - {item: COD, amount: 6, coins: 25, text: "Hoje era para ser dia de peixe."}
+  - {item: CARROT, amount: 12, coins: 20, text: "Umas cenouras para a sopa cairiam bem."}
+  - {item: LADDER, amount: 6, coins: 20, text: "O gato subiu no telhado outra vez."}
+  - {item: SUGAR, amount: 8, coins: 20, text: "Me empresta uma xícara de açúcar? Ou oito?"}
+  - {item: BOOK, amount: 2, coins: 35, text: "Já li todos os livros que tinha."}
+  - {item: CLAY_BALL, amount: 16, coins: 25, text: "Quero fazer uns vasos novos."}
+  - {item: LEATHER, amount: 4, coins: 30, text: "As minhas botas furaram no caminho."}
+  - {item: STRING, amount: 8, coins: 25, text: "Preciso de linha para a pipa."}
+  - {item: MILK_BUCKET, amount: 1, coins: 25, text: "Um balde de leite, por favor. É para o gatinho."}
+
+# Cesta diária da horta para cada jogador da vila.
+basket: {WHEAT: 12, CARROT: 8, POTATO: 8, BEETROOT: 6}
+
+# Guardas e torres: alcance em blocos e dano de cada tiro (um a cada 2 segundos).
+guard: {reach: 16, damage: 6}
+tower: {reach: 40, damage: 8}
+
+# Experiência extra dentro da vila com um monumento de nível 3.
+fame: 0.1
+
+# Nomes das habilidades do Civs nas mensagens.
+skill-names: {building: "Construção", crafting: "Artesanato", mining: "Mineração", exploration: "Exploração", food: "Culinária", fishing: "Pesca", sword: "Espada", axe: "Machado", bow: "Arco", shield: "Escudo", armor: "Armadura"}

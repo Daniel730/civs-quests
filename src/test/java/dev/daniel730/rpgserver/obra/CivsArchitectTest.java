@@ -1,5 +1,6 @@
 package dev.daniel730.rpgserver.obra;
 
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.Test;
 
@@ -47,6 +48,9 @@ public class CivsArchitectTest {
                 out.add(new CivsSpec(p[0], p[3], Integer.parseInt(p[1]), Integer.parseInt(p[2]), needs));
             }
         }
+        ConfigurationSection small = YamlConfiguration.loadConfiguration(new File("src/main/resources/obras.yml"))
+                .getConfigurationSection("small");
+        small.getKeys(false).forEach(id -> out.add(ObraSmall.spec(id, small.getConfigurationSection(id))));
         return out;
     }
 
@@ -127,6 +131,35 @@ public class CivsArchitectTest {
                     }
                 }
                 assertEquals(spec.key() + " " + style, Set.of(), left);
+            }
+        }
+    }
+
+    /** Still water next to an opening would run over the whole square. */
+    @Test
+    public void waterOfTheSmallWorksStaysWhereItIs() throws Exception {
+        CivsLook look = looks().values().iterator().next();
+        for (CivsSpec spec : types()) {
+            if (!ObraSmall.is(spec.key())) {
+                continue;
+            }
+            for (CivsStyle style : CivsStyle.values()) {
+                for (int plan = 0; plan < PLANS * 5; plan++) {
+                    Map<ObraGrid.Pos, String> blocks = CivsArchitect.draw(spec, style, look, plan).model().blocks();
+                    String where = spec.key() + " " + style + ":" + plan + " ";
+                    blocks.forEach((p, state) -> {
+                        boolean falls = state.contains("water[level=");
+                        if (!state.startsWith("minecraft:water") && !state.contains("waterlogged=true")) {
+                            return;
+                        }
+                        for (int[] d : falls ? new int[][]{{0, -1, 0}} : new int[][]{{0, -1, 0}, {1, 0, 0}, {-1, 0, 0},
+                                {0, 0, 1}, {0, 0, -1}}) {
+                            ObraGrid.Pos next = new ObraGrid.Pos(p.x() + d[0], p.y() + d[1], p.z() + d[2]);
+                            String there = blocks.getOrDefault(next, next.y() < 0 ? "terra" : ObraGrid.AIR);
+                            assertNotEquals(where + p + " " + state, ObraGrid.AIR, there);
+                        }
+                    });
+                }
             }
         }
     }

@@ -1,7 +1,9 @@
 package dev.daniel730.rpgserver.obra;
 
+import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.Tag;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.Set;
@@ -52,6 +54,41 @@ final class ObraItems {
         return stack != null && !stack.isEmpty() && !stack.hasItemMeta() && matches(key, stack.getType());
     }
 
+    /** How much of it the player carries. */
+    static int count(Player player, String key) {
+        int sum = 0;
+        for (ItemStack stack : player.getInventory().getStorageContents()) {
+            sum += deliverable(key, stack) ? stack.getAmount() : 0;
+        }
+        return sum;
+    }
+
+    /** Takes up to {@code amount} from the player and tells how much that was. */
+    static int take(Player player, String key, int amount) {
+        ItemStack[] contents = player.getInventory().getStorageContents();
+        int taken = 0;
+        for (int i = 0; i < contents.length && taken < amount; i++) {
+            if (deliverable(key, contents[i])) {
+                int n = Math.min(contents[i].getAmount(), amount - taken);
+                contents[i].setAmount(contents[i].getAmount() - n);
+                taken += n;
+            }
+        }
+        player.getInventory().setStorageContents(contents);
+        return taken;
+    }
+
+    /** What does not fit lands at the player's feet. */
+    static void give(Player player, ItemStack stack) {
+        player.getInventory().addItem(stack).values().forEach(left ->
+                player.getWorld().dropItem(player.getLocation(), left));
+    }
+
+    /** Several materials count as the same thing. */
+    static boolean group(String key) {
+        return Material.getMaterial(key) == null;
+    }
+
     static Material icon(String key) {
         return switch (key) {
             case ObraDefinition.COINS -> Material.GOLD_NUGGET;
@@ -62,6 +99,7 @@ final class ObraItems {
             case "FLOWERS" -> Material.POPPY;
             case "GLASS" -> Material.GLASS;
             case "STONE" -> Material.COBBLESTONE;
+            case "SAND" -> Material.SAND;
             case "FOOD" -> Material.BREAD;
             default -> {
                 Material m = Material.matchMaterial(key);
@@ -70,8 +108,9 @@ final class ObraItems {
         };
     }
 
-    static String label(String key) {
-        return switch (key) {
+    /** What players read; plain materials keep the game's own name, so everybody reads it in their language. */
+    static Component name(String key) {
+        String name = switch (key) {
             case ObraDefinition.COINS -> "Moedas";
             case ObraDefinition.HUNT -> "Monstros derrotados";
             case "LOGS" -> "Troncos (qualquer madeira)";
@@ -82,11 +121,9 @@ final class ObraItems {
             case "SAND" -> "Areia";
             case "STONE" -> "Pedra (pedregulho, pedra, andesito, ardósia...)";
             case "FOOD" -> "Comida (carne, peixe, pão, trigo, legumes)";
-            case "IRON_INGOT" -> "Barra de ferro";
-            case "GOLD_INGOT" -> "Barra de ouro";
-            case "WHEAT_SEEDS" -> "Sementes de trigo";
-            default -> key.toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+            default -> null;
         };
+        return name != null ? Component.text(name) : Component.translatable(icon(key).translationKey());
     }
 
     /** Ground and plants: in a finished building they still give what they always give. */

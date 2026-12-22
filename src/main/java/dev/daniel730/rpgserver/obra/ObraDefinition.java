@@ -9,29 +9,50 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 
 /**
  * One building from the catalogue in obras.yml. Its model faces north with y 0 right above the ground,
  * except {@code fixedTown} ones, which only exist in that town and are already in world coordinates.
  * Walls have no model: they are generated around the town.
+ * The first {@code base} stages make the building; each one after them is an upgrade that adds a part to it.
+ * {@code arena} is the middle of the floor where tournaments happen, for the buildings that have one.
  */
 public record ObraDefinition(String id, String name, String category, int ring, Material icon, String description,
                              boolean sphere, String model, boolean wall, String fixedTown, int tolerance, int beyond,
-                             Npc npc, Label label, List<Stage> stages) {
+                             NavigableMap<Integer, Npc> npcs, Label label, String arena, List<Stage> stages, int base) {
 
     static final String COINS = "coins";
     static final String HUNT = "hunt";
 
-    /** {@code at} is "x,y,z,yaw" in model coordinates. */
-    public record Npc(String role, String name, String profession, String at) {
+    /** Who arrives with a level. {@code at} is "x,y,z,yaw" in model coordinates; walls find the place themselves. */
+    public record Npc(String name, String profession, String at, String says, Outfit outfit) {
+        static Npc parse(ConfigurationSection n) {
+            return new Npc(n.getString("name", ""), n.getString("profession", "none"), n.getString("at", ""),
+                    n.getString("says", ""), Outfit.parse(n.getConfigurationSection("look")));
+        }
     }
 
-    /** Text floating on the finished building's sign board. */
+    /** Clothes of somebody with a player's shape: "#rrggbb" is dyed leather, anything else an item. */
+    public record Outfit(String skin, String head, String body, String legs, String feet, String hand) {
+        static Outfit parse(ConfigurationSection c) {
+            return c == null ? null : new Outfit(c.getString("skin", "steve"), c.getString("head", ""),
+                    c.getString("body", ""), c.getString("legs", ""), c.getString("feet", ""),
+                    c.getString("hand", ""));
+        }
+    }
+
+    /** Text floating on a sign board, of the whole building or of the part a stage added. */
     public record Label(String text, String at, float scale) {
+        static Label parse(ConfigurationSection l) {
+            return l == null ? null : new Label(l.getString("text", ""), l.getString("at", ""),
+                    (float) l.getDouble("scale", 1));
+        }
     }
 
     /** {@code needs} holds item keys (material or group) plus {@link #COINS} and {@link #HUNT}. */
-    public record Stage(String name, Map<String, Integer> needs, Map<String, Double> skillXp) {
+    public record Stage(String name, Map<String, Integer> needs, Map<String, Double> skillXp, Label label) {
 
         boolean complete(Map<String, Integer> paid) {
             return needs.entrySet().stream().allMatch(e -> paid.getOrDefault(e.getKey(), 0) >= e.getValue());
@@ -51,6 +72,15 @@ public record ObraDefinition(String id, String name, String category, int ring, 
         return fixedTown == null || fixedTown.equalsIgnoreCase(town);
     }
 
+    /** 0 until the building stands, then 1 plus its upgrades. */
+    int level(int done) {
+        return done < base ? 0 : 1 + done - base;
+    }
+
+    int levels() {
+        return 1 + stages.size() - base;
+    }
+
     static List<ObraDefinition> parse(ConfigurationSection root) {
         List<ObraDefinition> out = new ArrayList<>();
         if (root == null) {
@@ -61,22 +91,28 @@ public record ObraDefinition(String id, String name, String category, int ring, 
             if (s == null) {
                 continue;
             }
-            ConfigurationSection n = s.getConfigurationSection("npc");
-            Npc npc = n == null ? null : new Npc(n.getString("role", id), n.getString("name", id),
-                    n.getString("profession", "none"), n.getString("at", ""));
-            ConfigurationSection l = s.getConfigurationSection("label");
-            Label label = l == null ? null : new Label(l.getString("text", ""), l.getString("at", ""),
-                    (float) l.getDouble("scale", 1));
-            List<Stage> stages = new ArrayList<>();
-            for (Map<?, ?> raw : s.getMapList("stages")) {
-                stages.add(stage(new MemoryConfiguration().createSection("s", raw), stages.size() + 1));
+            NavigableMap<Integer, Npc> npcs = new TreeMap<>();
+            ConfigurationSection people = section(s, "npcs");
+            for (String level : people.getKeys(false)) {
+                npcs.put(Integer.parseInt(level), Npc.parse(people.getConfigurationSection(level)));
             }
+            List<Stage> stages = new ArrayList<>(stages(s, "stages"));
+            int base = stages.size();
+            stages.addAll(stages(s, "upgrades"));
             Material icon = Material.matchMaterial(s.getString("icon", "BRICKS"));
             out.add(new ObraDefinition(id, s.getString("name", id), s.getString("category", "outros"),
                     s.getInt("ring", 1), icon == null ? Material.BRICKS : icon, s.getString("description", ""),
                     s.getBoolean("sphere"), s.getString("model", id), s.getBoolean("wall"),
                     s.getString("fixed-town"), s.getInt("tolerance", 6), s.getInt("beyond"),
-                    npc, label, stages));
+                    npcs, Label.parse(s.getConfigurationSection("label")), s.getString("arena"), stages, base));
+        }
+        return out;
+    }
+
+    private static List<Stage> stages(ConfigurationSection s, String key) {
+        List<Stage> out = new ArrayList<>();
+        for (Map<?, ?> raw : s.getMapList(key)) {
+            out.add(stage(new MemoryConfiguration().createSection("s", raw), out.size() + 1));
         }
         return out;
     }
@@ -91,10 +127,11 @@ public record ObraDefinition(String id, String name, String category, int ring, 
         Map<String, Double> xp = new LinkedHashMap<>();
         ConfigurationSection x = section(c, "skill-xp");
         x.getKeys(false).forEach(k -> xp.put(k, x.getDouble(k)));
-        return new Stage(c.getString("name", "Etapa " + number), needs, xp);
+        return new Stage(c.getString("name", "Etapa " + number), needs, xp,
+                Label.parse(c.getConfigurationSection("label")));
     }
 
-    private static ConfigurationSection section(ConfigurationSection parent, String key) {
+    static ConfigurationSection section(ConfigurationSection parent, String key) {
         ConfigurationSection s = parent.getConfigurationSection(key);
         return s != null ? s : new MemoryConfiguration();
     }

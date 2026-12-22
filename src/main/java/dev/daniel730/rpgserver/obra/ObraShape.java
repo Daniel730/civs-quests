@@ -99,29 +99,54 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
     }
 
     /** Same, settled on the terrain: trees and slopes go away and a foundation reaches the ground. */
-    ObraModel settled(Spot at, UnaryOperator<String> palette, ObraTerrain terrain) {
-        return settled(at, palette, terrain, palette.apply("minecraft:stone_bricks"));
+    ObraModel settled(Spot at, UnaryOperator<String> palette, ObraTerrain terrain, int base) {
+        return settled(at, palette, terrain, base, palette.apply("minecraft:stone_bricks"));
     }
 
-    /** {@code edge} is the block that shows on the sides of the foundation. */
-    ObraModel settled(Spot at, UnaryOperator<String> palette, ObraTerrain terrain, String edge) {
+    /**
+     * The first {@code base} stages prepare their ground together, and each upgrade only the ground it adds, so
+     * nothing is touched before it is needed. {@code edge} is the block that shows on the sides of the foundation.
+     */
+    ObraModel settled(Spot at, UnaryOperator<String> palette, ObraTerrain terrain, int base, String edge) {
         List<Map<Pos, String>> stages = placed(at, palette);
-        Map<Pos, String> all = new HashMap<>();
-        stages.forEach(all::putAll);
+        Set<Long> known = new HashSet<>();
+        for (int from = 0; from < stages.size(); from = Math.max(base, from + 1)) {
+            Map<Pos, String> part = new HashMap<>();
+            stages.subList(from, Math.max(base, from + 1)).forEach(part::putAll);
+            Map<Pos, String> first = new HashMap<>(stages.get(from));
+            settle(at, terrain, edge, part, first, known);
+            stages.set(from, first);
+        }
+        return ObraGrid.model(stages.stream().map(ObraShape::plain).toList());
+    }
+
+    private static long column(int x, int z) {
+        return (long) x << 32 ^ z & 0xffffffffL;
+    }
+
+    /** Adds to {@code first} the air and the foundations that {@code part} needs in columns nobody used yet. */
+    private void settle(Spot at, ObraTerrain terrain, String edge, Map<Pos, String> part, Map<Pos, String> first,
+                        Set<Long> known) {
         Map<Long, int[]> columns = new HashMap<>();
-        all.forEach((p, state) -> {
-            int[] span = columns.computeIfAbsent(((long) p.x() << 32) ^ p.z() & 0xffffffffL,
-                    k -> new int[]{Integer.MAX_VALUE, p.x(), p.z()});
-            if (!state.endsWith(":air")) {
-                span[0] = Math.min(span[0], p.y());
+        part.forEach((p, state) -> {
+            if (!known.contains(column(p.x(), p.z()))) {
+                int[] span = columns.computeIfAbsent(column(p.x(), p.z()),
+                        k -> new int[]{Integer.MAX_VALUE, Integer.MIN_VALUE, p.x(), p.z()});
+                if (!state.endsWith(":air")) {
+                    span[0] = Math.min(span[0], p.y());
+                    span[1] = Math.max(span[1], p.y());
+                }
             }
         });
-        Map<Pos, String> first = new HashMap<>(stages.get(0));
+        known.addAll(columns.keySet());
         Set<Pos> filled = new HashSet<>();
         for (int[] c : columns.values()) {
+            if (c[1] < at.y - 2 && c[1] != Integer.MIN_VALUE) {
+                continue; // a cellar leaves the surface as it is
+            }
             for (int y = at.y; y <= at.y + maxY + 3; y++) {
-                Pos p = new Pos(c[1], y, c[2]);
-                if (!all.containsKey(p)) {
+                Pos p = new Pos(c[2], y, c[3]);
+                if (!part.containsKey(p)) {
                     first.putIfAbsent(p, "minecraft:air");
                 }
             }
@@ -130,27 +155,24 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
             }
             boolean inner = true;
             for (int[] step : ObraGrid.STEP) {
-                inner &= columns.containsKey(((long) (c[1] + step[0]) << 32) ^ (c[2] + step[1]) & 0xffffffffL);
+                inner &= known.contains(column(c[2] + step[0], c[3] + step[1]));
             }
-            int bottom = Math.max(terrain.floor(c[1], c[2]), c[0] - DEEPEST_FOUNDATION);
+            int bottom = Math.max(terrain.floor(c[2], c[3]), c[0] - DEEPEST_FOUNDATION);
             for (int y = c[0] - 1; y > bottom; y--) {
-                filled.add(new Pos(c[1], y, c[2]));
-                first.putIfAbsent(new Pos(c[1], y, c[2]), inner ? "minecraft:dirt" : edge);
+                filled.add(new Pos(c[2], y, c[3]));
+                first.putIfAbsent(new Pos(c[2], y, c[3]), inner ? "minecraft:dirt" : edge);
             }
         }
-        all.forEach((p, state) -> { // a pond must not leak where the ground falls away
+        part.forEach((p, state) -> { // a pond must not leak where the ground falls away
             if (state.startsWith("minecraft:water") && p.y() < at.y) {
                 for (int[] step : ObraGrid.STEP) {
                     Pos n = new Pos(p.x() + step[0], p.y(), p.z() + step[1]);
-                    if (!all.containsKey(n) && !filled.contains(n) && terrain.floor(n.x(), n.z()) < n.y()) {
+                    if (!part.containsKey(n) && !filled.contains(n) && terrain.floor(n.x(), n.z()) < n.y()) {
                         first.put(n, "minecraft:dirt");
                     }
                 }
             }
         });
-        List<Map<Pos, String>> out = new ArrayList<>(stages);
-        out.set(0, first);
-        return ObraGrid.model(out.stream().map(ObraShape::plain).toList());
     }
 
     private static Map<Pos, String> plain(Map<Pos, String> stage) {
@@ -159,8 +181,19 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
         return out;
     }
 
-    /** Best places around a town's middle, front turned to it, apart from each other. */
-    List<Spot> suggest(ObraTerrain terrain, int cx, int cz, int radius, int tolerance, int count) {
+    /** How much of the way of the town's wall a building here takes. */
+    private static double onBorder(Rect r, int cx, int cz, int border) {
+        double far = Math.hypot(Math.max(cx - r.minX, r.maxX - cx), Math.max(cz - r.minZ, r.maxZ - cz));
+        double near = Math.hypot(Math.max(0, Math.max(r.minX - cx, cx - r.maxX)),
+                Math.max(0, Math.max(r.minZ - cz, cz - r.maxZ)));
+        return near > border + 4 ? 8 : Math.clamp((far - border + 7) * 1.5, 0, 16);
+    }
+
+    /**
+     * Best places around a town's middle, front turned to it, apart from each other. The border of the town, where
+     * its wall goes, is only for buildings that fit nowhere else; {@code border} 0 means there is none.
+     */
+    List<Spot> suggest(ObraTerrain terrain, int cx, int cz, int radius, int border, int tolerance, int count) {
         record Candidate(Spot spot, double score) {
         }
         List<Candidate> found = new ArrayList<>();
@@ -178,7 +211,7 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
                 if (fit.spread() <= tolerance) {
                     found.add(new Candidate(new Spot(x, fit.level() + 1, z, turns),
                             fit.spread() * 4 + fit.water() * 0.3 + Math.hypot(dx, dz) * 0.15
-                                    + (Math.hypot(dx, dz) + (maxX - minX) / 2.0 > radius - 6 ? 8 : 0)));
+                                    + (border == 0 ? 0 : onBorder(r, cx, cz, border))));
                 }
             }
         }

@@ -17,13 +17,16 @@ import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** What a player is choosing for one Civs building, and the drawing that comes out of it. */
+/** What a player is choosing for one Civs building or little building, and the drawing that comes out of it. */
 final class CivsDraft {
 
     private static final int TRIES = 40;
 
     final Blueprint blueprint;
     final CivsSpec spec;
+    /** Set for the little buildings of a town, which are none of Civs' business. */
+    final ObraSmall small;
+    final String town;
     /** Building whose place it takes, or null on free ground. */
     final Building old;
     /** Height right above the ground around the old building. */
@@ -44,9 +47,20 @@ final class CivsDraft {
         this(blueprint, looks, null, 0, Set.of());
     }
 
+    CivsDraft(ObraSmall small, String town, Map<String, CivsLook> looks) {
+        this(small.blueprint(), small.spec(), small, town, looks, null, 0, Set.of());
+    }
+
     CivsDraft(Blueprint blueprint, Map<String, CivsLook> looks, Building old, int ground, Set<Pos> standing) {
+        this(blueprint, spec(blueprint), null, null, looks, old, ground, standing);
+    }
+
+    private CivsDraft(Blueprint blueprint, CivsSpec spec, ObraSmall small, String town, Map<String, CivsLook> looks,
+                      Building old, int ground, Set<Pos> standing) {
         this.blueprint = blueprint;
-        this.spec = spec(blueprint);
+        this.spec = spec;
+        this.small = small;
+        this.town = town;
         this.looks = looks;
         this.old = old;
         this.ground = ground;

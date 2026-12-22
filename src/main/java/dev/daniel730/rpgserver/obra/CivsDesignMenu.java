@@ -147,7 +147,13 @@ final class CivsDesignMenu {
                     + (chosen ? " §a(escolhida)" : ""), List.of("§7Paleta de blocos")), chosen), change(player, draft,
                             () -> draft.choose(draft.style, l.id(), draft.color)));
         }
-        button(holder, 45, back(), shift -> openItems(player));
+        button(holder, 45, back(), shift -> {
+            if (draft.small == null) {
+                openItems(player);
+            } else {
+                player.performCommand("obra pequenas");
+            }
+        });
         button(holder, 46, item(material(draft.color + "_wool"), "§dCor: §f" + color, List.of(
                 "§7Tecidos, vidros e bandeiras", "§8Clique para trocar")), shift -> openColors(player, draft));
         button(holder, 47, item(Material.FILLED_MAP, "§eOutra planta", List.of("§7Mesmo estilo, outro desenho",
@@ -255,10 +261,13 @@ final class CivsDesignMenu {
     private ItemStack standing(Player player, Standing s, String hint) {
         Job job = s.job();
         Location at = s.building() == null ? CivsDesigner.mark(job) : s.building().at();
-        Blueprint b = plugin.getCivsHook().blueprint(s.building() == null ? job.type : s.building().key(), player);
+        ObraSmall small = job == null ? null : designer.small(job);
+        Blueprint b = small != null ? small.blueprint()
+                : plugin.getCivsHook().blueprint(s.building() == null ? job.type : s.building().key(), player);
         return item(b == null ? Material.BRICKS : b.icon(), "§e" + (b == null ? job.name : b.name()), List.of(
                 "§7Em " + at.getBlockX() + ", " + at.getBlockZ() + ", a " + (int) at.distance(player.getLocation())
-                        + " blocos", s.building() == null ? "§cO Civs já não conta com ela"
+                        + " blocos", small != null ? "§aObra pequena de " + job.town
+                                : s.building() == null ? "§cO Civs já não conta com ela"
                                 : job != null ? "§bConstrução pronta" : "§7Feita à mão", hint));
     }
 

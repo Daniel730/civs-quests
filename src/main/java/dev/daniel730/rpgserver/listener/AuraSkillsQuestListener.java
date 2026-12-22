@@ -1,6 +1,7 @@
 package dev.daniel730.rpgserver.listener;
 
 import dev.aurelium.auraskills.api.event.skill.SkillLevelUpEvent;
+import dev.aurelium.auraskills.api.event.skill.XpGainEvent;
 import dev.aurelium.auraskills.api.skill.Skill;
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import org.bukkit.entity.Player;
@@ -24,5 +25,11 @@ public final class AuraSkillsQuestListener implements Listener {
             return;
         }
         plugin.getQuestManager().handleSkillLevelUp(player, skill.name().toLowerCase(), event.getLevel());
+    }
+
+    /** Towns with a famous monument teach a little faster. */
+    @EventHandler(ignoreCancelled = true)
+    public void onXpGain(XpGainEvent event) {
+        event.setAmount(event.getAmount() * (1 + plugin.getObraService().fame(event.getPlayer())));
     }
 }
