@@ -25,6 +25,8 @@ class ObraWalls {
     static final String ROUND = "redonda";
     static final String SQUARE = "quadrada";
     private static final int REACH = 4;
+    /** Half of the widest building there may be on the way. */
+    private static final int WIDEST = 24;
 
     static final String CAPTAIN = "capitao";
     static final String GUARD = "guarda";
@@ -60,6 +62,7 @@ class ObraWalls {
     private final ObraGrid grid = new ObraGrid();
     final Random random;
     private final Map<Column, Double> cells = new HashMap<>();
+    private final Map<Column, Integer> hidden = new HashMap<>();
     private final Map<Long, Double> patches = new HashMap<>();
     private final int length;
     private final int[] top;
@@ -107,8 +110,25 @@ class ObraWalls {
         return out;
     }
 
+    /** Height of the ground; under a building, that of the closest place without any. */
     final int ground(int x, int z) {
-        return terrain.surface(x + cx, z + cz);
+        return terrain.taken(x + cx, z + cz) ? hidden.computeIfAbsent(new Column(x, z), this::closestGround)
+                : terrain.surface(x + cx, z + cz);
+    }
+
+    private int closestGround(Column c) {
+        for (int far = 1; far <= WIDEST; far++) {
+            for (int i = -far; i <= far; i++) {
+                for (int[] step : new int[][]{{i, -far}, {i, far}, {-far, i}, {far, i}}) {
+                    int x = c.x + cx + step[0];
+                    int z = c.z + cz + step[1];
+                    if (!terrain.taken(x, z)) {
+                        return terrain.surface(x, z);
+                    }
+                }
+            }
+        }
+        return terrain.surface(c.x + cx, c.z + cz);
     }
 
     final void set(int x, int y, int z, String state) {

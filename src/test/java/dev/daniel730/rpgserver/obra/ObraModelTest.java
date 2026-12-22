@@ -76,15 +76,20 @@ public class ObraModelTest {
 
     @Test
     public void wallClosesAroundTheTownAndSkipsWhatIsTaken() {
-        ObraTerrain flat = new ObraTerrain(-60, -60, 121);
+        ObraTerrain empty = new ObraTerrain(-60, -60, 121);
+        ObraTerrain flat = new ObraTerrain(-60, -60, 121); // with a tall building where the wall goes
         for (int x = -60; x <= 60; x++) {
             for (int z = -60; z <= 60; z++) {
-                flat.set(x, z, 64, 64, x > 40 && z > 10 && z < 20);
+                boolean taken = x > 40 && z > 10 && z < 20;
+                flat.set(x, z, taken ? 110 : 64, taken ? 110 : 64, taken);
+                empty.set(x, z, 64, 64, false);
             }
         }
         for (String style : List.of("pedra", ObraWalls.SEIREITEI)) {
             for (String shape : List.of(ObraWalls.ROUND, ObraWalls.SQUARE)) {
                 ObraWalls.Wall wall = ObraWalls.generate(flat, 0, 0, 48, shape, style, Map.of());
+                assertEquals("the walkway does not climb to the roof", highest(
+                        ObraWalls.generate(empty, 0, 0, 48, shape, style, Map.of())), highest(wall));
                 assertEquals(6, wall.model().stages().size());
                 wall.model().stages().subList(0, 4).forEach(stage -> assertTrue(shape, stage.size() > 2000));
                 wall.model().stages().subList(4, 6).forEach(stage -> assertTrue(shape, stage.size() > 100));
@@ -92,6 +97,10 @@ public class ObraModelTest {
                         .noneMatch(e -> e.x() > 40 && e.z() > 10 && e.z() < 20));
             }
         }
+    }
+
+    private static int highest(ObraWalls.Wall wall) {
+        return wall.model().merged().keySet().stream().mapToInt(ObraModel.Entry::y).max().orElseThrow();
     }
 
     @Test
