@@ -2,6 +2,7 @@ package dev.daniel730.rpgserver.obra;
 
 import org.bukkit.Material;
 import org.bukkit.Tag;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.Set;
@@ -50,6 +51,41 @@ final class ObraItems {
     /** Named or special items (Civs blueprints, enchanted gear) are never taken. */
     static boolean deliverable(String key, ItemStack stack) {
         return stack != null && !stack.isEmpty() && !stack.hasItemMeta() && matches(key, stack.getType());
+    }
+
+    /** How much of it the player carries. */
+    static int count(Player player, String key) {
+        int sum = 0;
+        for (ItemStack stack : player.getInventory().getStorageContents()) {
+            sum += deliverable(key, stack) ? stack.getAmount() : 0;
+        }
+        return sum;
+    }
+
+    /** Takes up to {@code amount} from the player and tells how much that was. */
+    static int take(Player player, String key, int amount) {
+        ItemStack[] contents = player.getInventory().getStorageContents();
+        int taken = 0;
+        for (int i = 0; i < contents.length && taken < amount; i++) {
+            if (deliverable(key, contents[i])) {
+                int n = Math.min(contents[i].getAmount(), amount - taken);
+                contents[i].setAmount(contents[i].getAmount() - n);
+                taken += n;
+            }
+        }
+        player.getInventory().setStorageContents(contents);
+        return taken;
+    }
+
+    /** What does not fit lands at the player's feet. */
+    static void give(Player player, ItemStack stack) {
+        player.getInventory().addItem(stack).values().forEach(left ->
+                player.getWorld().dropItem(player.getLocation(), left));
+    }
+
+    /** Several materials count as the same thing. */
+    static boolean group(String key) {
+        return Material.getMaterial(key) == null;
     }
 
     static Material icon(String key) {

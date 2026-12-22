@@ -1,21 +1,16 @@
 package dev.daniel730.rpgserver.obra;
 
-import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.obra.ObraDefinition.Stage;
 import dev.daniel730.rpgserver.obra.ObraState.Work;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.persistence.PersistentDataType;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -23,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
-/** Chest menus of the buildings: list, deliveries, Urahara's shop, Ichiraku and Kame's training. */
+/** Chest menus of the master builder: the town's buildings with their levels, choices and deliveries. */
 final class ObraMenu {
 
     static final class Holder implements InventoryHolder {
@@ -37,18 +32,12 @@ final class ObraMenu {
         }
     }
 
-    private final RpgServerPlugin plugin;
     private final ObraService service;
     private final CivsDesigner designer;
-    final NamespacedKey mealKey;
-    private final NamespacedKey trainedKey;
 
-    ObraMenu(RpgServerPlugin plugin, ObraService service, CivsDesigner designer) {
-        this.plugin = plugin;
+    ObraMenu(ObraService service, CivsDesigner designer) {
         this.service = service;
         this.designer = designer;
-        this.mealKey = new NamespacedKey(plugin, "obra_meal");
-        this.trainedKey = new NamespacedKey(plugin, "obra_trained");
     }
 
     static Holder create(String title, int size) {
@@ -70,7 +59,7 @@ final class ObraMenu {
         return item;
     }
 
-    private static Component text(String legacy) {
+    static Component text(String legacy) {
         return Component.text(legacy).decoration(TextDecoration.ITALIC, false);
     }
 
@@ -109,18 +98,57 @@ final class ObraMenu {
                 slot += kinds.size() > 5 ? 1 : 2;
             }
         }
-        holder.inventory.setItem(size - 5, item(Material.ORANGE_DYE, "§6Esferas do dragão: " + service.spheres()
+        holder.inventory.setItem(size - 2, item(Material.ORANGE_DYE, "§6Esferas do dragão: " + service.spheres()
                 + "/7", List.of("§7Algumas obras guardam uma esfera.", "§7Com as sete, o Shenlong abre o End.")));
+        holder.inventory.setItem(size - 4, ring(town));
         if (designer.enabled()) {
-            button(holder, size - 7, item(Material.WRITABLE_BOOK, "§bConstruções do Civs", List.of(
+            button(holder, size - 8, item(Material.WRITABLE_BOOK, "§bConstruções do Civs", List.of(
                     "§7Casas, lojas, fazendas e oficinas prontas,", "§7no estilo e nos blocos que você escolher.",
                     "§8Clique para ver")), shift -> designer.menu().openItems(player));
+            button(holder, size - 6, item(Material.LANTERN, "§aObras pequenas: " + service.smallCount(town), List.of(
+                    "§7Casas de moradores, hortas, praças,", "§7jardins, pontes e postes de luz.",
+                    "§7Enchem a vila e ajudam a abrir o próximo anel.", "§8Clique para escolher")),
+                    shift -> openSmall(player, town));
         }
         player.openInventory(holder.inventory);
     }
 
+    /** What the town needs before it may grow. */
+    private ItemStack ring(String town) {
+        int ring = service.currentRing(town);
+        if (ring == 0) {
+            return item(Material.LIME_DYE, "§a✔ Todos os anéis abertos estão completos",
+                    List.of("§7A vila já pode crescer."));
+        }
+        List<String> lore = new ArrayList<>(List.of("§7Falta para completar:"));
+        service.missing(town, ring).forEach(m -> lore.add("§8• §f" + m));
+        return item(Material.TARGET, "§eAnel " + ring + " da vila", lore);
+    }
+
+    /** The town's little buildings. */
+    void openSmall(Player player, String town) {
+        Holder holder = create("Obras pequenas de " + town, 36);
+        int slot = 10;
+        for (ObraSmall small : service.small().values()) {
+            long built = service.smallWorks(town).stream().filter(j -> j.type.equals(small.type())).count();
+            List<String> lore = new ArrayList<>();
+            for (String line : small.about().split("\\|")) {
+                lore.add("§7" + line);
+            }
+            lore.add("§f" + built + "/" + small.max() + "§7 na vila • " + small.side() + "x" + small.side()
+                    + " blocos • §e" + small.coins() + " moedas");
+            lore.add(small.counts() ? "§8Conta para completar o anel" : "§8Não conta para completar o anel");
+            button(holder, slot++, item(small.icon(), "§a" + small.name(), lore),
+                    shift -> designer.menu().openDesign(player, designer.draft(player, small, town)));
+        }
+        button(holder, 27, item(Material.ARROW, "§7Voltar", List.of()), shift -> openList(player, town));
+        button(holder, 31, item(Material.BRICKS, "§bMinhas construções", List.of("§7Ver e desmontar as que já existem.")),
+                shift -> designer.menu().openStanding(player));
+        player.openInventory(holder.inventory);
+    }
+
     private String categoryName(String category) {
-        return service.config().getString("categories." + category, category);
+        return service.kind(category).name();
     }
 
     private void openDesigns(Player player, String town, String category, List<ObraDefinition> designs) {
@@ -137,34 +165,48 @@ final class ObraMenu {
     private List<String> listLore(String town, ObraDefinition obra) {
         Work work = service.work(town, obra);
         boolean open = service.ringOpen(town, obra.ring());
-        return List.of("§7" + obra.description(),
-                "§7Anel " + obra.ring() + " • §f" + work.done + "/" + obra.stages().size() + " etapas",
-                service.finished(town, obra) ? "§a✔ Pronta" : work.building ? "§6⚒ Em construção"
-                        : !open ? "§c✖ Abre quando a vila crescer até este anel"
-                        : !work.placed ? "§bEscolha o visual e o lugar"
-                        : "§eEtapa atual: §f" + obra.stages().get(work.done).name(),
-                "§8Clique para abrir");
+        int level = obra.level(work.done);
+        List<String> lore = new ArrayList<>(List.of("§7" + obra.description(), "§7Anel " + obra.ring() + " • "
+                + stars(level, obra.levels()) + (level == 0 ? " §f" + work.done + "/" + obra.base() + " etapas" : "")));
+        for (int i = 1; i <= level; i++) {
+            lore.add("§a✔ §7" + service.kind(obra.category()).level(i).gives());
+        }
+        lore.add(work.building ? "§6⚒ Em construção" : work.done >= obra.stages().size() ? "§aNo nível máximo"
+                : !open ? "§c✖ Abre quando a vila crescer até este anel"
+                : !work.placed ? "§bEscolha o visual e o lugar"
+                : level > 0 ? "§eNível " + (level + 1) + ": §f" + service.kind(obra.category()).level(level + 1).gives()
+                : "§eEtapa atual: §f" + obra.stages().get(work.done).name());
+        lore.add("§8Clique para abrir");
+        return lore;
+    }
+
+    private static String stars(int level, int of) {
+        return "§6" + "★".repeat(level) + "§8" + "☆".repeat(Math.max(0, of - level));
     }
 
     void openObra(Player player, String town, ObraDefinition obra) {
         Holder holder = create(obra.name(), 54);
         Work work = service.work(town, obra);
-        List<String> info = new ArrayList<>(List.of("§7" + obra.description()));
+        int level = obra.level(work.done);
+        List<String> info = new ArrayList<>(List.of("§7" + obra.description(), stars(level, obra.levels())));
         for (int i = 0; i < obra.stages().size(); i++) {
             info.add((i < work.done ? "§a✔ " : i == work.done ? "§e➤ " : "§8• ") + obra.stages().get(i).name());
         }
         holder.inventory.setItem(4, item(obra.icon(), "§6" + obra.name(), info));
         boolean open = service.ringOpen(town, obra.ring());
+        boolean whole = work.done >= obra.stages().size();
         if (open && work.untouched() && obra.fixedTown() == null) {
             renderChoices(player, town, obra, work, holder);
+        } else {
+            renderLevels(obra, level, holder);
         }
-        if (!open && !service.finished(town, obra)) {
+        if (!open && !whole) {
             holder.inventory.setItem(31, item(Material.BARRIER, "§cAinda fechada",
                     List.of("§7Abre quando a vila crescer até o anel " + obra.ring() + ".")));
-        } else if (service.finished(town, obra) || work.building) {
+        } else if (whole || work.building) {
             holder.inventory.setItem(31, item(work.building ? Material.SCAFFOLDING : Material.LIME_DYE,
-                    work.building ? "§6Em construção, vá ver!" : "§aObra concluída",
-                    obra.fixedTown() != null ? List.of()
+                    work.building ? "§6Em construção, vá ver!" : "§aNo nível máximo",
+                    obra.fixedTown() != null || obra.wall() ? List.of()
                             : List.of("§7Fica em " + work.x + ", " + work.z)));
         } else if (work.placed) {
             renderNeeds(player, town, obra, work, holder);
@@ -173,12 +215,29 @@ final class ObraMenu {
                     + (obra.wall() ? "formato" : "lugar"), List.of()));
         }
         button(holder, 45, item(Material.ARROW, "§7Voltar", List.of()), shift -> openList(player, town));
-        if (work.placed && !service.finished(town, obra)) {
-            button(holder, 49, item(Material.SPYGLASS, "§bVer prévia no mundo",
-                    List.of("§7Mostra a obra pronta por 20 segundos, só para você.")),
+        if (work.placed && !whole) {
+            button(holder, 49, item(Material.SPYGLASS, "§bVer prévia no mundo", List.of(level == 0
+                    ? "§7Mostra a obra pronta por 20 segundos, só para você."
+                    : "§7Mostra o próximo nível por 20 segundos, só para você.")),
                     shift -> service.preview(player, work, obra));
         }
         player.openInventory(holder.inventory);
+    }
+
+    /** What each level gives to the town. */
+    private void renderLevels(ObraDefinition obra, int level, Holder holder) {
+        for (int i = 1; i <= Math.min(3, obra.levels()); i++) {
+            ObraKind.Level l = service.kind(obra.category()).level(i);
+            ObraDefinition.Npc who = obra.npcs().get(i);
+            List<String> lore = new ArrayList<>(List.of("§f" + l.gives()));
+            if (who != null && !who.name().isEmpty()) {
+                lore.add("§7Fale com §6" + who.name());
+            }
+            lore.add(i <= level ? "§aAtivo" : i == level + 1 ? "§eÉ o que as entregas de agora pagam" : "§8Ainda não");
+            holder.inventory.setItem(11 + (i - 1) * 2, item(i <= level ? Material.NETHER_STAR : i == level + 1
+                    ? Material.FIREWORK_STAR : Material.GRAY_DYE, (i <= level ? "§6" : "§7") + "★ Nível " + i + ": "
+                            + l.title(), lore));
+        }
     }
 
     /** Blocks, shape and place: only until the first delivery. */
@@ -288,144 +347,5 @@ final class ObraMenu {
                 }
             });
         }
-    }
-
-    // ---- npc services -------------------------------------------------------
-
-    void openShop(Player player, String town) {
-        Holder holder = create("Loja do Urahara", 45);
-        int built = service.finishedCount(town);
-        int slot = 9;
-        for (Map<?, ?> raw : service.config().getMapList("shop")) {
-            Material material = Material.matchMaterial(String.valueOf(raw.get("item")));
-            if (material == null || !material.isItem() || slot >= 45) {
-                continue;
-            }
-            int amount = Math.min(material.getMaxStackSize(), number(raw, "amount", 1));
-            int price = number(raw, "price", 1);
-            int needed = number(raw, "obras", 0);
-            if (built < needed) {
-                holder.inventory.setItem(slot++, item(Material.BARRIER, "§8Bloqueado",
-                        List.of("§7Precisa de " + needed + " obras prontas (" + built + ").")));
-                continue;
-            }
-            ItemStack icon = new ItemStack(material, amount);
-            icon.editMeta(m -> m.lore(List.of(text("§e" + price + " moedas"), text("§7Clique para comprar"))));
-            button(holder, slot++, icon, shift -> buy(player, new ItemStack(material, amount), price));
-        }
-        player.openInventory(holder.inventory);
-    }
-
-    void openFood(Player player) {
-        Holder holder = create("Lámen Ichiraku", 27);
-        int slot = 11;
-        for (Map<?, ?> raw : service.config().getMapList("menu")) {
-            String name = String.valueOf(raw.get("name"));
-            int price = number(raw, "price", 1);
-            String effects = String.join(",", strings(raw.get("effects")));
-            ItemStack meal = item(Material.MUSHROOM_STEW, "§6" + name, effectLines(effects));
-            ItemStack icon = meal.clone();
-            icon.editMeta(m -> {
-                List<Component> lore = new ArrayList<>(m.lore());
-                lore.add(text("§e" + price + " moedas"));
-                m.lore(lore);
-            });
-            meal.editMeta(m -> {
-                m.getPersistentDataContainer().set(mealKey, PersistentDataType.STRING, effects);
-                // people eat before leaving town, usually with a full hunger bar
-                var food = m.getFood();
-                food.setNutrition(8);
-                food.setSaturation(10f);
-                food.setCanAlwaysEat(true);
-                m.setFood(food);
-            });
-            button(holder, slot, icon, shift -> buy(player, meal.clone(), price));
-            slot += 2;
-        }
-        player.openInventory(holder.inventory);
-    }
-
-    void openTraining(Player player) {
-        Holder holder = create("Treino do Mestre Kame", 27);
-        int slot = 11;
-        for (Map<?, ?> raw : service.config().getMapList("training")) {
-            Material icon = Material.matchMaterial(String.valueOf(raw.get("icon")));
-            List<String> effects = strings(raw.get("effects"));
-            List<String> lore = new ArrayList<>(effectLines(String.join(",", effects)));
-            lore.add("§8Um treino por dia");
-            button(holder, slot, item(icon == null ? Material.IRON_SWORD : icon, "§6" + raw.get("name"), lore),
-                    shift -> train(player, effects));
-            slot += 2;
-        }
-        player.openInventory(holder.inventory);
-    }
-
-    private void train(Player player, List<String> effects) {
-        String today = LocalDate.now().toString();
-        player.closeInventory();
-        if (today.equals(player.getPersistentDataContainer().get(trainedKey, PersistentDataType.STRING))) {
-            player.sendMessage("§6Mestre Kame: §fPor hoje chega. Descanse e volte amanhã!");
-            return;
-        }
-        player.getPersistentDataContainer().set(trainedKey, PersistentDataType.STRING, today);
-        service.applyEffects(player, effects);
-        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
-        player.sendMessage("§6Mestre Kame: §fBom treino! O corpo lembra por meia hora.");
-    }
-
-    private void buy(Player player, ItemStack stack, int price) {
-        if (!plugin.getVaultHook().isEnabled()) {
-            return;
-        }
-        if (player.getInventory().firstEmpty() < 0) {
-            player.sendMessage("§eSeu inventário está cheio.");
-        } else if (!plugin.getVaultHook().getEconomy().has(player, price)
-                || !plugin.getVaultHook().getEconomy().withdrawPlayer(player, price).transactionSuccess()) {
-            player.sendMessage("§eFaltam moedas: isso custa " + price + ".");
-        } else {
-            player.getInventory().addItem(stack);
-            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_YES, 1f, 1f);
-        }
-    }
-
-    private static List<String> effectLines(String effects) {
-        List<String> out = new ArrayList<>();
-        for (String raw : effects.split(",")) {
-            String[] p = raw.split(":");
-            if (p.length == 3) {
-                int seconds = number(p[2]);
-                out.add("§b" + effectName(p[0]) + (p[1].equals("1") ? "" : " " + p[1]) + " §7por "
-                        + (seconds >= 60 ? seconds / 60 + " min" : seconds + " s"));
-            }
-        }
-        return out;
-    }
-
-    private static String effectName(String key) {
-        return switch (key) {
-            case "REGENERATION" -> "Regeneração";
-            case "RESISTANCE" -> "Resistência";
-            case "STRENGTH" -> "Força";
-            case "SPEED" -> "Velocidade";
-            case "HASTE" -> "Pressa";
-            case "JUMP_BOOST" -> "Salto";
-            default -> key;
-        };
-    }
-
-    private static int number(Map<?, ?> raw, String key, int fallback) {
-        return raw.get(key) instanceof Number n ? n.intValue() : fallback;
-    }
-
-    private static int number(String raw) {
-        try {
-            return Integer.parseInt(raw.trim());
-        } catch (NumberFormatException e) {
-            return 0;
-        }
-    }
-
-    private static List<String> strings(Object raw) {
-        return raw instanceof List<?> list ? list.stream().map(String::valueOf).toList() : List.of();
     }
 }

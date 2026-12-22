@@ -7,7 +7,9 @@ import dev.daniel730.rpgserver.hook.CivsHook.Building;
 import dev.daniel730.rpgserver.hook.CivsHook.TownSnapshot;
 import dev.daniel730.rpgserver.obra.CivsCost.Bill;
 import dev.daniel730.rpgserver.obra.CivsJobs.Job;
+import dev.daniel730.rpgserver.obra.ObraDefinition.Npc;
 import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
+import dev.daniel730.rpgserver.obra.ObraPeople.Person;
 import dev.daniel730.rpgserver.obra.ObraShape.Rect;
 import dev.daniel730.rpgserver.obra.ObraShape.Spot;
 import net.kyori.adventure.text.Component;
@@ -37,6 +39,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -84,6 +87,7 @@ public final class CivsDesigner {
         this.builder = new ObraBuilder(plugin);
         this.menu = new CivsDesignMenu(plugin, this);
         this.lastKey = new NamespacedKey(plugin, "construcao_visual");
+        obras.use(this);
     }
 
     public void start() {
@@ -110,6 +114,7 @@ public final class CivsDesigner {
                 takeDown(job);
             }
         }
+        obras.ensureNpcs();
     }
 
     public void stop() {
@@ -173,6 +178,13 @@ public final class CivsDesigner {
             return known;
         }
         return begin(player, new CivsDraft(blueprint, looks));
+    }
+
+    /** Same for one of the little buildings of a town. */
+    CivsDraft draft(Player player, ObraSmall small, String town) {
+        CivsDraft known = drafts.get(player.getUniqueId());
+        return known != null && known.small == small && known.town.equals(town) ? known
+                : begin(player, new CivsDraft(small, town, looks));
     }
 
     /** Starts from the look the player used last, on a plan nobody has seen yet. */
@@ -254,12 +266,40 @@ public final class CivsDesigner {
             }
         }
         for (Job job : state.jobs.values()) {
-            if (types == null && !job.active() && job.player.equals(player.getUniqueId())
+            if (types == null && !job.active() && (job.player.equals(player.getUniqueId())
+                    || ObraSmall.is(job.type) && obras.mayChoose(player, job.town))
                     && Bukkit.getWorld(job.world) != null && civs().buildingAt(mark(job)) == null) {
                 out.add(new Standing(null, job));
             }
         }
         return out;
+    }
+
+    /** Finished little buildings of a town. */
+    List<Job> small(String town) {
+        return state == null ? List.of() : state.jobs.values().stream().filter(j -> !j.active()
+                && obras.small(j.type) != null && j.town.equalsIgnoreCase(town)).toList();
+    }
+
+    /** Who lives in the little buildings of a town. */
+    List<Person> residents(String town) {
+        List<Person> out = new ArrayList<>();
+        for (Job job : small(town)) {
+            ObraSmall small = obras.small(job.type);
+            small.people().stream().filter(n -> job.post != null && n.name().equals(job.who)).findFirst().ifPresent(n ->
+                    out.add(new Person(small.role(), town, job.id, n.name(), small.title(), n.profession(), n.says(),
+                            n.outfit(), ObraService.location(Bukkit.getWorld(job.world), job.post))));
+        }
+        return out;
+    }
+
+    /** Marks the ground of the little buildings, and of whatever is still being built. */
+    void reserve(World world, ObraTerrain terrain) {
+        if (state != null) {
+            state.jobs.values().stream().filter(j -> (j.active() || ObraSmall.is(j.type))
+                    && j.world.equals(world.getName())).forEach(j ->
+                            terrain.take(j.x - j.radius, j.z - j.radius, j.x + j.radius, j.z + j.radius));
+        }
     }
 
     private Job jobAt(Location mark) {
@@ -268,6 +308,11 @@ public final class CivsDesigner {
 
     Job job(String id) {
         return state.jobs.get(id);
+    }
+
+    /** Little building behind a job, or null when it is a Civs one. */
+    ObraSmall small(Job job) {
+        return obras.small(job.type);
     }
 
     /** Theirs, or standing in a town they own. */
@@ -290,14 +335,16 @@ public final class CivsDesigner {
         }
         Collection<ItemStack> reused = draft.old == null ? List.of() : before != null ? before.paid
                 : CivsSalvage.drops(draft.old.at().getWorld(), draft.standing);
-        return CivsCost.bill(draft.blueprint.needs(), draft.blueprint.icon(), CivsCost.plain(reused),
+        Material free = draft.small == null ? draft.blueprint.icon() : Material.AIR; // the blueprint is that block
+        return CivsCost.bill(draft.blueprint.needs(), free, CivsCost.plain(reused),
                 CivsCost.plain(Arrays.asList(player.getInventory().getStorageContents())), config);
     }
 
     int coins(CivsDraft draft, Bill bill) {
         Job before = draft.old == null ? null : jobAt(draft.old.at());
         return (int) Math.max(0, bill.coins() - (before == null ? 0 : before.coins))
-                + (draft.reform() ? config.getInt("reform-price", 50) : 0);
+                + (draft.reform() ? config.getInt("reform-price", 50) : 0)
+                + (draft.small == null ? 0 : draft.small.coins());
     }
 
     private static List<ItemStack> stacks(Map<Material, Integer> amounts) {
@@ -387,6 +434,10 @@ public final class CivsDesigner {
             return;
         }
         TownSnapshot town = town(player.getLocation());
+        if (draft.small != null && (town == null || !town.name().equalsIgnoreCase(draft.town))) {
+            player.sendMessage("§eVá até " + draft.town + " para escolher o lugar.");
+            return;
+        }
         boolean wholeTown = town != null && town.radius() <= REACH;
         Location centre = draft.old != null ? draft.old.at() : wholeTown ? town.center() : player.getLocation();
         int reach = draft.old != null ? draft.spec.radius() + 10 : wholeTown ? town.radius() : REACH;
@@ -437,8 +488,7 @@ public final class CivsDesigner {
         }
         civs().regionRects(world, old).forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
         obras.reserve(world, terrain);
-        state.jobs.values().stream().filter(j -> j.active() && j.world.equals(world.getName())).forEach(j ->
-                terrain.take(j.x - j.radius, j.z - j.radius, j.x + j.radius, j.z + j.radius));
+        reserve(world, terrain);
     }
 
     private void start(Player player, CivsDraft draft, ObraPlacement.Area area, List<Spot> spots, int first) {
@@ -486,8 +536,23 @@ public final class CivsDesigner {
         if (step < -1 || step > 2) {
             return "o bloco da construção antiga está " + (step > 0 ? "alto" : "baixo") + " demais para um modelo";
         }
+        if (draft.small != null) {
+            return smallRefusal(player, draft, at);
+        }
         return draft.reform() ? null : civs().buildingRefusal(player, draft.blueprint.key(),
                 draft.mark(player.getWorld(), at), draft.old != null);
+    }
+
+    private String smallRefusal(Player player, CivsDraft draft, Spot at) {
+        if (!draft.town.equalsIgnoreCase(civs().townNameAt(draft.mark(player.getWorld(), at)))) {
+            return "fica fora de " + draft.town;
+        }
+        if (!civs().isTownMember(player, draft.town) && !obras.mayChoose(player, draft.town)) {
+            return "só quem é de " + draft.town + " constrói aqui";
+        }
+        long standing = state.jobs.values().stream().filter(j -> j.type.equals(draft.small.type())
+                && draft.town.equalsIgnoreCase(j.town)).count();
+        return standing < draft.small.max() ? null : draft.town + " já tem " + standing + ", que é o máximo";
     }
 
     // ---- construction -------------------------------------------------------
@@ -510,7 +575,7 @@ public final class CivsDesigner {
             refusal = "faltam moedas, isso custa " + coins;
         }
         ItemStack blueprint = null;
-        if (refusal == null && !draft.reform()) {
+        if (refusal == null && !draft.reform() && draft.small == null) {
             blueprint = takeBlueprint(player, draft.blueprint.key());
             refusal = blueprint == null ? "você não está mais com a planta de " + draft.blueprint.name() : null;
         }
@@ -535,6 +600,7 @@ public final class CivsDesigner {
         job.turns = at.turns();
         job.icon = ObraGrid.rotate(CivsNeeds.dressed(draft.spec.icon()), at.turns());
         job.reform = draft.reform();
+        job.town = draft.town;
         job.coins = coins;
         job.paid.addAll(stacks(bill.taken()));
         if (blueprint != null) {
@@ -626,13 +692,13 @@ public final class CivsDesigner {
                 return;
             }
             if (!job.replaces) {
-                then.accept(shape.settled(at, s -> s, terrain, edge));
+                then.accept(shape.settled(at, s -> s, terrain, 1, edge));
                 return;
             }
             survey(world, terrain, draft);
             Map<Pos, String> blocks = new HashMap<>();
             cleared.forEach(p -> blocks.put(p, p.y() < draft.ground ? "dirt" : ObraGrid.AIR));
-            blocks.putAll(shape.settled(at, s -> s, terrain, edge).blocks());
+            blocks.putAll(shape.settled(at, s -> s, terrain, 1, edge).blocks());
             blocks.remove(new Pos(job.x, job.y, job.z)); // Civs still needs the old one there
             then.accept(ObraGrid.model(List.of(blocks)));
         });
@@ -663,6 +729,10 @@ public final class CivsDesigner {
             }
             builder.build(job.id, model, 0, world, perTick(model), outside(job), job.replaces, () -> {
                 running.remove(job.id);
+                if (ObraSmall.is(job.type)) {
+                    settleIn(job, model);
+                    return;
+                }
                 job.stage = CivsJobs.BUILT;
                 save();
                 Player player = Bukkit.getPlayer(job.player);
@@ -675,6 +745,56 @@ public final class CivsDesigner {
             plugin.getLogger().warning("Construção " + job.id + ": " + e.getMessage());
             refund(job);
         }
+    }
+
+    /** A little building belongs to its town, so there is nothing to register, but somebody may move in. */
+    private void settleIn(Job job, ObraModel model) {
+        ObraSmall small = obras.small(job.type);
+        String owner = Bukkit.getOfflinePlayer(job.player).getName();
+        if (small != null && !small.people().isEmpty()) {
+            Set<String> known = new HashSet<>();
+            small(job.town).forEach(j -> known.add(j.who));
+            List<Npc> free = small.people().stream().filter(n -> !known.contains(n.name())).toList();
+            List<Npc> choice = free.isEmpty() ? small.people() : free;
+            job.who = choice.get(ThreadLocalRandom.current().nextInt(choice.size())).name();
+            job.post = post(job, model);
+        }
+        job.stage = CivsJobs.READY;
+        sign(job, model, job.who != null ? job.who : owner == null ? job.town : owner);
+        builder.forget(job.id);
+        save();
+        Bukkit.broadcast(Component.text("§6⚒ " + job.town + " ganhou " + job.name + (owner == null ? ""
+                : "§f, obra de §e" + owner) + (job.who == null ? "§f." : "§f. §6" + job.who + "§f mudou-se para lá!")));
+        Player player = Bukkit.getPlayer(job.player);
+        if (player != null) {
+            player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.1f);
+            player.sendMessage(Component.text("§7Mudou de ideia? §b§n[Desmontar]§7 devolve tudo.").clickEvent(
+                    ClickEvent.runCommand("/obra desmontar " + job.id)));
+        }
+        obras.smallChanged(job.town, true);
+    }
+
+    /** Free place to stand beside the way in, looking away from the building. */
+    private static String post(Job job, ObraModel model) {
+        World world = Bukkit.getWorld(job.world);
+        int[] front = ObraGrid.STEP[Math.floorMod(job.turns, 4)];
+        Pos door = model.blocks().entrySet().stream().filter(e -> e.getValue().contains("half=lower")
+                || e.getValue().contains("_fence_gate")).map(Map.Entry::getKey).min(Comparator.comparingInt((Pos p) ->
+                        -(p.x() - job.x) * front[0] - (p.z() - job.z) * front[1]).thenComparingInt(Pos::y))
+                .orElse(new Pos(job.x, job.y, job.z));
+        for (int[] step : new int[][]{{1, 1}, {1, -1}, {1, 2}, {1, -2}, {2, 1}, {2, -1}, {-2, 0}, {-2, 1}, {-2, -1},
+            {2, 0}, {3, 0}}) { // forward and sideways
+            int x = door.x() + front[0] * step[0] - front[1] * step[1];
+            int z = door.z() + front[1] * step[0] + front[0] * step[1];
+            for (int y = door.y() + 1; y >= door.y() - 2; y--) {
+                Block feet = world.getBlockAt(x, y, z);
+                if (feet.isPassable() && !feet.isLiquid() && feet.getRelative(0, 1, 0).isPassable()
+                        && feet.getRelative(0, -1, 0).getType().isOccluding()) {
+                    return x + ".5," + y + "," + z + ".5," + new int[]{180, -90, 0, 90}[Math.floorMod(job.turns, 4)];
+                }
+            }
+        }
+        return null;
     }
 
     /** Buildings finished while the player was away, and things kept for them. */
@@ -856,6 +976,9 @@ public final class CivsDesigner {
         }
         job.stage = CivsJobs.UNDO;
         save();
+        if (ObraSmall.is(job.type)) {
+            obras.smallChanged(job.town, false);
+        }
         takeDown(job);
         return null;
     }

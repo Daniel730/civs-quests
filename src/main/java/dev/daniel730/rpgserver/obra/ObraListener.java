@@ -3,6 +3,7 @@ package dev.daniel730.rpgserver.obra;
 import com.destroystokyo.paper.event.block.BlockDestroyEvent;
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
+import dev.daniel730.rpgserver.obra.ObraPeople.Person;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -28,6 +29,7 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
@@ -56,28 +58,21 @@ public final class ObraListener implements Listener, TabExecutor {
         this.plugin = plugin;
         this.service = service;
         this.designer = designer;
-        this.menu = new ObraMenu(plugin, service, designer);
+        this.menu = new ObraMenu(service, designer);
     }
 
     // ---- menus and npcs -----------------------------------------------------
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onNpc(PlayerInteractEntityEvent event) {
-        String tag = service.tag(event.getRightClicked());
-        if (tag == null) {
+        if (service.people().tag(event.getRightClicked()) == null) {
             return;
         }
         event.setCancelled(true);
-        if (!service.enabled()) {
-            return;
-        }
-        String[] parts = tag.split("\\|", 2);
-        String town = parts.length > 1 ? parts[1] : service.townFor(event.getPlayer());
-        switch (parts[0]) {
-            case "urahara" -> menu.openShop(event.getPlayer(), town);
-            case "ichiraku" -> menu.openFood(event.getPlayer());
-            case "kame" -> menu.openTraining(event.getPlayer());
-            default -> menu.openList(event.getPlayer(), town);
+        Person person = service.people().person(event.getRightClicked());
+        if (service.enabled() && event.getHand() == EquipmentSlot.HAND && person != null
+                && !service.folk().talk(event.getPlayer(), person)) {
+            menu.openList(event.getPlayer(), person.town());
         }
     }
 
@@ -102,9 +97,10 @@ public final class ObraListener implements Listener, TabExecutor {
 
     @EventHandler(ignoreCancelled = true)
     public void onEat(PlayerItemConsumeEvent event) {
-        String effects = event.getItem().getPersistentDataContainer().get(menu.mealKey, PersistentDataType.STRING);
+        String effects = event.getItem().getPersistentDataContainer()
+                .get(service.folk().mealKey, PersistentDataType.STRING);
         if (effects != null) {
-            service.applyEffects(event.getPlayer(), Arrays.asList(effects.split(",")));
+            service.applyEffects(event.getPlayer(), Arrays.asList(effects.split(",")), 0);
         }
     }
 
@@ -113,8 +109,10 @@ public final class ObraListener implements Listener, TabExecutor {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onKill(EntityDeathEvent event) {
         Player killer = event.getEntity().getKiller();
-        if (service.enabled() && killer != null && event.getEntity() instanceof Enemy) {
+        if (service.enabled() && killer != null && event.getEntity() instanceof Enemy
+                && !service.arena().owns(event.getEntity())) {
             service.countHunt(killer);
+            service.folk().hunted(killer, event.getEntityType());
         }
     }
 
@@ -124,6 +122,7 @@ public final class ObraListener implements Listener, TabExecutor {
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             if (service.enabled() && event.getPlayer().isOnline()) {
                 service.payPendingXp(event.getPlayer());
+                service.folk().joinFeast(event.getPlayer());
             }
         }, 100L);
     }
@@ -253,6 +252,8 @@ public final class ObraListener implements Listener, TabExecutor {
             String town = service.townFor(player);
             if (args.length > 0 && args[0].equalsIgnoreCase("mestre")) {
                 player.sendMessage(moveMaster(player));
+            } else if (args.length > 0 && args[0].equalsIgnoreCase("pequenas") && designer.enabled()) {
+                menu.openSmall(player, town);
             } else {
                 menu.openList(player, town);
             }
@@ -332,7 +333,7 @@ public final class ObraListener implements Listener, TabExecutor {
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         boolean admin = sender.hasPermission("rpg.admin");
         List<String> options = switch (args.length) {
-            case 1 -> Stream.of("mestre", "modelos", "caixa", "desmontar", "admin")
+            case 1 -> Stream.of("mestre", "pequenas", "modelos", "caixa", "desmontar", "admin")
                     .filter(o -> o.equals("mestre") || (o.equals("admin") ? admin : designer.enabled())).toList();
             case 2 -> admin ? List.of("por", "concluir", "desfazer") : List.<String>of();
             case 3 -> admin ? service.towns().stream().map(t -> t.name()).toList() : List.<String>of();

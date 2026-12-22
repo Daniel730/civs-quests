@@ -5,13 +5,14 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** What every town chose to build and how far it got (plugins/RPGServer/obras-state.yml). */
+/** What every town chose to build, how far it got and what its people did (plugins/RPGServer/obras-state.yml). */
 final class ObraState {
 
     /** A building of the catalogue that a town placed. */
@@ -29,6 +30,8 @@ final class ObraState {
         boolean building;     // stage {@code done} is paid and being placed
         final Map<String, Integer> paid = new LinkedHashMap<>();
         final Map<String, Double> helpers = new LinkedHashMap<>();
+        /** Walls only: where their people and armed towers stand, "captain|guard|tower x,y,z,yaw". */
+        final List<String> posts = new ArrayList<>();
 
         Work(String town, String id) {
             this.town = town;
@@ -47,8 +50,22 @@ final class ObraState {
         }
     }
 
+    /** What the people of a town did together. */
+    static final class Book {
+        /** Totals for the historian: hunts, orders, favours... */
+        final Map<String, Integer> counts = new LinkedHashMap<>();
+        /** Last day of each thing that happens once a day. */
+        final Map<String, String> days = new LinkedHashMap<>();
+        final List<String> claimed = new ArrayList<>();
+        /** Stages' worth of deliveries by player. */
+        final Map<String, Double> helped = new LinkedHashMap<>();
+        /** The feast goes on until then (epoch millis). */
+        long feast;
+    }
+
     private final File file;
     private final Map<String, Map<String, Work>> towns = new LinkedHashMap<>();
+    private final Map<String, Book> books = new LinkedHashMap<>();
     /** Where each town's master builder stands: "x,y,z,yaw". */
     final Map<String, String> masters = new LinkedHashMap<>();
     /** Skill xp waiting for players who were offline: uuid -> skill -> xp. */
@@ -72,6 +89,9 @@ final class ObraState {
             }
             for (String id : keys(t, "works")) {
                 add(read(town, id, t.getConfigurationSection("works/" + id)));
+            }
+            if (t.isConfigurationSection("book")) {
+                books.put(town, book(t.getConfigurationSection("book")));
             }
         }
         for (String id : keys(y, "pending-xp")) {
@@ -98,7 +118,18 @@ final class ObraState {
         w.building = s.getBoolean("building");
         values(s, "paid").forEach((k, v) -> w.paid.put(k, v.intValue()));
         w.helpers.putAll(values(s, "helpers"));
+        w.posts.addAll(s.getStringList("posts"));
         return w;
+    }
+
+    private static Book book(ConfigurationSection s) {
+        Book b = new Book();
+        values(s, "counts").forEach((k, v) -> b.counts.put(k, v.intValue()));
+        keys(s, "days").forEach(k -> b.days.put(k, s.getString("days/" + k)));
+        b.claimed.addAll(s.getStringList("claimed"));
+        b.helped.putAll(values(s, "helped"));
+        b.feast = s.getLong("feast");
+        return b;
     }
 
     private static Collection<String> keys(ConfigurationSection parent, String key) {
@@ -124,6 +155,10 @@ final class ObraState {
 
     Work work(String town, String id) {
         return towns.getOrDefault(town, Map.of()).get(id);
+    }
+
+    Book book(String town) {
+        return books.computeIfAbsent(town, k -> new Book());
     }
 
     void add(Work work) {
@@ -165,7 +200,16 @@ final class ObraState {
             y.set(path + "building", w.building);
             w.paid.forEach((k, v) -> y.set(path + "paid/" + k, v));
             w.helpers.forEach((k, v) -> y.set(path + "helpers/" + k, v));
+            y.set(path + "posts", w.posts.isEmpty() ? null : List.copyOf(w.posts));
         }
+        books.forEach((town, b) -> {
+            String path = "towns/" + town + "/book/";
+            b.counts.forEach((k, v) -> y.set(path + "counts/" + k, v));
+            b.days.forEach((k, v) -> y.set(path + "days/" + k, v));
+            b.helped.forEach((k, v) -> y.set(path + "helped/" + k, v));
+            y.set(path + "claimed", b.claimed.isEmpty() ? null : List.copyOf(b.claimed));
+            y.set(path + "feast", b.feast == 0 ? null : b.feast);
+        });
         pendingXp.forEach((id, xp) -> xp.forEach((k, v) -> y.set("pending-xp/" + id + "/" + k, v)));
         y.save(file);
         dirty = false;
