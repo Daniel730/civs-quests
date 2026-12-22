@@ -1,0 +1,117 @@
+package dev.daniel730.rpgserver.world;
+
+import dev.daniel730.rpgserver.RpgServerPlugin;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Location;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/** Arches that take whoever steps into them somewhere else, such as the ones in the lobby tavern. */
+public final class PortalService implements Listener {
+
+    /** Blocks of an arch, both corners included. */
+    record Area(String world, int x1, int y1, int z1, int x2, int y2, int z2) {
+
+        /** Reads "world,x1,y1,z1,x2,y2,z2" with the corners in any order; null when it is malformed. */
+        static Area parse(String raw) {
+            String[] p = raw == null ? new String[0] : raw.split(",");
+            if (p.length != 7 || p[0].isBlank()) {
+                return null;
+            }
+            int[] n = new int[6];
+            try {
+                for (int i = 0; i < n.length; i++) {
+                    n[i] = Integer.parseInt(p[i + 1].trim());
+                }
+            } catch (NumberFormatException e) {
+                return null;
+            }
+            return new Area(p[0].trim(), Math.min(n[0], n[3]), Math.min(n[1], n[4]), Math.min(n[2], n[5]),
+                    Math.max(n[0], n[3]), Math.max(n[1], n[4]), Math.max(n[2], n[5]));
+        }
+
+        boolean contains(String inWorld, int x, int y, int z) {
+            return world.equals(inWorld) && x >= x1 && x <= x2 && y >= y1 && y <= y2 && z >= z1 && z <= z2;
+        }
+    }
+
+    private record Arch(String name, Area from, String to) {
+    }
+
+    private final RpgServerPlugin plugin;
+    private final Set<UUID> travelling = new HashSet<>();
+    private List<Arch> arches = List.of();
+
+    public PortalService(RpgServerPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    public void reload() {
+        List<Arch> loaded = new ArrayList<>();
+        ConfigurationSection c = plugin.getConfig().getConfigurationSection("portals");
+        ConfigurationSection list = c != null && c.getBoolean("enabled", false)
+                ? c.getConfigurationSection("arches") : null;
+        if (list != null) {
+            for (String id : list.getKeys(false)) {
+                Area from = Area.parse(list.getString(id + ".from"));
+                String to = list.getString(id + ".to", "");
+                if (from == null || NewcomerService.parsePoint(to) == null) {
+                    plugin.getLogger().warning("portals.arches." + id + " inválido: confira \"from\" e \"to\".");
+                } else {
+                    loaded.add(new Arch(list.getString(id + ".name", id), from, to));
+                }
+            }
+        }
+        arches = List.copyOf(loaded);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMove(PlayerMoveEvent event) {
+        if (arches.isEmpty() || event instanceof PlayerTeleportEvent || !event.hasChangedBlock()) {
+            return;
+        }
+        Location at = event.getTo();
+        for (Arch arch : arches) {
+            if (arch.from().contains(at.getWorld().getName(), at.getBlockX(), at.getBlockY(), at.getBlockZ())) {
+                travel(event.getPlayer(), arch);
+                return;
+            }
+        }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        travelling.remove(event.getPlayer().getUniqueId());
+    }
+
+    private void travel(Player player, Arch arch) {
+        Location target = NewcomerService.parsePoint(arch.to());
+        if (target == null || player.isInsideVehicle() || !travelling.add(player.getUniqueId())) {
+            return;
+        }
+        player.teleportAsync(target).whenComplete((ok, error) -> {
+            travelling.remove(player.getUniqueId());
+            if (error != null || !ok) {
+                player.sendMessage("§cO arco não conseguiu te levar agora. Saia dele e tente de novo.");
+                return;
+            }
+            player.playSound(target, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 1.2f);
+            player.getWorld().spawnParticle(Particle.PORTAL, target.clone().add(0, 1, 0), 40, 0.4, 0.8, 0.4, 0.2);
+            player.sendActionBar(Component.text("Você chegou a " + arch.name()));
+        });
+    }
+}

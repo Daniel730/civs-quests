@@ -63,6 +63,7 @@ import dev.daniel730.rpgserver.tracker.WaypointTrackerService;
 import dev.daniel730.rpgserver.util.MessageUtil;
 import dev.daniel730.rpgserver.world.AbandonmentService;
 import dev.daniel730.rpgserver.world.NewcomerService;
+import dev.daniel730.rpgserver.world.PortalService;
 import dev.daniel730.rpgserver.world.PvpToggleService;
 import dev.daniel730.rpgserver.world.SeasonService;
 import dev.daniel730.rpgserver.world.WorldEventService;
@@ -112,6 +113,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private TavernMusicService tavernMusicService;
     private WaypointTrackerService waypointTrackerService;
     private NewcomerService newcomerService;
+    private PortalService portalService;
     private ObraService obraService;
     private CivsDesigner civsDesigner;
     private WorldLifeStore worldLifeStore;
@@ -243,6 +245,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         newcomerService = new NewcomerService(this);
         getServer().getPluginManager().registerEvents(newcomerService, this);
         newcomerService.start();
+        portalService = new PortalService(this);
+        getServer().getPluginManager().registerEvents(portalService, this);
+        portalService.reload();
         ObraPlacement obraPlacement = new ObraPlacement(this);
         getServer().getPluginManager().registerEvents(obraPlacement, this);
         obraService = new ObraService(this, obraPlacement);
@@ -418,6 +423,7 @@ public final class RpgServerPlugin extends JavaPlugin {
                 tavernMusicService.start();
             }
             newcomerService.start();
+            portalService.reload();
             foodService.start();
             monsterZones.start();
             obraService.start();

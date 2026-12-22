@@ -19,6 +19,19 @@ newcomers:
     - "&6Bem-vindo a Kingdomshow! &fFale com o guia ao seu lado para começar."
     - "&7Os monstros vão te ignorar nas primeiras 2 horas, até você atacar um deles."
 
+# Arcos que levam a outro lugar: quem pisa em qualquer bloco de "from" vai para "to".
+portals:
+  enabled: false        # ligue depois de os arcos existirem no mundo
+  arches:
+    kingdomshow:        # taverna do lobby, arco azul
+      name: "Kingdomshow"
+      from: "world,2154,64,-1858,2154,65,-1858"   # "mundo,x1,y1,z1,x2,y2,z2" (blocos, inclusive)
+      to: "world,2028.5,68,-2009.5,-90"           # "mundo,x,y,z,yaw"
+    benders:            # taverna do lobby, arco laranja
+      name: "Benders"
+      from: "world,2158,64,-1858,2158,65,-1858"
+      to: "world,-237.5,64,-3664.5,0"
+
 # Mundo vivo: natureza e regras que funcionam mesmo sem jogadores online.
 # Config nova: no servidor, copie este bloco para plugins/RPGServer/config.yml (o jar não atualiza o config).
 # /leve: cada jogador liga para si, sem mods. Os outros não notam nada.

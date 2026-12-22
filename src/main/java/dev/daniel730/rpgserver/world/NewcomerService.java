@@ -112,7 +112,7 @@ public final class NewcomerService implements Listener {
                 c.getDouble("max-play-hours", 5))) {
             return;
         }
-        Location target = arrivalPoint(c);
+        Location target = parsePoint(c.getString("location", ""));
         if (target == null) {
             plugin.getLogger().warning("newcomers.location inválido; esperado \"mundo,x,y,z,yaw\".");
             return;
@@ -134,8 +134,9 @@ public final class NewcomerService implements Listener {
         });
     }
 
-    private static Location arrivalPoint(ConfigurationSection c) {
-        String[] p = c.getString("location", "").split(",");
+    /** Reads "world,x,y,z[,yaw]"; null when it is malformed or the world is not loaded. */
+    static Location parsePoint(String raw) {
+        String[] p = raw.split(",");
         World world = p.length >= 4 ? Bukkit.getWorld(p[0].trim()) : null;
         if (world == null) {
             return null;
