@@ -7,10 +7,12 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** What every town chose to build, how far it got and what its people did (plugins/RPGServer/obras-state.yml). */
@@ -84,6 +86,10 @@ final class ObraState {
     boolean endOpen;
     /** Last auto-path id per town so /obra caminhos desfazer survives restarts. */
     final Map<String, String> lastPath = new LinkedHashMap<>();
+    /** Ground kept for great buildings: town -> kind -> lot. */
+    final Map<String, Map<String, ObraLots.Lot>> lots = new LinkedHashMap<>();
+    /** Kinds whose lot the owner let go, by town. */
+    final Map<String, Set<String>> released = new LinkedHashMap<>();
     private boolean dirty;
 
     ObraState(File file) {
@@ -106,6 +112,13 @@ final class ObraState {
             }
             if (t.isConfigurationSection("book")) {
                 books.put(town, book(t.getConfigurationSection("book")));
+            }
+            for (String kind : keys(t, "lots")) {
+                lots.computeIfAbsent(town, k -> new LinkedHashMap<>())
+                        .put(kind, lot(kind, t.getConfigurationSection("lots/" + kind)));
+            }
+            if (t.isList("released-lots")) {
+                released.put(town, new HashSet<>(t.getStringList("released-lots")));
             }
         }
         endOpen = y.getBoolean("end-open");
@@ -143,6 +156,13 @@ final class ObraState {
         w.helpers.putAll(values(s, "helpers"));
         w.posts.addAll(s.getStringList("posts"));
         return w;
+    }
+
+    private static ObraLots.Lot lot(String kind, ConfigurationSection s) {
+        return new ObraLots.Lot(kind, s.getString("obra"),
+                new ObraShape.Spot(s.getInt("x"), s.getInt("y"), s.getInt("z"), s.getInt("turns")),
+                new ObraShape.Rect(s.getInt("min-x"), s.getInt("min-z"), s.getInt("max-x"), s.getInt("max-z")),
+                s.getBoolean("planned"));
     }
 
     private static Book book(ConfigurationSection s) {
@@ -237,6 +257,21 @@ final class ObraState {
             y.set(path + "claimed", b.claimed.isEmpty() ? null : List.copyOf(b.claimed));
             y.set(path + "feast", b.feast == 0 ? null : b.feast);
         });
+        lots.forEach((town, kinds) -> kinds.forEach((kind, lot) -> {
+            String path = "towns/" + town + "/lots/" + kind + "/";
+            y.set(path + "obra", lot.obra());
+            y.set(path + "x", lot.at().x());
+            y.set(path + "y", lot.at().y());
+            y.set(path + "z", lot.at().z());
+            y.set(path + "turns", lot.at().turns());
+            y.set(path + "min-x", lot.rect().minX());
+            y.set(path + "min-z", lot.rect().minZ());
+            y.set(path + "max-x", lot.rect().maxX());
+            y.set(path + "max-z", lot.rect().maxZ());
+            y.set(path + "planned", lot.planned() ? true : null);
+        }));
+        released.forEach((town, kinds) -> y.set("towns/" + town + "/released-lots",
+                kinds.isEmpty() ? null : kinds.stream().sorted().toList()));
         pendingXp.forEach((id, xp) -> xp.forEach((k, v) -> y.set("pending-xp/" + id + "/" + k, v)));
         lastPath.forEach((town, id) -> y.set("last-path/" + town, id));
         y.set("end-open", endOpen ? true : null);

@@ -543,6 +543,18 @@ public final class CivsDesigner {
             player.sendMessage("§eVá até " + draft.town + " para escolher o lugar.");
             return;
         }
+        if (town == null || draft.old != null) {
+            measure(player, draft, suggest, world, town);
+        } else { // the great buildings choose first
+            obras.measureLots(town.name(), () -> {
+                if (player.isOnline() && player.getWorld().equals(world)) {
+                    measure(player, draft, suggest, world, town);
+                }
+            });
+        }
+    }
+
+    private void measure(Player player, CivsDraft draft, boolean suggest, World world, TownSnapshot town) {
         boolean wholeTown = town != null && town.radius() <= REACH;
         Location centre = draft.old != null ? draft.old.at() : wholeTown ? town.center() : player.getLocation();
         int reach = draft.old != null ? draft.spec.radius() + 10 : wholeTown ? town.radius() : REACH;
@@ -596,6 +608,7 @@ public final class CivsDesigner {
         civs().regionRects(world, old).forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
         obras.reserve(world, terrain);
         reserve(world, terrain);
+        obras.holdLots(world, terrain, null);
     }
 
     private void start(Player player, CivsDraft draft, ObraPlacement.Area area, List<Spot> spots, int first) {
@@ -642,6 +655,10 @@ public final class CivsDesigner {
         int step = draft.old == null ? 0 : at.y() - draft.ground;
         if (step < -1 || step > 2) {
             return "o bloco da construção antiga está " + (step > 0 ? "alto" : "baixo") + " demais para um modelo";
+        }
+        ObraLots.Lot lot = draft.old == null ? obras.lotAt(player.getWorld(), draft.box(at)) : null;
+        if (lot != null) {
+            return obras.lotNotice(lot);
         }
         if (draft.small != null) {
             return smallRefusal(player, draft, at);

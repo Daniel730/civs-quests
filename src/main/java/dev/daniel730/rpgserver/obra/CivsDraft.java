@@ -4,6 +4,7 @@ import dev.daniel730.rpgserver.hook.CivsHook.Blueprint;
 import dev.daniel730.rpgserver.hook.CivsHook.Building;
 import dev.daniel730.rpgserver.obra.CivsArchitect.Design;
 import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
+import dev.daniel730.rpgserver.obra.ObraShape.Rect;
 import dev.daniel730.rpgserver.obra.ObraShape.Spot;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -150,6 +151,11 @@ final class CivsDraft {
     Spot place() {
         return old == null ? null : new Spot(old.at().getBlockX(), old.at().getBlockY() - design().centerY(),
                 old.at().getBlockZ(), 0);
+    }
+
+    /** Ground it covers when it stands there. */
+    Rect box(Spot at) {
+        return new Rect(at.x(), at.z(), at.x(), at.z()).grow(spec.radius());
     }
 
     /** Block that marks the building in Civs. */

@@ -2,6 +2,7 @@ package dev.daniel730.rpgserver.obra;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.hook.CivsHook;
+import dev.daniel730.rpgserver.hook.CivsHook.TownGrowth;
 import dev.daniel730.rpgserver.hook.CivsHook.TownSnapshot;
 import dev.daniel730.rpgserver.obra.ObraDefinition.Npc;
 import dev.daniel730.rpgserver.obra.ObraDefinition.Stage;
@@ -43,6 +44,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -77,9 +79,12 @@ public final class ObraService {
     private Map<String, ObraSmall> small = Map.of();
     private Map<String, Palette> palettes = Map.of();
     private ObraState state;
+    private ObraLots lots;
     private BukkitTask task;
     private final Set<String> running = new HashSet<>();
     private final Set<String> searchingMaster = new HashSet<>();
+    /** Who waits for the lots of a town to be measured. */
+    private final Map<String, List<Runnable>> measuring = new HashMap<>();
     private final Set<UUID> previewing = new HashSet<>();
     private final Map<Long, Material> builtBlocks = new HashMap<>();
 
@@ -116,6 +121,7 @@ public final class ObraService {
         palettes = Palette.parse(config.getConfigurationSection("palettes"));
         if (state == null) {
             state = new ObraState(new File(plugin.getDataFolder(), "obras-state.yml"));
+            lots = new ObraLots(state);
         }
         builder.clearCache();
         if (!config.getBoolean("enabled", false)) {
@@ -330,6 +336,166 @@ public final class ObraService {
         return 0;
     }
 
+    // ---- lots ---------------------------------------------------------------
+
+    /** Kinds of great building of the open rings that the town still has to place, walls aside. */
+    List<String> unplacedKinds(String town) {
+        Set<String> out = new LinkedHashSet<>();
+        for (ObraDefinition obra : obras(town)) {
+            if (!obra.wall() && ringOpen(town, obra.ring()) && designs(town, obra).stream()
+                    .noneMatch(o -> o.fixedTown() != null || placed(town, o) || begun(town, o))) {
+                out.add(obra.category());
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private boolean placed(String town, ObraDefinition obra) {
+        Work work = state.work(town, obra.id());
+        return work != null && work.placed;
+    }
+
+    /** Ground kept for the great buildings that are still to come. */
+    List<ObraLots.Lot> lots(String town) {
+        return lots == null ? List.of() : lots.kept(town, unplacedKinds(town));
+    }
+
+    boolean lotReleased(String town, String category) {
+        return lots.released(town, category);
+    }
+
+    boolean lotFull(String town, String category) {
+        return lots.full(town, category);
+    }
+
+    /** Writes or replaces the lot of a kind. */
+    void keepLot(String town, ObraLots.Lot lot) {
+        lots.keep(town, lot);
+    }
+
+    /** The owner lets the lot of a kind go, or asks for one again. */
+    void toggleLot(Player player, String town, String category, Runnable then) {
+        if (refuse(player, town)) {
+            return;
+        }
+        if (lots.released(town, category) || lots.full(town, category)) {
+            lots.want(town, category);
+            plugin.getHudMessageService().show(player, Component.text("§6O mestre está medindo o terreno..."));
+            measureLots(town, then);
+        } else {
+            lots.release(town, category);
+            then.run();
+        }
+    }
+
+    /** Lot that a building there would take, or null. */
+    ObraLots.Lot lotAt(World world, Rect r) {
+        if (!enabled() || !world.equals(world())) {
+            return null;
+        }
+        return state.lots.keySet().stream().map(town -> ObraLots.hit(lots(town), r)).filter(Objects::nonNull)
+                .findFirst().orElse(null);
+    }
+
+    String lotNotice(ObraLots.Lot lot) {
+        return "lugar guardado para " + kind(lot.category()).one() + ", o dono libera em /obra";
+    }
+
+    /** Keeps suggestions out of the lots, except those of one kind. */
+    void holdLots(World world, ObraTerrain terrain, String except) {
+        if (enabled() && world.equals(world())) {
+            state.lots.keySet().forEach(town -> lots(town).stream().filter(l -> !l.category().equals(except))
+                    .forEach(l -> terrain.hold(l.rect())));
+        }
+    }
+
+    /** Looks for ground for the kinds that have none yet, and then goes on, at once when there is nothing to do. */
+    void measureLots(String name, Runnable then) {
+        TownSnapshot town = enabled() ? town(name) : null;
+        List<String> pending = town == null ? List.of() : lots.pending(town.name(), unplacedKinds(town.name()));
+        if (pending.isEmpty()) {
+            then.run();
+            return;
+        }
+        List<Runnable> waiting = measuring.get(town.name());
+        if (waiting != null) {
+            waiting.add(then);
+            return;
+        }
+        Map<String, List<ObraLots.Design>> wanted = new LinkedHashMap<>();
+        int reach = town.radius();
+        try {
+            for (ObraDefinition obra : obras(town.name())) {
+                if (pending.contains(obra.category()) && ringOpen(town.name(), obra.ring())) {
+                    int far = town.radius() + obra.beyond();
+                    reach = Math.max(reach, far);
+                    wanted.computeIfAbsent(obra.category(), k -> new ArrayList<>()).add(new ObraLots.Design(obra.id(),
+                            ObraShape.of(builder.model(obra.model())), far, obra.tolerance()));
+                }
+            }
+        } catch (IOException e) {
+            plugin.getLogger().warning("Lugares de " + town.name() + ": " + e.getMessage());
+            then.run();
+            return;
+        }
+        measuring.put(town.name(), new ArrayList<>(List.of(then)));
+        survey(town, reach + 4, null, terrain -> {
+            if (terrain == null) {
+                measured(town.name());
+                return;
+            }
+            lots(town.name()).forEach(l -> {
+                Rect r = l.rect().grow(1);
+                terrain.take(r.minX(), r.minZ(), r.maxX(), r.maxZ());
+            });
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                Map<String, ObraLots.Lot> found = new HashMap<>();
+                try {
+                    found.putAll(ObraLots.search(terrain, town.center().getBlockX(), town.center().getBlockZ(),
+                            town.radius(), wanted));
+                } finally {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        lots.found(town.name(), pending, found);
+                        measured(town.name());
+                    });
+                }
+            });
+        });
+    }
+
+    private void measured(String town) {
+        List<Runnable> waiting = measuring.remove(town);
+        if (waiting != null) {
+            waiting.forEach(Runnable::run);
+        }
+    }
+
+    /** Keeps the lots before somebody builds by hand: only towns with players in them, each kind once. */
+    private void measureVisited() {
+        Set<String> visited = new HashSet<>();
+        world().getPlayers().forEach(p -> visited.add(plugin.getCivsHook().townNameAt(p.getLocation())));
+        visited.stream().filter(Objects::nonNull).filter(t -> lots.pending(t, unplacedKinds(t)).stream()
+                .anyMatch(c -> !lots.full(t, c))).forEach(t -> measureLots(t, () -> { }));
+    }
+
+    // ---- growth -------------------------------------------------------------
+
+    /** People who live in the little houses of the town. */
+    int houseResidents(String town) {
+        return (int) smallWorks(town).stream().filter(j -> small(j.type).role().equals("morador")).count();
+    }
+
+    /** Tells Civs who lives in the little houses, because they count for the town to grow. */
+    private void reportResidents() {
+        towns().forEach(t -> plugin.getCivsHook().reportResidents(t.name(), houseResidents(t.name())));
+    }
+
+    /** What Civs asks for the next type of town, or null when there is none. */
+    TownGrowth growth(Player player, String town) {
+        reportResidents();
+        return plugin.getCivsHook().townGrowth(player, town);
+    }
+
     // ---- works --------------------------------------------------------------
 
     /** What the town chose for this building; created on first use. */
@@ -443,6 +609,8 @@ public final class ObraService {
     private void tick() {
         findMasters();
         ensureNpcs();
+        reportResidents();
+        measureVisited();
         folk.collectTaxes();
         try {
             state.saveIfDirty();
@@ -726,9 +894,21 @@ public final class ObraService {
                 return;
             }
             int tolerance = work.terraform ? Math.max(obra.tolerance(), ObraTerraform.MAX_SPREAD) : obra.tolerance();
+            holdLots(world(), terrain, obra.category());
+            Spot kept = lots(work.town).stream().filter(l -> l.obra().equals(obra.id())
+                    && terrain.takenIn(l.rect().minX(), l.rect().minZ(), l.rect().maxX(), l.rect().maxZ()) == 0
+                    && terrain.fit(l.rect().minX(), l.rect().minZ(), l.rect().maxX(), l.rect().maxZ()).spread()
+                    <= tolerance)
+                    .map(ObraLots.Lot::at).findFirst().orElse(null);
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-                List<Spot> spots = shape.suggest(terrain, town.center().getBlockX(), town.center().getBlockZ(),
-                        town.radius() + obra.beyond(), town.radius(), tolerance, SUGGESTIONS);
+                List<Spot> spots = new ArrayList<>(shape.suggest(terrain, town.center().getBlockX(),
+                        town.center().getBlockZ(), town.radius() + obra.beyond(), town.radius(), tolerance,
+                        SUGGESTIONS));
+                if (kept != null) { // the place that was kept for it goes first
+                    spots.remove(kept);
+                    spots.addFirst(kept);
+                    spots.subList(Math.min(SUGGESTIONS, spots.size()), spots.size()).clear();
+                }
                 Bukkit.getScheduler().runTask(plugin, () -> then.accept(terrain, shape, spots));
             });
         });
@@ -744,6 +924,11 @@ public final class ObraService {
         work.turns = at.turns();
         work.placed = true;
         builder.dropInstance(work.key());
+        try {
+            lots.covered(work.town, ObraShape.of(builder.model(obra.model())).rect(at).grow(1));
+        } catch (IOException e) {
+            plugin.getLogger().warning("Obra " + obra.id() + ": " + e.getMessage());
+        }
         save();
         player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 0.7f, 1.2f);
         player.sendMessage("§a⚒ " + obra.name() + " vai ficar aqui. §7Entregue o material ao Mestre de Obras para"
@@ -1291,6 +1476,7 @@ public final class ObraService {
     /** A little building is ready or gone. */
     void smallChanged(String town, boolean built) {
         ensureNpcs();
+        reportResidents();
         int count = smallCount(town);
         for (int ring = 1; built && ring <= openRings(town); ring++) {
             if (count == smallNeeded(ring)) {

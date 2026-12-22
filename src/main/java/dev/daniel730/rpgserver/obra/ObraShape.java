@@ -204,7 +204,7 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
                 int turns = Math.abs(dx) > Math.abs(dz) ? dx > 0 ? 1 : 3 : dz > 0 ? 2 : 0;
                 Rect r = rect(new Spot(x, 0, z, turns)).grow(1);
                 int far = Math.max(Math.max(cx - r.minX, r.maxX - cx), Math.max(cz - r.minZ, r.maxZ - cz));
-                if (far > radius || terrain.takenIn(r.minX, r.minZ, r.maxX, r.maxZ) > 0) {
+                if (far > radius || terrain.takenIn(r.minX, r.minZ, r.maxX, r.maxZ) > 0 || terrain.heldIn(r)) {
                     continue;
                 }
                 ObraTerrain.Fit fit = terrain.fit(r.minX, r.minZ, r.maxX, r.maxZ);

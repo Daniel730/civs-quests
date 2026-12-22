@@ -847,6 +847,91 @@ public final class CivsHook {
         }, null);
     }
 
+    /**
+     * What a town still needs to become the next type. {@code refund}: what its bank gives back to who pays the
+     * {@code price} of the blueprint. {@code buildings}: Civs buildings missing, by name.
+     */
+    public record TownGrowth(String name, int residents, int residentsNeeded, double balance, double price,
+                             double refund, Map<String, Integer> buildings) { }
+
+    /** Growth of the town as this player would pay for it, or null when there is no bigger type. */
+    public TownGrowth townGrowth(Player player, String townName) {
+        if (!ensureCivsReady() || player == null || townName == null) {
+            return null;
+        }
+        return withCivs(() -> {
+            Town town = TownManager.getInstance().getTown(townName);
+            TownType next = town == null ? null : nextType(town.getType());
+            if (next == null) {
+                return null;
+            }
+            double price = next.getPrice(CivilianManager.getInstance().getCivilian(player.getUniqueId()));
+            Government government = GovernmentManager.getInstance().getGovernment(town.getGovernmentType());
+            boolean shared = government != null && government.getGovernmentType() == GovernmentType.COOPERATIVE;
+            return new TownGrowth(next.getDisplayName(player), growthPopulation(town), next.getChildPopulation(),
+                    plugin.getVaultHook().getBalance(player), price,
+                    shared ? Math.max(0, Math.min(price, town.getBankAccount())) : 0,
+                    missingBuildings(town, next, player));
+        }, null);
+    }
+
+    private static TownType nextType(String type) {
+        for (CivItem item : ItemManager.getInstance().getAllItemTypes().values()) {
+            if (item instanceof TownType next && type.equalsIgnoreCase(next.getChild())) {
+                return next;
+            }
+        }
+        return null;
+    }
+
+    /** Same count as Civs makes when the blueprint is used: by type, or else by the first group that is asked. */
+    private static Map<String, Integer> missingBuildings(Town town, TownType next, Player player) {
+        Map<String, Integer> left = new java.util.LinkedHashMap<>(next.getReqs());
+        for (Region region : RegionManager.getInstance().getRegionsXYZ(town.getLocation(), next.getBuildRadius(),
+                next.getBuildRadiusY(), next.getBuildRadius(), false)) {
+            if (ItemManager.getInstance().getItemType(region.getType()) instanceof RegionType type) {
+                List<String> names = new ArrayList<>(List.of(type.getProcessedName()));
+                type.getGroups().forEach(g -> names.add(g.toLowerCase(Locale.ROOT)));
+                names.stream().filter(left::containsKey).findFirst()
+                        .ifPresent(n -> left.computeIfPresent(n, (k, count) -> count > 1 ? count - 1 : null));
+            }
+        }
+        Map<String, Integer> out = new java.util.LinkedHashMap<>();
+        left.forEach((key, count) -> {
+            CivItem item = ItemManager.getInstance().getItemType(key);
+            out.merge(item != null ? item.getDisplayName(player) : LocaleManager.getInstance()
+                    .getTranslation(player, key + LocaleConstants.GROUP_SUFFIX), count, Integer::sum);
+        });
+        return out;
+    }
+
+    /** Residents that count for growing; older versions of Civs only know their own. */
+    private static int growthPopulation(Town town) {
+        try {
+            return (int) Town.class.getMethod("getGrowthPopulation").invoke(town);
+        } catch (ReflectiveOperationException e) {
+            return town.getPopulation();
+        }
+    }
+
+    /** Tells Civs how many people live in houses that it does not know. Nothing happens in older versions. */
+    public void reportResidents(String townName, int count) {
+        if (!ensureCivsReady() || townName == null) {
+            return;
+        }
+        withCivs(() -> {
+            Town town = TownManager.getInstance().getTown(townName);
+            if (town != null) {
+                try {
+                    Town.class.getMethod("setExternalResidents", int.class).invoke(town, count);
+                } catch (ReflectiveOperationException ignored) {
+                    // this Civs only counts its own houses
+                }
+            }
+            return null;
+        }, null);
+    }
+
     /** True when the location is inside a Civs town or region (used to keep world-life features out of builds). */
     public boolean isInTownOrRegion(org.bukkit.Location location) {
         if (!ensureCivsReady() || location == null) {
