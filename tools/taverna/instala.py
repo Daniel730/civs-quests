@@ -44,7 +44,7 @@ while not AGORA:
 linhas=[]
 with tarfile.open(PACK) as t:
     for n in sorted(m.name for m in t if m.name.endswith('.mcfunction')): linhas+=t.extractfile(n).read().decode().split('\n')
-diz('a começar,',len(linhas),'comandos'); r=RC(); r('save-all flush')
+diz('a começar,',len(linhas),'comandos'); r=RC(); r('minecraft:save-all flush')
 bk=os.path.expanduser(time.strftime('~/backups/pre-taverna-%Y%m%d-%H%M.tar.gz')); os.makedirs(os.path.dirname(bk),exist_ok=True)
 D='world/dimensions/minecraft/overworld'
 arq=[f'{D}/{k}/r.4.-4.mca' for k in('region','entities','poi') if os.path.exists(f'{SRV}/{D}/{k}/r.4.-4.mca')]
@@ -63,7 +63,7 @@ try:
     for i,f in enumerate(fases):
         ruins=varios(f,1 if i==3 else 16); diz('fase',i,len(f),'erros',len(ruins),ruins[:3])
     box=f'x={CX-30},y=55,z={CZ-46},dx=60,dy=60,dz=80'
-    diz('itens soltos:',r(f'kill @e[type=item,{box}]')); r('save-all flush')
+    diz('itens soltos:',r(f'minecraft:kill @e[type=item,{box}]')); r('minecraft:save-all flush')
 finally:
     r('forceload remove '+area); r('gamerule log_admin_commands '+('false' if 'false' in regra else 'true'))
 diz('FEITO')
