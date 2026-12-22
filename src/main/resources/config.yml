@@ -480,3 +480,42 @@ messages:
     failed: "<red>Não foi possível rastrear esta quest.</red>"
   reward-summary:
     header: "<gold>★ Recompensas recebidas</gold>"
+
+# Zone-based positional music (tavern folk + rock). Optional resource pack hosted on GitHub Releases.
+music:
+  enabled: true
+  resource-pack:
+    url: "https://github.com/Daniel730/civs-quests/releases/download/taverna-sounds-v1/taverna-sounds.zip"
+    sha1: "4b64647b036236a330318231936f736662947e46"
+    prompt: "Músicas da Taverna dos Amigos (folk e rock). Opcional."
+    send-on-join: true
+  zones:
+    taverna:
+      world: world
+      x: 2143
+      y: 64
+      z: -1846
+      radius: 42
+      volume: 1.0
+      gap-seconds: 3
+      tracks:
+        - sound: "taverna.minstrel_guild"
+          title: "Minstrel Guild"
+          genre: taverna
+          duration-seconds: 186
+        - sound: "taverna.big_rock"
+          title: "Big Rock"
+          genre: rock
+          duration-seconds: 231
+        - sound: "taverna.the_britons"
+          title: "The Britons"
+          genre: taverna
+          duration-seconds: 307
+        - sound: "taverna.cool_rock"
+          title: "Cool Rock"
+          genre: rock
+          duration-seconds: 209
+        - sound: "taverna.folk_round"
+          title: "Folk Round"
+          genre: taverna
+          duration-seconds: 184
