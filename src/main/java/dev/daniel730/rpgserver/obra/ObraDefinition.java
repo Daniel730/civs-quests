@@ -15,12 +15,12 @@ import java.util.TreeMap;
 /**
  * One building from the catalogue in obras.yml. Its model faces north with y 0 right above the ground,
  * except {@code fixedTown} ones, which only exist in that town and are already in world coordinates.
- * Walls have no model: they are generated around the town.
+ * Walls have no model: they are generated around the town, in their {@code wallStyle}.
  * The first {@code base} stages make the building; each one after them is an upgrade that adds a part to it.
  * {@code arena} is the middle of the floor where tournaments happen, for the buildings that have one.
  */
 public record ObraDefinition(String id, String name, String category, int ring, Material icon, String description,
-                             boolean sphere, String model, boolean wall, String fixedTown, int tolerance, int beyond,
+                             boolean sphere, String model, String wallStyle, String fixedTown, int tolerance, int beyond,
                              NavigableMap<Integer, Npc> npcs, Label label, String arena, List<Stage> stages, int base) {
 
     static final String COINS = "coins";
@@ -68,6 +68,10 @@ public record ObraDefinition(String id, String name, String category, int ring, 
         }
     }
 
+    boolean wall() {
+        return wallStyle != null;
+    }
+
     boolean availableIn(String town) {
         return fixedTown == null || fixedTown.equalsIgnoreCase(town);
     }
@@ -102,7 +106,7 @@ public record ObraDefinition(String id, String name, String category, int ring, 
             Material icon = Material.matchMaterial(s.getString("icon", "BRICKS"));
             out.add(new ObraDefinition(id, s.getString("name", id), s.getString("category", "outros"),
                     s.getInt("ring", 1), icon == null ? Material.BRICKS : icon, s.getString("description", ""),
-                    s.getBoolean("sphere"), s.getString("model", id), s.getBoolean("wall"),
+                    s.getBoolean("sphere"), s.getString("model", id), s.getString("wall"),
                     s.getString("fixed-town"), s.getInt("tolerance", 6), s.getInt("beyond"),
                     npcs, Label.parse(s.getConfigurationSection("label")), s.getString("arena"), stages, base));
         }

@@ -9,8 +9,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** A kind of building and what it does for its town, one thing for each level (obras.yml, "categories"). */
-record ObraKind(String id, String name, List<Level> levels) {
+/**
+ * A kind of building and what it does for its town, one thing for each level (obras.yml, "categories").
+ * {@code one} names a single one of them, as in "uma muralha".
+ */
+record ObraKind(String id, String name, String one, List<Level> levels) {
 
     /** {@code role} is known to {@link ObraFolk} or {@link ObraWatch}; {@code title} is what players read. */
     record Level(String role, String title, String gives) {
@@ -30,7 +33,7 @@ record ObraKind(String id, String name, List<Level> levels) {
                 ConfigurationSection l = new MemoryConfiguration().createSection("l", raw);
                 levels.add(new Level(l.getString("role", ""), l.getString("title", ""), l.getString("gives", "")));
             }
-            out.put(id, new ObraKind(id, s.getString("name", id), levels));
+            out.put(id, new ObraKind(id, s.getString("name", id), s.getString("one", id), levels));
         }
         return out;
     }

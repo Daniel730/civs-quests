@@ -114,7 +114,7 @@ final class ObraFolk {
         return icon;
     }
 
-    private boolean charge(Player player, int coins) {
+    boolean charge(Player player, int coins) {
         var vault = plugin.getVaultHook();
         if (!vault.isEnabled() || !vault.getEconomy().has(player, coins)
                 || !vault.getEconomy().withdrawPlayer(player, coins).transactionSuccess()) {
@@ -262,7 +262,7 @@ final class ObraFolk {
     private void openKitchen(Player player, Person person) {
         Holder holder = open(person, 27, Material.CAMPFIRE);
         int slot = 0;
-        for (ConfigurationSection s : list("menu").stream().limit(THREE.length).toList()) {
+        for (ConfigurationSection s : list("menu." + person.place()).stream().limit(THREE.length).toList()) {
             int price = s.getInt("price", 1);
             String effects = String.join(",", s.getStringList("effects"));
             ItemStack meal = item(Material.MUSHROOM_STEW, "§6" + s.getString("name"), effectLines(effects));
@@ -409,8 +409,9 @@ final class ObraFolk {
         Holder holder = open(person, 27, Material.IRON_SWORD);
         boolean paid = daily.did(player, ObraArena.PRIZE);
         ConfigurationSection prize = section("arena.prize");
-        button(holder, 13, item(Material.DIAMOND_SWORD, "§6Entrar no torneio", List.of(
-                "§7" + service.config().getMapList("arena.waves").size() + " ondas de monstros, sozinho ou com amigos.",
+        ConfigurationSection event = section("arena." + person.place());
+        button(holder, 13, item(Material.DIAMOND_SWORD, "§6" + event.getString("title"), List.of(
+                "§7" + event.getMapList("waves").size() + " ondas de monstros, sozinho ou com amigos.",
                 "§7Quem cair sai sem perder nada.", paid ? "§eO prêmio de hoje já é seu, agora é só pela glória."
                         : "§7Prêmio do dia: §e" + prize.getInt("coins") + " moedas", "§8Clique para lutar")),
                 shift -> {
@@ -520,7 +521,7 @@ final class ObraFolk {
 
     private void openTreasury(Player player, Person person) {
         Holder holder = open(person, 27, Material.GOLD_BLOCK);
-        double bank = plugin.getCivsHook().townBank(person.at());
+        double bank = plugin.getCivsHook().townBank(service.town(person.town()).center());
         boolean paid = ObraDaily.today().equals(service.book(person.town()).days.get("tesouro"));
         holder.getInventory().setItem(11, item(Material.CHEST, "§eBanco da vila: " + (int) bank + " moedas",
                 List.of("§7Os donos usam estas moedas no menu do Civs.")));

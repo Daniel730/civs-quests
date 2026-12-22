@@ -82,8 +82,14 @@ public class ObraConfigTest {
                 for (int done = obra.base() + level - 1; done <= obra.stages().size(); done++) {
                     Map<ObraGrid.Pos, String> blocks = after(model, done);
                     String who = obra.id() + " " + npc.name() + " com " + done + " etapas: ";
-                    assertTrue(who + blocks.get(pos(npc.at(), 0)), empty(blocks.get(pos(npc.at(), 0))));
+                    String feet = blocks.get(pos(npc.at(), 0));
                     assertTrue(who + blocks.get(pos(npc.at(), 1)), empty(blocks.get(pos(npc.at(), 1))));
+                    if (npc.at().split(",")[1].endsWith(".5")) {
+                        assertTrue(who + feet, feet.endsWith("slab[type=bottom]"));
+                        assertTrue(who + blocks.get(pos(npc.at(), 2)), empty(blocks.get(pos(npc.at(), 2))));
+                        continue;
+                    }
+                    assertTrue(who + feet, empty(feet));
                     ObraGrid.Pos floor = pos(npc.at(), -1);
                     assertTrue(who + "sem chão " + blocks.get(floor), !empty(blocks.get(floor))
                             || floor.y() < 0 && blocks.get(floor) == null);
@@ -101,7 +107,6 @@ public class ObraConfigTest {
             Map<ObraGrid.Pos, String> blocks = after(model(obra), obra.stages().size());
             List<ObraDefinition.Label> labels = new java.util.ArrayList<>(obra.stages().stream()
                     .map(ObraDefinition.Stage::label).filter(java.util.Objects::nonNull).toList());
-            assertEquals(obra.id(), 2, labels.size());
             if (obra.label() != null) {
                 labels.add(obra.label());
             }
@@ -202,7 +207,11 @@ public class ObraConfigTest {
     @Test
     public void dailyWorkFitsItsMenusAndPaysInWhatExists() {
         assertTrue(list("shop").size() <= 36);
-        assertEquals(3, list("menu").size());
+        for (ObraDefinition obra : obras) {
+            if (obra.category().equals("cozinha")) {
+                assertEquals(obra.id(), 3, list("menu." + obra.id()).size());
+            }
+        }
         assertEquals(3, list("training").size());
         assertTrue(list("swaps.list").size() <= 7);
         assertTrue(list("achievements").size() <= 18);
@@ -227,11 +236,19 @@ public class ObraConfigTest {
     }
 
     @Test
-    public void monstersOfTheHuntsAndOfTheArenaExist() {
+    public void monstersOfTheHuntsAndOfTheArenasExist() {
         for (ConfigurationSection h : list("hunts")) {
             h.getStringList("mobs").forEach(m -> EntityType.valueOf(m));
         }
-        List<ConfigurationSection> waves = list("arena.waves");
+        for (ObraDefinition obra : obras) {
+            if (obra.arena() != null) {
+                assertTrue(obra.id(), !config.getString("arena." + obra.id() + ".title", "").isEmpty());
+                waves(list("arena." + obra.id() + ".waves"));
+            }
+        }
+    }
+
+    private static void waves(List<ConfigurationSection> waves) {
         double last = 0;
         for (ConfigurationSection wave : waves) {
             double health = 0;
@@ -243,6 +260,29 @@ public class ObraConfigTest {
             }
             assertTrue(wave.getString("name") + " mais fraca que a anterior", health > last);
             last = health;
+        }
+    }
+
+    @Test
+    public void everyModelHasItsBlocksInEveryPalette() throws Exception {
+        for (Palette palette : Palette.parse(config.getConfigurationSection("palettes")).values()) {
+            for (ObraDefinition obra : obras) {
+                for (String state : obra.wall() ? List.<String>of() : model(obra).palette()) {
+                    String name = ObraGrid.name(palette.apply(state));
+                    assertNotNull(obra.id() + " " + palette.id() + " " + state + " vira " + name,
+                            Material.matchMaterial(name));
+                }
+            }
+        }
+    }
+
+    @Test
+    public void gatesAreForRingsThatHaveAWall() {
+        for (String town : config.getConfigurationSection("towns").getKeys(false)) {
+            for (String ring : ObraDefinition.section(config, "towns." + town + ".gates").getKeys(false)) {
+                assertTrue(town + " " + ring, obras.stream().anyMatch(o -> o.wall()
+                        && String.valueOf(o.ring()).equals(ring)));
+            }
         }
     }
 

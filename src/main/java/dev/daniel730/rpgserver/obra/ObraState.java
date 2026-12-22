@@ -28,9 +28,10 @@ final class ObraState {
         boolean placed;       // has a place; before that it is only a choice of look
         int done;             // finished stages
         boolean building;     // stage {@code done} is paid and being placed
+        String repainting;    // palette the blocks had, while they are being swapped for the new one
         final Map<String, Integer> paid = new LinkedHashMap<>();
         final Map<String, Double> helpers = new LinkedHashMap<>();
-        /** Walls only: where their people and armed towers stand, "captain|guard|tower x,y,z,yaw". */
+        /** Walls only: where their people, armed towers and signs are, as in {@link ObraWalls.Wall}. */
         final List<String> posts = new ArrayList<>();
 
         Work(String town, String id) {
@@ -41,6 +42,11 @@ final class ObraState {
         /** Nothing delivered yet, so place, look and blocks can still change. */
         boolean untouched() {
             return done == 0 && !building && paid.isEmpty();
+        }
+
+        /** Its blocks are being placed or swapped right now. */
+        boolean busy() {
+            return building || repainting != null;
         }
 
         /** Name of its files and tags. */
@@ -70,6 +76,8 @@ final class ObraState {
     final Map<String, String> masters = new LinkedHashMap<>();
     /** Skill xp waiting for players who were offline: uuid -> skill -> xp. */
     final Map<String, Map<String, Double>> pendingXp = new LinkedHashMap<>();
+    /** Shenlong already granted the wish. */
+    boolean endOpen;
     private boolean dirty;
 
     ObraState(File file) {
@@ -94,6 +102,7 @@ final class ObraState {
                 books.put(town, book(t.getConfigurationSection("book")));
             }
         }
+        endOpen = y.getBoolean("end-open");
         for (String id : keys(y, "pending-xp")) {
             pendingXp.put(id, values(y.getConfigurationSection("pending-xp"), id));
         }
@@ -116,6 +125,7 @@ final class ObraState {
         w.placed = s.getBoolean("placed");
         w.done = s.getInt("done");
         w.building = s.getBoolean("building");
+        w.repainting = s.getString("repainting");
         values(s, "paid").forEach((k, v) -> w.paid.put(k, v.intValue()));
         w.helpers.putAll(values(s, "helpers"));
         w.posts.addAll(s.getStringList("posts"));
@@ -198,6 +208,7 @@ final class ObraState {
             y.set(path + "placed", w.placed);
             y.set(path + "done", w.done);
             y.set(path + "building", w.building);
+            y.set(path + "repainting", w.repainting);
             w.paid.forEach((k, v) -> y.set(path + "paid/" + k, v));
             w.helpers.forEach((k, v) -> y.set(path + "helpers/" + k, v));
             y.set(path + "posts", w.posts.isEmpty() ? null : List.copyOf(w.posts));
@@ -211,6 +222,7 @@ final class ObraState {
             y.set(path + "feast", b.feast == 0 ? null : b.feast);
         });
         pendingXp.forEach((id, xp) -> xp.forEach((k, v) -> y.set("pending-xp/" + id + "/" + k, v)));
+        y.set("end-open", endOpen ? true : null);
         y.save(file);
         dirty = false;
     }

@@ -95,7 +95,8 @@ final class ObraTerrain {
 
     private static boolean ground(Material m) {
         return m.isOccluding() && !Tag.LOGS.isTagged(m) && !Tag.LEAVES.isTagged(m)
-                && m != Material.PUMPKIN && m != Material.MELON || m == Material.DIRT_PATH || m == Material.MUD;
+                && m != Material.PUMPKIN && m != Material.MELON && m != Material.BEE_NEST
+                || m == Material.DIRT_PATH || m == Material.MUD;
     }
 
     void set(int x, int z, int floorY, int surfaceY, boolean built) {

@@ -55,6 +55,8 @@ public final class ObraService {
     static final String MASTER = "mestre";
     private static final long PREVIEW_TICKS = 20L * 20;
     private static final int SUGGESTIONS = 3;
+    /** Swapping blocks goes faster than building. */
+    private static final int REPAINT_PACE = 4;
 
     private final RpgServerPlugin plugin;
     private final ObraBuilder builder;
@@ -64,6 +66,7 @@ public final class ObraService {
     private final ObraFolk folk;
     private final ObraArena arena;
     private final ObraWatch watch;
+    private final ObraDragon dragon;
     /** Makes the little buildings. */
     private CivsDesigner designer;
     private YamlConfiguration config = new YamlConfiguration();
@@ -87,6 +90,7 @@ public final class ObraService {
         this.folk = new ObraFolk(plugin, this);
         this.arena = new ObraArena(plugin, this);
         this.watch = new ObraWatch(plugin, this);
+        this.dragon = new ObraDragon(plugin, this);
     }
 
     void use(CivsDesigner designer) {
@@ -95,7 +99,7 @@ public final class ObraService {
 
     /** Everything that listens to the game on behalf of the finished buildings. */
     public List<Listener> listeners() {
-        return List.of(arena, watch);
+        return List.of(arena, watch, dragon);
     }
 
     public void start() {
@@ -126,6 +130,8 @@ public final class ObraService {
             ObraDefinition obra = obra(work.id);
             if (work.building && obra != null) {
                 build(work, obra); // a restart interrupted this stage
+            } else if (work.repainting != null && obra != null) {
+                repaint(work, obra);
             }
         }
     }
@@ -171,12 +177,20 @@ public final class ObraService {
         return arena;
     }
 
+    ObraDragon dragon() {
+        return dragon;
+    }
+
+    ObraBuilder builder() {
+        return builder;
+    }
+
     CivsDesigner designer() {
         return designer;
     }
 
     ObraKind kind(String category) {
-        return kinds.getOrDefault(category, new ObraKind(category, category, List.of()));
+        return kinds.getOrDefault(category, new ObraKind(category, category, category, List.of()));
     }
 
     Map<String, ObraSmall> small() {
@@ -268,8 +282,10 @@ public final class ObraService {
         Set<String> out = new LinkedHashSet<>();
         List<ObraDefinition> own = obras(town).stream().filter(o -> o.ring() == ring).toList();
         for (ObraDefinition obra : own) {
-            if (!categoryFinished(town, ring, obra.category())) {
-                out.add(obra.name());
+            List<ObraDefinition> designs = designs(town, obra);
+            if (designs.stream().noneMatch(o -> finished(town, o))) { // any of them will do
+                out.add(designs.stream().filter(o -> begun(town, o)).findFirst().map(ObraDefinition::name)
+                        .orElse(designs.size() == 1 ? obra.name() : kind(obra.category()).one()));
             }
         }
         int left = own.isEmpty() ? 0 : smallNeeded(ring) - smallCount(town);
@@ -295,11 +311,6 @@ public final class ObraService {
 
     List<CivsJobs.Job> smallWorks(String town) {
         return designer == null ? List.of() : designer.small(town);
-    }
-
-    private boolean categoryFinished(String town, int ring, String category) {
-        return obras(town).stream().anyMatch(o -> o.ring() == ring && o.category().equals(category)
-                && finished(town, o));
     }
 
     private boolean ringFinished(String town, int ring) {
@@ -333,6 +344,23 @@ public final class ObraService {
     /** The building stands; it may still have upgrades ahead. */
     boolean finished(String town, ObraDefinition obra) {
         return level(town, obra) > 0;
+    }
+
+    boolean begun(String town, ObraDefinition obra) {
+        Work work = state.work(town, obra.id());
+        return work != null && !work.untouched();
+    }
+
+    /** All the designs that serve the same purpose in the same ring, this one included. */
+    List<ObraDefinition> designs(String town, ObraDefinition obra) {
+        return obras(town).stream().filter(o -> o.ring() == obra.ring() && o.category().equals(obra.category()))
+                .toList();
+    }
+
+    /** Wall that the town already began in the same ring, where only one fits; null when there is none. */
+    ObraDefinition rival(String town, ObraDefinition obra) {
+        return !obra.wall() ? null : designs(town, obra).stream().filter(o -> !o.equals(obra) && begun(town, o))
+                .findFirst().orElse(null);
     }
 
     /** 0 until the building stands. */
@@ -383,16 +411,30 @@ public final class ObraService {
         };
     }
 
+    /** Dragon balls of all the towns together. */
     int spheres() {
-        return Math.min(7, (int) state.all().stream().filter(w -> {
-            ObraDefinition obra = obra(w.id);
-            return obra != null && obra.sphere() && obra.level(w.done) > 0;
-        }).count());
+        return Math.min(ObraDragon.BALLS, state.all().stream().map(w -> w.town).distinct()
+                .mapToInt(this::spheres).sum());
+    }
+
+    /** A town gets one for each kind of building that holds them, in each ring. */
+    int spheres(String town) {
+        return (int) obras(town).stream().filter(o -> o.sphere() && finished(town, o))
+                .map(o -> o.ring() + o.category()).distinct().count();
+    }
+
+    boolean endOpen() {
+        return state.endOpen;
+    }
+
+    void openEnd(boolean open) {
+        state.endOpen = open;
+        save();
     }
 
     /** Stage currently collecting deliveries, or null when finished, closed, unplaced or under construction. */
     Stage openStage(Work work, ObraDefinition obra) {
-        return !work.placed || work.building || work.done >= obra.stages().size()
+        return !work.placed || work.busy() || work.done >= obra.stages().size()
                 || !ringOpen(work.town, obra.ring()) ? null : obra.stages().get(work.done);
     }
 
@@ -422,7 +464,7 @@ public final class ObraService {
             return true;
         }
         if (!work.untouched()) {
-            player.sendMessage("§eA obra já começou, então o lugar e o visual não mudam mais.");
+            player.sendMessage("§eA obra já começou, então o lugar não muda mais.");
             return true;
         }
         if (!ringOpen(work.town, obra.ring())) {
@@ -432,12 +474,65 @@ public final class ObraService {
         return false;
     }
 
+    /** Coins to change the blocks of the building: part of what its finished stages cost. */
+    int repaintCost(Work work, ObraDefinition obra) {
+        return (int) Math.round(config.getDouble("repaint-share", 0.25) * obra.stages().stream().limit(work.done)
+                .mapToInt(s -> s.needs().getOrDefault(ObraDefinition.COINS, 0)).sum());
+    }
+
+    /** Changes the blocks, also of what already stands. */
     void choosePalette(Player player, Work work, ObraDefinition obra, String palette) {
-        if (obra.fixedTown() != null || !palettes.containsKey(palette) || locked(player, work, obra)) {
+        if (obra.fixedTown() != null || !palettes.containsKey(palette) || palette.equals(work.palette)
+                || refuse(player, work.town)) {
             return;
         }
+        if (work.busy() || running.contains(work.key())) {
+            player.sendMessage("§eEspere os pedreiros terminarem para trocar os blocos.");
+            return;
+        }
+        int cost = repaintCost(work, obra);
+        if (cost > 0 && !folk.charge(player, cost)) {
+            return;
+        }
+        String old = work.palette;
         work.palette = palette;
+        if (work.done > 0) {
+            work.repainting = old;
+            if (repaint(work, obra)) {
+                player.sendMessage("§a⚒ " + obra.name() + ": §fos pedreiros estão trocando os blocos.");
+            } else {
+                plugin.getVaultHook().deposit(player, cost);
+                player.sendMessage("§cNão deu para trocar os blocos. Suas moedas voltaram.");
+            }
+        }
         save();
+    }
+
+    /** Swaps the blocks of the finished stages from the palette they had to the one in use now, if it can. */
+    private boolean repaint(Work work, ObraDefinition obra) {
+        if (!running.add(work.key())) {
+            return false;
+        }
+        try {
+            ObraModel raw = builder.instance(work.key());
+            if (raw == null) {
+                throw new IOException("modelo da obra perdido");
+            }
+            ObraModel built = new ObraModel(raw.palette(), raw.stages().subList(0, work.done));
+            builder.repaint(built.painted(s -> paint(work.repainting, s)), built.painted(s -> paint(work.palette, s)),
+                    world(), perTick() * REPAINT_PACE, () -> {
+                        running.remove(work.key());
+                        work.repainting = null;
+                        save();
+                        indexBuiltBlocks();
+                    });
+            return true;
+        } catch (IOException | RuntimeException e) {
+            work.palette = work.repainting;
+            work.repainting = null;
+            failed(work, e);
+            return false;
+        }
     }
 
     void chooseShape(Player player, Work work, ObraDefinition obra, String shape) {
@@ -445,16 +540,25 @@ public final class ObraService {
             return;
         }
         TownSnapshot town = town(work.town);
-        if (town == null || town.radius() < wallRadius(obra) + 2) {
-            player.sendMessage("§eA vila ainda é pequena demais para esta muralha.");
+        ObraDefinition rival = rival(work.town, obra);
+        if (rival != null || town == null || town.radius() < wallRadius(obra) + 2) {
+            player.sendMessage(rival != null ? "§eA vila já começou outra neste anel: " + rival.name() + "."
+                    : "§eA vila ainda é pequena demais para esta muralha.");
             return;
         }
+        raise(work, obra, shape, town);
+        player.sendMessage("§a" + obra.name() + ": §f" + shape + "§a. Dá para trocar até a primeira entrega.");
+    }
+
+    /** This wall goes round the town, instead of any other that was only planned. */
+    private void raise(Work work, ObraDefinition obra, String shape, TownSnapshot town) {
+        designs(work.town, obra).forEach(o -> work(work.town, o).placed = false);
         work.shape = shape;
         work.x = town.center().getBlockX();
         work.z = town.center().getBlockZ();
         work.placed = true;
+        builder.dropInstance(work.key());
         save();
-        player.sendMessage("§a" + obra.name() + ": §f" + shape + "§a. Dá para trocar até a primeira entrega.");
     }
 
     /** Places a building from a command: palette and then "x y z turns" or the wall's shape. */
@@ -464,21 +568,20 @@ public final class ObraService {
         }
         TownSnapshot town = town(work.town);
         if (obra.wall()) {
-            if (!List.of(ObraWalls.ROUND, ObraWalls.SQUARE).contains(args[1])) {
+            if (!List.of(ObraWalls.ROUND, ObraWalls.SQUARE).contains(args[1]) || rival(work.town, obra) != null) {
                 return false;
             }
-            work.shape = args[1];
-            work.x = town.center().getBlockX();
-            work.z = town.center().getBlockZ();
-        } else {
-            try {
-                work.x = Integer.parseInt(args[1]);
-                work.y = Integer.parseInt(args[2]);
-                work.z = Integer.parseInt(args[3]);
-                work.turns = Math.floorMod(Integer.parseInt(args[4]), 4);
-            } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
-                return false;
-            }
+            work.palette = args[0];
+            raise(work, obra, args[1], town);
+            return true;
+        }
+        try {
+            work.x = Integer.parseInt(args[1]);
+            work.y = Integer.parseInt(args[2]);
+            work.z = Integer.parseInt(args[3]);
+            work.turns = Math.floorMod(Integer.parseInt(args[4]), 4);
+        } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
+            return false;
         }
         work.palette = args[0];
         work.placed = true;
@@ -495,8 +598,8 @@ public final class ObraService {
         return new Spot(work.x, work.y, work.z, work.turns);
     }
 
-    private String paint(Work work, String blockState) {
-        return palettes.getOrDefault(work.palette, palettes.get(Palette.DEFAULT)).apply(blockState);
+    private String paint(String palette, String blockState) {
+        return palettes.getOrDefault(palette, palettes.get(Palette.DEFAULT)).apply(blockState);
     }
 
     /** Terrain around the town with everything that must be left alone marked as taken. */
@@ -572,7 +675,7 @@ public final class ObraService {
                 return;
             }
             Spot previous = work.placed ? spot(work) : null;
-            placement.start(player, new ObraPlacement.Request(obra.name(), shape, s -> paint(work, s),
+            placement.start(player, new ObraPlacement.Request(obra.name(), shape, s -> paint(work.palette, s),
                     new ObraPlacement.Area(terrain, town.center().getBlockX(), town.center().getBlockZ(),
                             town.radius() + obra.beyond(), obra.tolerance(), "fica fora do anel aberto da vila"),
                     spots, suggestion, previous, at -> placed(player, work, obra, at)));
@@ -730,7 +833,10 @@ public final class ObraService {
         return master != null ? master : world().getSpawnLocation();
     }
 
-    /** Hands over the building's blocks in world coordinates, settling it on the terrain the first time. */
+    /**
+     * Hands over the building's blocks in world coordinates, settling it on the terrain the first time. They are
+     * the ones of the catalogue; the palette comes later, so that it can change.
+     */
     private void instance(Work work, ObraDefinition obra, Consumer<ObraModel> then) throws IOException {
         if (obra.fixedTown() != null) {
             then.accept(builder.model(obra.model()));
@@ -748,7 +854,7 @@ public final class ObraService {
             ObraShape shape = ObraShape.of(builder.model(obra.model()));
             int reach = Math.max(shape.maxX() - shape.minX(), shape.maxZ() - shape.minZ()) / 2 + 3;
             ObraTerrain.scan(plugin, world(), work.x, work.z, reach, terrain -> then.accept(
-                    terrain == null ? null : shape.settled(spot(work), s -> paint(work, s), terrain, obra.base())));
+                    terrain == null ? null : shape.settled(spot(work), s -> s, terrain, obra.base())));
         }
     }
 
@@ -759,7 +865,7 @@ public final class ObraService {
             keep.add(Arrays.stream(box.split(",")).mapToInt(n -> Integer.parseInt(n.trim())).toArray());
         }
         Map<String, ObraWalls.Gate> gates = new HashMap<>();
-        ConfigurationSection g = config.getConfigurationSection("towns." + town.name() + ".gates." + obra.id());
+        ConfigurationSection g = config.getConfigurationSection("towns." + town.name() + ".gates." + obra.ring());
         if (g != null) {
             g.getKeys(false).forEach(side -> gates.put(side, new ObraWalls.Gate(g.getInt(side + ".shift"),
                     g.getInt(side + ".half-width", 2))));
@@ -770,16 +876,16 @@ public final class ObraService {
                 return;
             }
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-                ObraWalls.Wall drawn = ObraWalls.generate(terrain, work.x, work.z, r, work.shape, gates);
+                ObraWalls.Wall drawn = ObraWalls.generate(terrain, work.x, work.z, r, work.shape, obra.wallStyle(),
+                        gates);
                 ObraModel wall = drawn.model();
-                ObraModel painted = new ObraModel(wall.palette().stream().map(s -> paint(work, s)).toList(),
-                        wall.stages().stream().map(stage -> stage.stream().filter(e -> keep.stream().noneMatch(b ->
-                                e.x() >= b[0] && e.y() >= b[1] && e.z() >= b[2] && e.x() <= b[3] && e.y() <= b[4]
-                                        && e.z() <= b[5])).toList()).toList());
+                ObraModel around = new ObraModel(wall.palette(), wall.stages().stream().map(stage -> stage.stream()
+                        .filter(e -> keep.stream().noneMatch(b -> e.x() >= b[0] && e.y() >= b[1] && e.z() >= b[2]
+                                && e.x() <= b[3] && e.y() <= b[4] && e.z() <= b[5])).toList()).toList());
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     work.posts.clear();
                     work.posts.addAll(drawn.posts());
-                    then.accept(painted);
+                    then.accept(around);
                 });
             });
         });
@@ -799,9 +905,10 @@ public final class ObraService {
                     if (obra.fixedTown() == null) {
                         builder.saveInstance(work.key(), model);
                     }
-                    builder.build(work.key(), model, stage, world(), perTick(), evacuationPoint(work.town), () -> {
+                    ObraModel painted = model.painted(s -> paint(work.palette, s));
+                    builder.build(work.key(), painted, stage, world(), perTick(), evacuationPoint(work.town), () -> {
                         running.remove(work.key());
-                        index(model, stage);
+                        index(painted, stage);
                         stageBuilt(work, obra, stage);
                     });
                 } catch (IOException | RuntimeException e) {
@@ -833,9 +940,11 @@ public final class ObraService {
 
         int level = level(work.town, obra);
         String news = kind(obra.category()).level(level).gives();
+        boolean ball = level == 1 && obra.sphere()
+                && designs(work.town, obra).stream().filter(o -> finished(work.town, o)).count() == 1;
         String subtitle = level == 0 ? "§fEtapa pronta: " + stage.name()
                 : level > 1 ? "§eNível " + level + "§f: " + news
-                : obra.sphere() ? "§fObra concluída. O reino ganhou uma esfera do dragão!" : "§fObra concluída!";
+                : ball ? "§fObra concluída. O reino ganhou uma esfera do dragão!" : "§fObra concluída!";
         for (Player player : Bukkit.getOnlinePlayers()) {
             player.showTitle(Title.title(Component.text("§6" + obra.name()), Component.text(subtitle)));
             player.playSound(player.getLocation(), level > 0 ? Sound.UI_TOAST_CHALLENGE_COMPLETE
@@ -848,6 +957,9 @@ public final class ObraService {
         ensureNpcs();
         if (level == 1) {
             announceRing(work.town, obra.ring());
+        }
+        if (ball) {
+            dragon.gathered();
         }
     }
 
@@ -884,14 +996,14 @@ public final class ObraService {
 
     /** Removes the last finished stage (admin). Deliveries are not returned. */
     boolean undoStage(Work work, ObraDefinition obra) throws IOException {
-        if (work.building || work.done == 0 || !running.add(work.key())) {
+        if (work.busy() || work.done == 0 || !running.add(work.key())) {
             return false;
         }
         boolean started = false;
         try {
-            ObraModel model = obra.fixedTown() != null ? builder.model(obra.model()) : builder.instance(work.key());
-            started = model != null && builder.undo(work.key(), model, work.done - 1, world(), perTick(),
-                    evacuationPoint(work.town), () -> {
+            ObraModel model = standing(work, obra);
+            started = model != null && builder.undo(work.key(), model, looks(work, obra), work.done - 1, world(),
+                    perTick(), evacuationPoint(work.town), () -> {
                         running.remove(work.key());
                         work.done--;
                         work.paid.clear();
@@ -912,6 +1024,21 @@ public final class ObraService {
         }
     }
 
+    /** The building as it stands in the world, or null when it was not settled yet. */
+    private ObraModel standing(Work work, ObraDefinition obra) throws IOException {
+        ObraModel raw = unpainted(work, obra);
+        return raw == null ? null : raw.painted(s -> paint(work.palette, s));
+    }
+
+    private ObraModel unpainted(Work work, ObraDefinition obra) throws IOException {
+        return obra.fixedTown() != null ? builder.model(obra.model()) : builder.instance(work.key());
+    }
+
+    private List<ObraModel> looks(Work work, ObraDefinition obra) throws IOException {
+        ObraModel raw = unpainted(work, obra);
+        return palettes.keySet().stream().map(p -> raw.painted(s -> paint(p, s))).toList();
+    }
+
     /** What the buildings put there, or null when the place is not theirs. */
     Material built(Block block) {
         return enabled() && block.getWorld().equals(world()) ? builtBlocks.get(block.getBlockKey()) : null;
@@ -925,8 +1052,7 @@ public final class ObraService {
                 continue;
             }
             try {
-                ObraModel model = obra.fixedTown() != null ? builder.model(obra.model())
-                        : builder.instance(work.key());
+                ObraModel model = standing(work, obra);
                 for (int i = 0; model != null && i < Math.min(work.done, model.stages().size()); i++) {
                     index(model, i);
                 }
@@ -948,6 +1074,15 @@ public final class ObraService {
 
     /** Shows the building with what is being paid for, only to this player and for a few seconds. */
     void preview(Player player, Work work, ObraDefinition obra) {
+        preview(player, work, obra, work.palette, Math.max(obra.base(), work.done + 1));
+    }
+
+    /** What stands, in other blocks. */
+    void previewPalette(Player player, Work work, ObraDefinition obra, String palette) {
+        preview(player, work, obra, palette, work.done == 0 ? obra.base() : work.done);
+    }
+
+    private void preview(Player player, Work work, ObraDefinition obra, String palette, int stages) {
         World world = world();
         if (!work.placed) {
             return;
@@ -968,7 +1103,8 @@ public final class ObraService {
                     return;
                 }
                 Map<Position, BlockData> ghost = ObraPlacement.ghost(new ObraModel(model.palette(),
-                        model.stages().subList(0, Math.min(model.stages().size(), Math.max(obra.base(), work.done + 1)))));
+                        model.stages().subList(0, Math.min(model.stages().size(), stages)))
+                        .painted(s -> paint(palette, s)));
                 player.sendMultiBlockChange(ghost);
                 player.sendMessage("§bPrévia de " + obra.name() + ": §faparece só para você por 20 segundos, em "
                         + work.x + ", " + work.z + ". Ande para longe e volte se algo não aparecer.");
@@ -1121,6 +1257,13 @@ public final class ObraService {
             for (int i = 0; i < Math.min(work.done, obra.stages().size()); i++) {
                 sign(signs, work.key() + "#" + i, work, obra, obra.stages().get(i).label());
             }
+            work.posts.stream().filter(p -> p.startsWith(ObraWalls.SIGN + " ")).forEach(p -> {
+                String[] s = p.substring(ObraWalls.SIGN.length() + 1).split("\\|");
+                if (Integer.parseInt(s[0]) < work.done) {
+                    signs.put(work.key() + "@" + s[3], new ObraPeople.Sign(new ObraDefinition.Label(s[2], s[3],
+                            Float.parseFloat(s[1])), location(s[3])));
+                }
+            });
         }
         people.label(world(), signs);
     }
