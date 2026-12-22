@@ -119,6 +119,15 @@ class ObraWalls {
         grid.remove(x + cx, y, z + cz);
     }
 
+    /** Trees give way from one height to another, where the wall has something to show. */
+    final void open(int x, int z, int from, int to) {
+        for (int y = Math.max(from, ground(x, z) + 1); y <= to; y++) {
+            if (grid.get(x + cx, y, z + cz) == null) {
+                set(x, y, z, ObraGrid.AIR);
+            }
+        }
+    }
+
     private double norm(int x, int z) {
         return round ? Math.hypot(x, z) : Math.max(Math.abs(x), Math.abs(z));
     }
@@ -602,6 +611,14 @@ class ObraWalls {
                 set(c.x, t + 1, c.z, a % 4 != 0 ? "dark_oak_fence" : "stone_brick_wall");
             }
         }
+        for (int a = -m - 1; a <= m + 1; a++) {
+            for (int b = 5; b <= 8; b++) {
+                for (int face : new int[]{-1, 1}) {
+                    Column c = o.at(a, b * face);
+                    open(c.x, c.z, g + 1, g + 11);
+                }
+            }
+        }
         gateRoom(o, t, m + 3, alongZ, depth);
         gateFront(o);
     }
@@ -618,9 +635,14 @@ class ObraWalls {
     void signs() {
     }
 
-    /** Text that faces ({@code dx}, {@code dz}) on what is built at ({@code on.x}, {@code on.z}), if it is there. */
+    /**
+     * Text that faces ({@code dx}, {@code dz}) on what is built at ({@code on.x}, {@code on.z}), if it is there and
+     * nothing covers it.
+     */
     final void sign(Column on, double scale, String text, double x, double y, double z, double dx, double dz) {
-        if (grid.get(on.x + cx, (int) Math.floor(y), on.z + cz) != null) {
+        int at = (int) Math.floor(y);
+        if (grid.get(on.x + cx, at, on.z + cz) != null
+                && ObraGrid.empty(grid.get((int) Math.round(x) + cx, at, (int) Math.round(z) + cz))) {
             posts.add(SIGN + " " + side(on.x, on.z) + "|" + scale + "|" + text + "|" + place(x, y, z, dx, dz));
         }
     }
@@ -883,7 +905,11 @@ class ObraWalls {
     /** Going round other buildings can leave a few columns standing alone. */
     private void dropLoosePieces() {
         Set<Column> left = new HashSet<>();
-        grid.blocks.keySet().forEach(p -> left.add(new Column(p.x(), p.z())));
+        grid.blocks.forEach((p, state) -> {
+            if (!state.equals(ObraGrid.AIR)) {
+                left.add(new Column(p.x(), p.z()));
+            }
+        });
         Set<Column> drop = new HashSet<>();
         while (!left.isEmpty()) {
             Column first = left.iterator().next();

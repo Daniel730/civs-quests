@@ -95,18 +95,32 @@ final class SeireiteiWalls extends ObraWalls {
     @Override
     void body() {
         super.body();
-        panels.forEach(face -> {
-            face.values().removeIf(p -> p.stream().mapToInt(Cell::k).distinct().count() < 3);
-            List<Integer> all = List.copyOf(face.keySet());
+        for (int face = 0; face < panels.size(); face++) {
+            int out = face == 0 ? -1 : 1;
+            NavigableMap<Integer, List<Cell>> cloths = panels.get(face);
+            cloths.values().removeIf(p -> p.stream().mapToInt(Cell::k).distinct().count() < 3);
+            List<Integer> all = List.copyOf(cloths.keySet());
             int used = Math.min(SQUADS.length, all.size());
-            face.keySet().retainAll(java.util.stream.IntStream.range(0, used)
+            cloths.keySet().retainAll(java.util.stream.IntStream.range(0, used)
                     .mapToObj(n -> all.get(n * all.size() / used)).toList());
-            face.values().forEach(p -> p.forEach(c -> {
+            cloths.values().forEach(p -> p.forEach(c -> {
                 for (int y = c.low; y <= c.high; y++) {
                     set(c.at.x(), y, c.at.z(), "black_wool");
                 }
+                double[] to = away(c.at);
+                for (int d = 1; d <= 4; d++) {
+                    open((int) Math.round(c.at.x() + to[0] * out * d), (int) Math.round(c.at.z() + to[1] * out * d),
+                            c.low, c.high);
+                }
             }));
-        });
+        }
+    }
+
+    /** Direction from the town's middle that goes straight through the wall here, and how far this block is. */
+    private double[] away(Column c) {
+        double far = round ? Math.hypot(c.x(), c.z()) : Math.max(Math.abs(c.x()), Math.abs(c.z()));
+        double dx = round ? c.x() / far : Math.abs(c.x()) == far ? Math.signum(c.x()) : 0;
+        return new double[]{dx, round ? c.z() / far : dx == 0 ? Math.signum(c.z()) : 0, far};
     }
 
     /** A small storey between two roofs, around the pillar that holds them. */
@@ -180,11 +194,10 @@ final class SeireiteiWalls extends ObraWalls {
                 String number = SQUADS[squad++];
                 double scale = number.length() > 1 ? 4.5 : 7;
                 double y = (c.low + c.high + 1) / 2.0 - scale / 8;
-                double far = round ? Math.hypot(c.at.x(), c.at.z()) : Math.max(Math.abs(c.at.x()), Math.abs(c.at.z()));
-                double dx = round ? c.at.x() / far : Math.abs(c.at.x()) == far ? Math.signum(c.at.x()) : 0;
-                double dz = round ? c.at.z() / far : dx == 0 ? Math.signum(c.at.z()) : 0;
-                double off = r + out * (round ? 3.25 : 2.56) - far;
-                sign(c.at, scale, "§f" + number, c.at.x() + dx * off, y, c.at.z() + dz * off, dx * out, dz * out);
+                double[] to = away(c.at);
+                double off = r + out * (round ? 3.25 : 2.56) - to[2];
+                sign(c.at, scale, "§f" + number, c.at.x() + to[0] * off, y, c.at.z() + to[1] * off, to[0] * out,
+                        to[1] * out);
             }
         }
     }

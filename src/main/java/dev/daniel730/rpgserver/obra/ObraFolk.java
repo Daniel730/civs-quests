@@ -521,7 +521,7 @@ final class ObraFolk {
 
     private void openTreasury(Player player, Person person) {
         Holder holder = open(person, 27, Material.GOLD_BLOCK);
-        double bank = plugin.getCivsHook().townBank(person.at());
+        double bank = plugin.getCivsHook().townBank(service.town(person.town()).center());
         boolean paid = ObraDaily.today().equals(service.book(person.town()).days.get("tesouro"));
         holder.getInventory().setItem(11, item(Material.CHEST, "§eBanco da vila: " + (int) bank + " moedas",
                 List.of("§7Os donos usam estas moedas no menu do Civs.")));

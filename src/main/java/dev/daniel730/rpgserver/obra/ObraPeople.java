@@ -234,7 +234,7 @@ final class ObraPeople {
             }
         }
         signs.forEach((id, sign) -> {
-            if (!present.contains(id) && loaded(sign.at())) {
+            if (!present.contains(id) && loaded(sign.at()) && sign.at().getBlock().isPassable()) {
                 world.spawn(sign.at(), TextDisplay.class, t -> {
                     t.text(LegacyComponentSerializer.legacySection().deserialize(sign.label().text()));
                     t.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));

@@ -120,7 +120,7 @@ categories:
     levels:
       - {role: treinador, title: "Treino", gives: "Um treino por dia, com bônus de meia hora"}
       - {role: veterano, title: "Missões de guerreiro", gives: "As missões do caminho do guerreiro"}
-      - {role: arena, title: "Torneio", gives: "Uma arena com ondas de inimigos, sozinho ou com amigos"}
+      - {role: arena, title: "Arena", gives: "Uma arena com ondas de inimigos, sozinho ou com amigos"}
   castelo:
     name: "Castelos"
     one: "um castelo"
@@ -265,7 +265,7 @@ obras:
     beyond: 8
     label: {text: "§0道場", at: "14.5,4.1,-0.05,180", scale: 3.4}
     npcs:
-      1: {name: "Yamamoto", at: "14.5,1,19.5,180", says: "Mil anos de treino e ainda não parei. Escolha o seu e não reclame.", look: {skin: steve, head: "#f0cfae", body: "#f4f1ea", legs: "#15151a", feet: "#e9e2cf", hand: STICK}}
+      1: {name: "Yamamoto", at: "14.5,1.07,19.5,180", says: "Mil anos de treino e ainda não parei. Escolha o seu e não reclame.", look: {skin: steve, head: "#f0cfae", body: "#f4f1ea", legs: "#15151a", feet: "#e9e2cf", hand: STICK}}
       2: {name: "Rukia", at: "7.5,1,6.5,-90", says: "Idiota! Um Shinigami não fica à espera do perigo. Tenho missões para você.", look: {skin: noor, body: "#15151a", legs: "#15151a", feet: "#e9e2cf", hand: IRON_SWORD}}
       3: {name: "Kenpachi", at: "18.5,0,6.5,90", says: "Finalmente alguém com cara de quem aguenta! Os Hollows estão lá embaixo. Divirta-me.", look: {skin: kai, body: "#f4f1ea", legs: "#15151a", feet: "#e9e2cf", hand: NETHERITE_SWORD}}
     arena: "14.5,-19,13.5,180"

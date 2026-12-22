@@ -6,6 +6,7 @@ import io.papermc.paper.math.Position;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
@@ -13,6 +14,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.EnderPearl;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -95,11 +97,25 @@ final class ObraDragon implements Listener {
     public void onPortal(EntityPortalEvent event) {
         if (enters(event.getFrom(), event.getTo(), TeleportCause.END_PORTAL)) {
             event.setCancelled(true);
+            if (event.getEntity() instanceof EnderPearl pearl) {
+                giveBack(pearl);
+            }
             for (Entity rider : event.getEntity().getPassengers()) {
                 if (rider instanceof Player player) {
                     turnBack(player);
                 }
             }
+        }
+    }
+
+    /** A pearl that went on falling would take its owner to the lava under the portal. */
+    private void giveBack(EnderPearl pearl) {
+        pearl.remove();
+        if (pearl.getShooter() instanceof Player player) {
+            if (player.getGameMode() != GameMode.CREATIVE) {
+                player.getInventory().addItem(pearl.getItem().asOne());
+            }
+            warn(player);
         }
     }
 
@@ -119,6 +135,10 @@ final class ObraDragon implements Listener {
             player.setFallDistance(0);
             player.teleport(at);
         });
+        warn(player);
+    }
+
+    private void warn(Player player) {
         long now = System.currentTimeMillis();
         if (now - warned.getOrDefault(player.getUniqueId(), 0L) > WARN_EVERY) {
             warned.put(player.getUniqueId(), now);

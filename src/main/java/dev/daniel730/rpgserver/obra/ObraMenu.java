@@ -174,11 +174,16 @@ final class ObraMenu {
 
     /** Every design with how far the town is in it. */
     private List<String> designLore(String town, List<ObraDefinition> designs) {
-        List<String> lore = new ArrayList<>(List.of("§7" + designs.size() + " modelos para escolher:"));
+        int ring = designs.getFirst().ring();
+        List<String> lore = new ArrayList<>(List.of("§7Anel " + ring + " • " + designs.size()
+                + " modelos para escolher:"));
         for (ObraDefinition obra : designs) {
             int level = service.level(town, obra);
             lore.add((level > 0 ? "§a✔ " : service.begun(town, obra) ? "§e➤ " : "§8• ") + "§f" + obra.name()
                     + (level > 0 ? " " + stars(level, obra.levels()) : ""));
+        }
+        if (!service.ringOpen(town, ring)) {
+            lore.add("§c✖ Abre quando a vila crescer até este anel");
         }
         lore.add("§8Clique para ver");
         return lore;
