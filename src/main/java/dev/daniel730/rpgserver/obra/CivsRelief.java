@@ -127,6 +127,7 @@ final class CivsRelief {
                 free &= ours(w, cell, y) && closed(cell, y) && c.in(o.x(), o.z()) && c.untouched(o.x(), y, o.z())
                         && !c.keep.contains(o.at(y));
             }
+            free &= y0 == 0 || !c.untouched(o.x(), y0 - 1, o.z()); // never hanging in the air
             int before = out.isEmpty() ? -9 : out.get(out.size() - 1);
             boolean between = !corner && style != CivsStyle.PORTUGUES && i - before >= 3 && end - i >= 3 && lateral(cells, i, y0);
             if (free && (corner || between) && !crowded(o, cell) && !(y0 == 0 && Math.abs(o.x() - door.x()) < 2 && o.z() < door.z() + 1
