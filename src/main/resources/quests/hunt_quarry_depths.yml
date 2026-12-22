@@ -13,13 +13,13 @@ objectives:
   - id: discover_quarry_depths
     type: discover_poi
     poi: quarry_depths
-    description: "Descubra as Profundezas da Pedreira (quarry_depths)"
+    description: "Descubra as Profundezas da Pedreira"
   - id: slay_stone_golem
     type: custom_mob_kill
     mob: stone_golem
     amount: 1
     spawn-on-accept: true
-    description: "Derrote o Golem de Pedra (stone_golem)"
+    description: "Derrote o Golem de Pedra"
 rewards:
   money: 250
   civs-skill-xp:

@@ -8,7 +8,7 @@ objectives:
   - id: build_flower_shop
     type: build_region
     region: flower_shop
-    description: "Construa uma floricultura (flower_shop)"
+    description: "Construa uma floricultura"
   - id: shop_purchases
     type: shop_buy
     amount: 3

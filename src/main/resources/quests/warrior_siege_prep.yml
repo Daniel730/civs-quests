@@ -8,7 +8,7 @@ objectives:
   - id: build_command_tent
     type: build_region
     region: command_tent
-    description: "Construa um posto de comando (command_tent)"
+    description: "Construa um posto de comando"
   - id: cull_pillagers
     type: kill_mob
     mob: pillager

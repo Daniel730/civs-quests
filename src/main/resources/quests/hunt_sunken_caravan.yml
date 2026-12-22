@@ -13,13 +13,13 @@ objectives:
   - id: discover_sunken_caravan
     type: discover_poi
     poi: sunken_caravan
-    description: "Descubra a Caravana Afundada (sunken_caravan)"
+    description: "Descubra a Caravana Afundada"
   - id: slay_sand_raider
     type: custom_mob_kill
     mob: sand_raider
     amount: 1
     spawn-on-accept: true
-    description: "Derrote o Saqueador das Dunas (sand_raider)"
+    description: "Derrote o Saqueador das Dunas"
 rewards:
   money: 250
   skill-xp:
