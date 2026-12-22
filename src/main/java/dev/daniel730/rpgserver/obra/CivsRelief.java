@@ -45,8 +45,8 @@ final class CivsRelief {
             if (w.roof == Roof.GABLE || w.roof == Roof.STEEP) {
                 edges(w);
             }
-            if (w.pitched() && w.roof != Roof.SPIRE) {
-                ribs(w);
+            if (w.pitched() && w.roof != Roof.PAGODA) {
+                courses(w);
             }
         }
     }
@@ -66,7 +66,7 @@ final class CivsRelief {
         int to = last && !eaves ? top - 1 : top - 1 + (last ? 0 : 1);
         List<Integer> columns = columns(w, cells, d, y0, top);
         for (int i : columns) {
-            column(cells.get(i), d, y0, to, last);
+            column(cells.get(i), d, y0, to, last, i == 0 || i == cells.size() - 1);
         }
         for (int i = 0; i < cells.size(); i++) {
             Cell wall = cells.get(i);
@@ -145,18 +145,18 @@ final class CivsRelief {
         return Math.abs(left - right) <= 1;
     }
 
-    private void column(Cell wall, int d, int y0, int to, boolean last) {
+    private void column(Cell wall, int d, int y0, int to, boolean last, boolean corner) {
         Cell o = wall.to(d);
-        String block = style.timber() ? "@frame[axis=y]" : switch (style) {
-            case PORTUGUES -> "@color_terracotta";
-            case MODERNO -> "@wood_planks";
+        boolean slim = style == CivsStyle.PORTUGUES || style == CivsStyle.MODERNO || style == CivsStyle.ELFICO;
+        boolean pole = style == CivsStyle.JAPONES && !corner;
+        String block = pole ? "@wood_fence" : style.timber() ? "@frame[axis=y]" : slim ? "@post" : switch (style) {
             case INDUSTRIAL -> "waxed_cut_copper";
             case DESERTO -> "@wall";
             default -> "@base";
         };
         for (int y = y0; y <= to; y++) {
-            boolean cap = last && y == to;
-            boolean foot = y == 0 && style.timber();
+            boolean cap = last && y == to && !slim && !pole;
+            boolean foot = y == 0 && (style.timber() || slim);
             put(o, y, foot ? "@base" : cap ? style.timber() ? bracket(d)
                     : "@step_stairs[facing=" + CivsCanvas.side(d + 2) + ",half=bottom]" : block);
         }
@@ -189,7 +189,7 @@ final class CivsRelief {
                     boolean rib = !middle && !w.has(wall.to((d + 1) % 4).x(), wall.to((d + 1) % 4).z(), y0);
                     for (int y = y0 + 1; y < top && rib && style != CivsStyle.COGUMELO; y++) {
                         if (ours(w, wall, y) && closed(wall, y)) {
-                            put(o, y, style == CivsStyle.CAPSULA ? "@color_concrete" : "@frame[axis=y]");
+                            put(o, y, style == CivsStyle.CAPSULA ? "@color_concrete" : "@post");
                         }
                     }
                     if (ours(w, wall, top) && (s < w.storeys - 1 || w.overhang == 0)) {
@@ -217,13 +217,15 @@ final class CivsRelief {
         });
     }
 
-    /** Straight lines of whole tiles down the slope. */
-    private void ribs(CivsWing w) {
+    /** Every third row of tiles is thicker and throws a shadow on the one below. */
+    private void courses(CivsWing w) {
         w.top.forEach((cell, t) -> {
-            int along = w.alongX ? cell.x() - w.middleX() : cell.z() - w.middleZ();
-            if (Math.floorMod(along, 4) == 2 && t < w.highest() && "@roof".equals(c.get(cell.x(), t, cell.z()))
-                    && ObraGrid.empty(c.get(cell.x(), t + 1, cell.z()))) {
-                c.set(cell.x(), t, cell.z(), "@rib");
+            int dx = Math.min(cell.x() - w.x0, w.x1 - cell.x()) + w.overhang;
+            int dz = Math.min(cell.z() - w.z0, w.z1 - cell.z()) + w.overhang;
+            int up = w.roof == Roof.HIP || w.roof == Roof.SPIRE ? Math.min(dx, dz) : w.alongX ? dz : dx;
+            if (up % 3 == 1 && t < w.highest() - 1 && "@roof".equals(c.get(cell.x(), t, cell.z()))
+                    && c.untouched(cell.x(), t + 1, cell.z())) {
+                c.set(cell.x(), t + 1, cell.z(), "@roof_slab[type=bottom]");
             }
         });
     }

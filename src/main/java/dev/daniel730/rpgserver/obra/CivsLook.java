@@ -68,7 +68,7 @@ record CivsLook(String id, String name, String icon, Map<String, String> blocks)
         if (name.startsWith("@step")) {
             return step(blocks.get("base")) + name.substring(5) + rest;
         }
-        if (name.equals("@roof") || name.equals("@rib")) {
+        if (name.equals("@roof")) {
             return full(blocks.get("roof"));
         }
         if (name.equals("@trim")) {

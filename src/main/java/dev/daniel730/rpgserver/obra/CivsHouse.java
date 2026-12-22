@@ -1347,8 +1347,10 @@ final class CivsHouse {
                 }
                 for (int x = w.x0; x <= w.x1; x++) {
                     boolean post = posts.contains(x) && x != door.x();
+                    boolean thick = x == w.x0 || x == w.x1;
                     for (int y = 0; y < eave && post; y++) {
-                        c.set(x, y, w.z0, style == CivsStyle.PORTUGUES || style.flat() ? "@wall" : "@frame[axis=y]");
+                        c.set(x, y, w.z0, style == CivsStyle.PORTUGUES || style.flat() ? "@wall"
+                                : thick ? "@frame[axis=y]" : "@wood_fence");
                     }
                     if (!post && x != door.x() && style != CivsStyle.PORTUGUES) {
                         c.decorate(x, 0, w.z0, "@wood_fence");
