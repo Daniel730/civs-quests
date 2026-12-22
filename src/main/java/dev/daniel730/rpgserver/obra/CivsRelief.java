@@ -115,6 +115,9 @@ final class CivsRelief {
     private List<Integer> columns(CivsWing w, List<Cell> cells, int d, int y0, int top) {
         List<Integer> out = new ArrayList<>();
         int end = cells.size() - 1;
+        if (end < 3) {
+            return out; // a turret would disappear behind them
+        }
         for (int i = 0; i <= end; i++) {
             boolean corner = i == 0 || i == end;
             Cell cell = cells.get(i);
@@ -125,7 +128,7 @@ final class CivsRelief {
                         && !c.keep.contains(o.at(y));
             }
             int before = out.isEmpty() ? -9 : out.get(out.size() - 1);
-            boolean between = !corner && i - before >= 3 && end - i >= 3 && lateral(cells, i, y0);
+            boolean between = !corner && style != CivsStyle.PORTUGUES && i - before >= 3 && end - i >= 3 && lateral(cells, i, y0);
             if (free && (corner || between) && !crowded(o, cell) && !(y0 == 0 && Math.abs(o.x() - door.x()) < 2 && o.z() < door.z() + 1
                     && d == 0 && !corner)) {
                 out.add(i);
