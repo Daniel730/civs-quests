@@ -82,6 +82,7 @@ public final class CivsDesigner {
     private Map<String, CivsLook> looks = Map.of();
     private CivsJobs state;
     private CivsMover mover;
+    private CivsTown planner;
     private boolean enabled;
 
     public CivsDesigner(RpgServerPlugin plugin, ObraPlacement placement, ObraService obras) {
@@ -106,6 +107,7 @@ public final class CivsDesigner {
         if (state == null) {
             state = new CivsJobs(new File(plugin.getDataFolder(), "construcoes-state.yml"));
             mover = new CivsMover(plugin, this, builder, state);
+            planner = new CivsTown(plugin, this, obras, builder, state, placement);
         }
         drafts.clear();
         enabled = config.getBoolean("enabled", false) && !looks.isEmpty();
@@ -122,7 +124,12 @@ public final class CivsDesigner {
             }
         }
         mover.resume();
+        planner.resume();
         obras.ensureNpcs();
+    }
+
+    CivsTown planner() {
+        return planner;
     }
 
     CivsMover mover() {
@@ -152,7 +159,7 @@ public final class CivsDesigner {
     void survey(World world, ObraTerrain terrain) {
         civs().regionRects(world).forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
         obras.reserve(world, terrain);
-        reserve(world, terrain);
+        reserve(world, terrain, Set.of());
     }
 
     public void stop() {
@@ -398,7 +405,15 @@ public final class CivsDesigner {
     /** Marks the ground of the little buildings, and of whatever is still being built. */
     void reserve(World world, ObraTerrain terrain) {
         if (state != null) {
-            state.jobs.values().stream().filter(j -> (j.active() || ObraSmall.is(j.type))
+            reserve(world, terrain, Set.of());
+            planner.reserved(world).forEach(r -> terrain.take(r.minX(), r.minZ(), r.maxX(), r.maxZ()));
+        }
+    }
+
+    /** Same, without the buildings in {@code except} and the places that a plan of the town still has to fill. */
+    void reserve(World world, ObraTerrain terrain, Set<Job> except) {
+        if (state != null) {
+            state.jobs.values().stream().filter(j -> !except.contains(j) && (j.active() || ObraSmall.is(j.type))
                     && j.world.equals(world.getName())).forEach(j ->
                             terrain.take(j.x - j.radius, j.z - j.radius, j.x + j.radius, j.z + j.radius));
             mover.reserved(world).forEach(r -> terrain.take(r.minX(), r.minZ(), r.maxX(), r.maxZ()));
@@ -942,7 +957,7 @@ public final class CivsDesigner {
         }
     }
 
-    private static ObraPather.Style pathStyle(Job job) {
+    static ObraPather.Style pathStyle(Job job) {
         if (job.style != null) {
             try {
                 return ObraPather.Style.forStyle(CivsStyle.valueOf(job.style));

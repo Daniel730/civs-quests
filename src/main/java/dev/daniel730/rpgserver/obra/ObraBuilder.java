@@ -19,6 +19,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -230,6 +231,53 @@ final class ObraBuilder {
 
     boolean hasBackup(String site) {
         return backupFile(site, 0).isFile();
+    }
+
+    /** Works of this kind that can still be undone, oldest first; their names end with the time they were made. */
+    List<String> saved(String prefix) {
+        String[] files = new File(plugin.getDataFolder(), "obras-backup").list((dir, name) ->
+                name.startsWith(prefix) && name.endsWith("-0.gz"));
+        return files == null ? List.of() : Arrays.stream(files).map(n -> n.substring(0, n.length() - 5))
+                .filter(id -> instanceFile(id).isFile())
+                .sorted(Comparator.comparingInt(String::length).thenComparing(Comparator.naturalOrder())).toList();
+    }
+
+    /**
+     * Takes a road away where it still shows; where somebody dug, filled or built since, the ground stays as it is.
+     * The drawing of the road is kept.
+     */
+    void unpave(String road, World world, int perTick, Predicate<Block> allowed, Runnable whenDone)
+            throws IOException {
+        ObraModel model = instance(road);
+        ObraModel before = before(road, 0);
+        forget(road);
+        if (model == null || before == null) {
+            whenDone.run();
+            return;
+        }
+        Map<Pos, String> paved = new HashMap<>();
+        model.blocks().forEach((p, s) -> {
+            if (!s.equals(ObraGrid.AIR)) {
+                paved.put(p, ObraGrid.name(s));
+            }
+        });
+        withChunks(world, before.stages().get(0), release -> {
+            Set<Long> gone = new HashSet<>();
+            paved.forEach((p, s) -> {
+                if (!world.getType(p.x(), p.y(), p.z()).getKey().getKey().equals(s)) {
+                    gone.add(ObraTerraform.columnKey(p.x(), p.z()));
+                }
+            });
+            List<ObraModel.Entry> entries = before.stages().get(0).reversed().stream()
+                    .filter(e -> !gone.contains(ObraTerraform.columnKey(e.x(), e.z()))).toList();
+            place(world, entries, states(before), perTick, null, block -> allowed.test(block)
+                    || ObraGrid.name(block.getType().getKey().getKey()).equals(paved.get(new Pos(block.getX(),
+                    block.getY(), block.getZ()))), () -> {
+                        release.run();
+                        dropBackup(road, 0);
+                        whenDone.run();
+                    });
+        });
     }
 
     /** Keeps the area loaded while {@code action} runs; it gets what lets go of it. */

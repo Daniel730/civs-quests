@@ -316,7 +316,7 @@ final class CivsDesignMenu {
         Holder holder = create("Minhas construções por perto", 54);
         int slot = 0;
         for (Standing s : designer.standing(player, null).stream().limit(45).toList()) {
-            button(holder, slot++, standing(player, s, "§8Clique para reformar, evoluir ou desmontar"),
+            button(holder, slot++, standing(player, s, "§8Clique para reformar, mudar de lugar ou desmontar"),
                     shift -> openBuilding(player, s));
         }
         if (slot == 0) {
@@ -331,7 +331,7 @@ final class CivsDesignMenu {
         Holder holder = create(b == null ? s.job().name : b.name(), 27);
         holder.getInventory().setItem(4, standing(player, s, ""));
         if (CivsDesigner.supported(b)) {
-            button(holder, 11, item(Material.PAINTING, "§bReformar", List.of("§7Mesma construção com outro estilo,",
+            button(holder, 10, item(Material.PAINTING, "§bReformar", List.of("§7Mesma construção com outro estilo,",
                     "§7blocos, cor e planta.")), shift ->
                             designer.replace(player, s.building(), b, draft -> openDesign(player, draft)));
         }
@@ -339,12 +339,19 @@ final class CivsDesignMenu {
                 !c.replaces().isEmpty() && designer.standing(player, c.replaces()).stream().anyMatch(o ->
                         o.building().at().equals(s.building().at()))).findFirst().orElse(null);
         if (next != null) {
-            button(holder, 13, item(next.icon(), "§6Evoluir para " + next.name(), List.of(
+            button(holder, 12, item(next.icon(), "§6Evoluir para " + next.name(), List.of(
                     "§7Usa a planta que está no seu inventário.")), shift ->
                             designer.replace(player, s.building(), next, draft -> openDesign(player, draft)));
         }
+        if (s.job() != null && (s.building() != null || designer.small(s.job()) != null)) {
+            button(holder, 14, item(Material.PISTON, "§aMudar de lugar", List.of("§7Leva a construção inteira, com baús,",
+                    "§7camas, moradores e o que você mudou.", "§7Dá para desfazer.")), shift -> {
+                        player.closeInventory();
+                        designer.planner().choose(player, s.job());
+                    });
+        }
         if (s.job() != null) {
-            button(holder, 15, item(Material.TNT, "§cDesmontar", List.of("§7Tira a construção e devolve tudo o que",
+            button(holder, 16, item(Material.TNT, "§cDesmontar", List.of("§7Tira a construção e devolve tudo o que",
                     "§7foi pago, mais o que está nos baús.")), shift -> openDismantle(player, s.job()));
         }
         button(holder, 18, back(), shift -> openStanding(player));

@@ -373,6 +373,61 @@ public final class ObraService {
         lots.keep(town, lot);
     }
 
+    /** Forgets where a kind goes, so that it is measured again. */
+    void dropLot(String town, String category) {
+        lots.release(town, category);
+        lots.want(town, category);
+    }
+
+    /** Designs of a kind that are open to the town, the largest first. */
+    List<ObraLots.Design> designs(String town, String category) {
+        List<ObraLots.Design> out = new ArrayList<>();
+        for (ObraDefinition obra : obras(town)) {
+            if (obra.category().equals(category) && !obra.wall() && ringOpen(town, obra.ring())) {
+                try {
+                    out.add(new ObraLots.Design(obra.id(), ObraShape.of(builder.model(obra.model())), obra.beyond(),
+                            obra.tolerance()));
+                } catch (IOException e) {
+                    plugin.getLogger().warning("Obra " + obra.id() + ": " + e.getMessage());
+                }
+            }
+        }
+        out.sort(Comparator.comparingInt(d -> -d.area()));
+        return out;
+    }
+
+    /** Where the roads of the great buildings start. */
+    List<ObraPather.Point> entrances(String town) {
+        List<ObraPather.Point> out = new ArrayList<>();
+        for (Work work : state.works(town)) {
+            ObraDefinition obra = obra(work.id);
+            if (obra != null && work.placed && work.done > 0 && !obra.wall() && obra.fixedTown() == null) {
+                try {
+                    Rect r = ObraShape.of(builder.model(obra.model())).rect(spot(work));
+                    out.add(ObraPather.entrance(work.x, work.z, Math.max(r.maxX() - r.minX(), r.maxZ() - r.minZ()) / 2,
+                            work.turns));
+                } catch (IOException e) {
+                    plugin.getLogger().warning("Obra " + obra.id() + ": " + e.getMessage());
+                }
+            }
+        }
+        return out;
+    }
+
+    static String roadPrefix(String town) {
+        return "path-" + town.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "_") + "-";
+    }
+
+    /** The road that "/obra caminhos desfazer" takes away; null when there is none left. */
+    void lastRoad(String town, String id) {
+        if (id == null) {
+            state.lastPath.remove(town);
+        } else {
+            state.lastPath.put(town, id);
+        }
+        save();
+    }
+
     /** The owner lets the lot of a kind go, or asks for one again. */
     void toggleLot(Player player, String town, String category, Runnable then) {
         if (refuse(player, town)) {
@@ -1289,8 +1344,7 @@ public final class ObraService {
                         return;
                     }
                     String townKey = town == null || town.isBlank() ? targetWorld.getName() : town;
-                    String pathId = "path-" + townKey.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "_")
-                            + "-" + Long.toString(System.currentTimeMillis(), 36);
+                    String pathId = roadPrefix(townKey) + Long.toString(System.currentTimeMillis(), 36);
                     try {
                         builder.saveInstance(pathId, model);
                         state.lastPath.put(townKey, pathId);
@@ -1317,7 +1371,7 @@ public final class ObraService {
         });
     }
 
-    private boolean isPathReplaceable(Block b) {
+    boolean isPathReplaceable(Block b) {
         return ObraItems.natural(b.getType()) && built(b) == null
                 && (designer == null || designer.built(b) == null);
     }
@@ -1626,7 +1680,7 @@ public final class ObraService {
 
     // ---- npcs ---------------------------------------------------------------
 
-    private Location master(String town) {
+    Location master(String town) {
         String at = state.masters.get(town);
         return location(at != null ? at : config.getString("towns." + town + ".master", ""));
     }

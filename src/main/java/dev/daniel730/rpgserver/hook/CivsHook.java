@@ -413,6 +413,11 @@ public final class CivsHook {
 
     /** Same, leaving out the region marked by the block at {@code except}. */
     public List<int[]> regionRects(org.bukkit.World world, org.bukkit.Location except) {
+        return regionRectsExcept(world, except == null ? Set.of() : Set.of(except.toBlockLocation()));
+    }
+
+    /** Same, leaving out every region marked by one of the blocks. */
+    public List<int[]> regionRectsExcept(org.bukkit.World world, Set<org.bukkit.Location> except) {
         if (!ensureCivsReady() || world == null) {
             return List.of();
         }
@@ -421,7 +426,8 @@ public final class CivsHook {
             for (Region region : RegionManager.getInstance().getAllRegions()) {
                 org.bukkit.Location at = region.getLocation();
                 if (at != null && world.equals(at.getWorld())
-                        && (except == null || !at.toBlockLocation().equals(except.toBlockLocation()))) {
+                        && !except.contains(new org.bukkit.Location(world, at.getBlockX(), at.getBlockY(),
+                                at.getBlockZ()))) {
                     out.add(new int[]{at.getBlockX() - region.getRadiusXN(), at.getBlockZ() - region.getRadiusZN(),
                         at.getBlockX() + region.getRadiusXP(), at.getBlockZ() + region.getRadiusZP()});
                 }

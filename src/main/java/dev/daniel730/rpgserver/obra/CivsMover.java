@@ -46,6 +46,8 @@ import java.util.function.Consumer;
 final class CivsMover {
 
     static final String LEVELLED = "-terreno";
+    /** Height of a spot that is only known once the ground there is measured. */
+    static final int ANY = Integer.MIN_VALUE;
     /** Fields, ponds and floors reach this far under the floor; deeper there are only foundations. */
     private static final int ROOTS = 4;
     private static final int CELLAR = 3000;
@@ -62,6 +64,11 @@ final class CivsMover {
         this.designer = designer;
         this.builder = builder;
         this.state = state;
+    }
+
+    /** Faster than building: there is nothing to watch grow, and people wait for the house. */
+    private int pace() {
+        return designer.config().getInt("move-blocks-per-tick", 150);
     }
 
     boolean busy(Job job) {
@@ -173,7 +180,7 @@ final class CivsMover {
     }
 
     /** Takes the building to {@code at}. {@code done} gets why it stayed, or null when it is there. */
-    void move(Job job, Spot at, String batch, Consumer<String> done) {
+    void move(Job job, Spot spot, String batch, Consumer<String> done) {
         String refusal = refusal(job);
         if (refusal != null) {
             done.accept(refusal);
@@ -183,18 +190,27 @@ final class CivsMover {
         int floor = floor(job, old);
         ObraShape shape = shape(job, old);
         World world = Bukkit.getWorld(job.world);
-        Place to = new Place(job.id + "~" + Long.toString(System.currentTimeMillis(), 36), at.x(),
-                at.y() + job.y - floor, at.z(), Math.floorMod(at.turns(), 4), null);
         busy.add(job.id);
         int reach = Math.max(shape.maxX() - shape.minX(), shape.maxZ() - shape.minZ()) + ObraTerraform.MARGIN + 6;
-        Integer cave = ObraTerrain.reference(world, at.x(), at.y() - 1, at.z());
-        ObraTerrain.scan(plugin, world, at.x(), at.z(), reach, cave, terrain -> {
+        Integer cave = spot.y() == ANY ? null : ObraTerrain.reference(world, spot.x(), spot.y() - 1, spot.z());
+        ObraTerrain.scan(plugin, world, spot.x(), spot.z(), reach, cave, terrain -> {
             if (terrain == null) {
                 leave(job, "não deu para ler o terreno", done);
                 return;
             }
             designer.survey(world, terrain);
-            Rect rect = shape.rect(at);
+            Rect rect = shape.rect(spot);
+            Spot at = spot.y() != ANY ? spot : new Spot(spot.x(), terrain.fit(rect.minX(), rect.minZ(), rect.maxX(),
+                    rect.maxZ()).level() + 1, spot.z(), spot.turns());
+            Place to = new Place(job.id + "~" + Long.toString(System.currentTimeMillis(), 36), at.x(),
+                    at.y() + job.y - floor, at.z(), Math.floorMod(at.turns(), 4), null);
+            String town = ObraSmall.is(job.type) ? job.town
+                    : plugin.getCivsHook().townNameAt(CivsDesigner.mark(job));
+            if (town != null && !town.equalsIgnoreCase(plugin.getCivsHook().townNameAt(
+                    new Location(world, to.x(), to.y(), to.z())))) {
+                leave(job, "o lugar novo fica fora de " + town, done);
+                return;
+            }
             if (terrain.takenIn(rect.minX(), rect.minZ(), rect.maxX(), rect.maxZ()) > 0) {
                 leave(job, "já há algo construído no lugar novo", done);
                 return;
@@ -268,7 +284,7 @@ final class CivsMover {
             beyond.removeAll(model.blocks().keySet());
             Location aside = CivsDesigner.outside(job);
             Runnable then = () -> builder.prepare(move.to.site(), model, places, beyond, world,
-                    designer.perTick(model), aside, () -> {
+                    pace(), aside, () -> {
                         String why = swap(job, move, old, turn, aside);
                         if (why != null) {
                             release.run();
@@ -288,7 +304,7 @@ final class CivsMover {
             if (ground == null) {
                 then.run();
             } else {
-                builder.build(move.to.site() + LEVELLED, ground, 0, world, designer.perTick(ground), aside, then);
+                builder.build(move.to.site() + LEVELLED, ground, 0, world, pace(), aside, then);
             }
         });
     }
@@ -510,7 +526,7 @@ final class CivsMover {
             ObraModel model = builder.instance(site);
             builder.forget(site);
             if (model == null || !builder.hasBackup(site)
-                    || !builder.undo(site, model, List.of(), 0, world, designer.perTick(model), aside, done)) {
+                    || !builder.undo(site, model, List.of(), 0, world, pace(), aside, done)) {
                 done.run();
             }
         } catch (IOException e) {

@@ -264,6 +264,10 @@ final class ObraTerrain {
         }
     }
 
+    void forgetRoads() {
+        Arrays.fill(road, false);
+    }
+
     boolean road(int x, int z) {
         return inside(x, z) && road[at(x, z)];
     }

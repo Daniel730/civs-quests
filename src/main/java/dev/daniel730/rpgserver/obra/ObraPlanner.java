@@ -3,8 +3,10 @@ package dev.daniel730.rpgserver.obra;
 import dev.daniel730.rpgserver.obra.ObraShape.Rect;
 import dev.daniel730.rpgserver.obra.ObraShape.Spot;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -24,12 +26,13 @@ final class ObraPlanner {
     static final int STREET = 3;
     private static final int GENTLE = 8;       // height difference that a building in a row may have under it
     private static final int STEEP = 14;       // around a house that belongs to the hill
-    private static final int OUT = 20;         // a big work may reach this far out of the town
     private static final int HALF = 4;         // most buildings are nine wide
     private static final int ACROSS = 2 * HALF + 1 + STREET;
     private static final int BLOCK = ACROSS + 2 * HALF + 2;   // two rows back to back share one free column
     private static final int[] TRIES = {8, 4, 4};             // places compared for each big work, largest first
     private static final double HOMELESS = 60;
+    private static final double CUT_OFF = 25;  // nobody walks up there from the middle of the town
+    private static final int STEP = 2;         // height that a road climbs from one block to the next
 
     /** A finished building: half its width, its trade, where it stands. */
     record Piece(String id, int radius, String group, Spot at) {
@@ -38,8 +41,11 @@ final class ObraPlanner {
         }
     }
 
-    /** Room to leave for a big work, wide enough for every design of its kind when its front faces north. */
-    record Lot(String category, int width, int depth) {
+    /**
+     * Room to leave for a big work, wide enough for every design of its kind when its front faces north. It may
+     * reach {@code out} blocks beyond the town.
+     */
+    record Lot(String category, int width, int depth, int out) {
         Rect rect(Spot spot) {
             boolean side = Math.floorMod(spot.turns(), 2) == 1;
             int w = side ? depth : width;
@@ -66,6 +72,7 @@ final class ObraPlanner {
     private final int radius;
     private final int height;
     private final List<Piece> pieces;
+    private final Set<Long> walked;
     private List<Rect> kept = new ArrayList<>();
     private int origin;
 
@@ -79,6 +86,49 @@ final class ObraPlanner {
         this.radius = radius;
         this.pieces = pieces;
         this.height = land.fit(cx - 8, cz - 8, cx + 8, cz + 8).level() + 1;
+        this.walked = walk();
+    }
+
+    /** Everywhere a road from the middle of the town can go. */
+    private Set<Long> walk() {
+        Set<Long> seen = new HashSet<>();
+        Deque<int[]> queue = new ArrayDeque<>();
+        for (int d = 0; d <= radius / 2 && queue.isEmpty(); d++) {
+            for (int x = cx - d; x <= cx + d; x++) {
+                for (int z = cz - d; z <= cz + d; z++) {
+                    if (!land.taken(x, z) && seen.add(ObraTerraform.columnKey(x, z))) {
+                        queue.add(new int[]{x, z});
+                    }
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            int[] at = queue.poll();
+            for (int[] step : ObraGrid.STEP) {
+                int x = at[0] + step[0];
+                int z = at[1] + step[1];
+                if (!land.taken(x, z) && Math.abs(land.surface(x, z) - land.surface(at[0], at[1])) <= STEP
+                        && seen.add(ObraTerraform.columnKey(x, z))) {
+                    queue.add(new int[]{x, z});
+                }
+            }
+        }
+        return seen;
+    }
+
+    /** A road gets to the front of the rectangle. */
+    private boolean reached(Rect r, int turns) {
+        int[] front = ObraGrid.STEP[Math.floorMod(turns, 4)];
+        int x = (r.minX() + r.maxX()) / 2 + front[0] * ((r.maxX() - r.minX()) / 2 + 3);
+        int z = (r.minZ() + r.maxZ()) / 2 + front[1] * ((r.maxZ() - r.minZ()) / 2 + 3);
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (walked.contains(ObraTerraform.columnKey(x + dx, z + dz))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private record Draft(Map<String, Spot> lots, Map<Piece, Spot> to, List<String> without, double cost) {
@@ -146,7 +196,7 @@ final class ObraPlanner {
                 without.add(p.id);
                 total += HOMELESS;
             } else {
-                total += Math.max(0, Math.abs(spot.y() - height) - 6) * 0.8 + (spot.x() == p.at.x() && spot.z() == p.at.z() ? 0 : 1.5);
+                total += (reached(p.rect(spot), spot.turns()) ? 0 : CUT_OFF / 2) + Math.max(0, Math.abs(spot.y() - height) - 6) * 0.8 + (spot.x() == p.at.x() && spot.z() == p.at.z() ? 0 : 1.5);
             }
         }
         kept = before;
@@ -166,7 +216,7 @@ final class ObraPlanner {
                 Rect r = lot.rect(new Spot(x, 0, z, turns)).grow(1);
                 int out = Math.max(Math.max(cx - r.minX(), r.maxX() - cx), Math.max(cz - r.minZ(), r.maxZ() - cz))
                         - radius;
-                if (out > OUT || kept.stream().anyMatch(k -> touch(k, r))
+                if (out > lot.out || kept.stream().anyMatch(k -> touch(k, r))
                         || land.takenIn(r.minX(), r.minZ(), r.maxX(), r.maxZ()) > 0) {
                     continue;
                 }
@@ -176,7 +226,7 @@ final class ObraPlanner {
                 }
                 long moved = pieces.stream().filter(p -> touch(r, p.rect(p.at))).count();
                 found.add(new Candidate(new Spot(x, fit.level() + 1, z, turns), fit.spread() * 2 + fit.water() * 0.6
-                        + moved * 1.5 + Math.max(0, out) * 0.35 + Math.abs(fit.level() + 1 - height) * 0.7
+                        + moved * 1.5 + (reached(r, turns) ? 0 : CUT_OFF) + Math.max(0, out) * 0.35 + Math.abs(fit.level() + 1 - height) * 0.7
                         + Math.hypot(cx - x, cz - z) * 0.1));
             }
         }
@@ -226,7 +276,7 @@ final class ObraPlanner {
                     continue;
                 }
                 ObraTerrain.Fit fit = land.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
-                double score = far + fit.spread() * 2 + fit.water() * 0.5 + Math.abs(fit.level() + 1 - height) * 0.5;
+                double score = far + (reached(r, turns) ? 0 : CUT_OFF) + fit.spread() * 2 + fit.water() * 0.5 + Math.abs(fit.level() + 1 - height) * 0.5;
                 if (fit.spread() <= ObraTerraform.MAX_SPREAD && score < least) {
                     least = score;
                     best = new Spot(x, fit.level() + 1, z, turns);
@@ -309,7 +359,7 @@ final class ObraPlanner {
             return null;
         }
         ObraTerrain.Fit fit = land.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
-        return fit.spread() > gentle || fit.water() > water ? null
+        return fit.spread() > gentle || fit.water() > water || !reached(r, spot.turns()) ? null
                 : new Cell(new Spot(spot.x(), fit.level() + 1, spot.z(), spot.turns()), fit.spread());
     }
 

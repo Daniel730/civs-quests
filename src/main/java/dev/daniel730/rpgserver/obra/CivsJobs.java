@@ -122,12 +122,34 @@ final class CivsJobs {
         }
     }
 
+    /** One building of a plan that still has to go to {@code x}, {@code z}. */
+    record Next(String job, int x, int z, int turns) {
+        private static Next parse(String text) {
+            String[] p = text.split(";");
+            return new Next(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]));
+        }
+
+        private String text() {
+            return String.join(";", job, "" + x, "" + z, "" + turns);
+        }
+    }
+
     /** Moves made together, which are undone together, and the roads taken away and made for them. */
     static final class Batch {
+        /** What it is doing, in this order; null when it is over. */
+        static final String CLEARING = "tirar-caminhos";
+        static final String MOVING = "mudar";
+        static final String PAVING = "caminhos";
+        static final String UNDOING = "desfazer";
+
         final String id;
         final String town;
         final UUID player;
         final long when;
+        String stage;
+        final List<Next> todo = new ArrayList<>();
+        /** Kinds of great building that got room in it. */
+        final List<String> lots = new ArrayList<>();
         final List<String> oldRoads = new ArrayList<>();
         final List<String> newRoads = new ArrayList<>();
 
@@ -176,6 +198,9 @@ final class CivsJobs {
                 ConfigurationSection s = groups.getConfigurationSection(id);
                 Batch batch = new Batch(id, s.getString("town"), UUID.fromString(s.getString("player")),
                         s.getLong("when"));
+                batch.stage = s.getString("stage");
+                s.getStringList("todo").forEach(t -> batch.todo.add(Next.parse(t)));
+                batch.lots.addAll(s.getStringList("lots"));
                 batch.oldRoads.addAll(s.getStringList("old-roads"));
                 batch.newRoads.addAll(s.getStringList("new-roads"));
                 batches.put(id, batch);
@@ -276,6 +301,9 @@ final class CivsJobs {
             s.set("town", batch.town);
             s.set("player", batch.player.toString());
             s.set("when", batch.when);
+            s.set("stage", batch.stage);
+            s.set("todo", batch.todo.stream().map(Next::text).toList());
+            s.set("lots", List.copyOf(batch.lots));
             s.set("old-roads", List.copyOf(batch.oldRoads));
             s.set("new-roads", List.copyOf(batch.newRoads));
         }

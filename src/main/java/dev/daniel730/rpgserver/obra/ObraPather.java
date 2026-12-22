@@ -171,6 +171,41 @@ final class ObraPather {
     }
 
     /**
+     * Roads that join every door to the roots, each one as short as the roads before it allow. {@code fresh}: the
+     * roads that are there do not count.
+     */
+    static ObraModel network(ObraTerrain terrain, List<Point> roots, Map<Point, Style> doors, int maxDistance,
+                             boolean fresh, List<Point> unreached) {
+        if (fresh) {
+            terrain.forgetRoads();
+        }
+        Map<Pos, String> all = new LinkedHashMap<>();
+        Set<Point> net = new HashSet<>();
+        Point middle = roots.get(0);
+        List<Point> ends = new ArrayList<>(roots);
+        for (Point door : doors.keySet().stream().sorted(Comparator.comparingInt((Point p) -> manhattan(p, middle))
+                .thenComparingInt(Point::x).thenComparingInt(Point::z)).toList()) {
+            List<Point> near = net.stream().filter(p -> manhattan(p, door) <= 4).toList();
+            if (near.stream().anyMatch(p -> manhattan(p, door) <= 1)) {
+                continue;
+            }
+            List<Point> path = findPath(terrain, door, near.isEmpty() ? ends.stream().filter(r -> !r.equals(door))
+                    .toList() : near, maxDistance);
+            if (path.isEmpty()) {
+                unreached.add(door);
+                ends.add(door); // its neighbours may still get to it
+                continue;
+            }
+            pave(path, terrain, doors.get(door), 1).blocks().forEach(all::putIfAbsent);
+            for (Point p : path) {
+                net.add(p);
+                terrain.setRoad(p.x, p.z, true);
+            }
+        }
+        return ObraGrid.model(List.of(all));
+    }
+
+    /**
      * Paves a path of width {@code 2 * halfWidth + 1} along {@code center}, placing plank bridges over water
      * and clearing air 3 blocks above so players can walk unobstructed.
      */
