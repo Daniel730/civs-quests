@@ -207,6 +207,7 @@ final class CivsJobs {
         /** What it is doing, in this order; null when it is over. */
         static final String CLEARING = "tirar-caminhos";
         static final String TAKING = "desmontar";
+        static final String TERRAFORMING = "terraplanar";
         static final String MOVING = "mudar";
         static final String RAISING = "remontar";
         static final String PAVING = "caminhos";
@@ -214,6 +215,7 @@ final class CivsJobs {
         static final String UNDOING = "desfazer";
         static final String LOWERING = "desfazer-desmontar";
         static final String RETURNING = "desfazer-mudar";
+        static final String UNTERRAFORMING = "desfazer-terraplanar";
         static final String RESTORING = "desfazer-remontar";
 
         final String id;
@@ -221,6 +223,8 @@ final class CivsJobs {
         final UUID player;
         final long when;
         String stage;
+        /** Instance/backup key for the 6-phase terrace terraforming applied before moving buildings. */
+        String terraceSite;
         final List<Next> todo = new ArrayList<>();
         /** Great works and walls, in the order they are taken down. */
         final List<Trip> trips = new ArrayList<>();
@@ -281,6 +285,7 @@ final class CivsJobs {
                 Batch batch = new Batch(id, s.getString("town"), UUID.fromString(s.getString("player")),
                         s.getLong("when"));
                 batch.stage = s.getString("stage");
+                batch.terraceSite = s.getString("terrace-site");
                 s.getStringList("todo").forEach(t -> batch.todo.add(Next.parse(t)));
                 s.getMapList("trips").forEach(m -> batch.trips.add(Trip.read(m)));
                 batch.lots.addAll(s.getStringList("lots"));
@@ -388,6 +393,7 @@ final class CivsJobs {
             s.set("player", batch.player.toString());
             s.set("when", batch.when);
             s.set("stage", batch.stage);
+            s.set("terrace-site", batch.terraceSite);
             s.set("todo", batch.todo.stream().map(Next::text).toList());
             s.set("trips", batch.trips.isEmpty() ? null : batch.trips.stream().map(Trip::map).toList());
             s.set("lots", List.copyOf(batch.lots));

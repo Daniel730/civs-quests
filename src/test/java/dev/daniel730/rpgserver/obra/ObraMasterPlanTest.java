@@ -10,11 +10,15 @@ import dev.daniel730.rpgserver.obra.ObraShape.Rect;
 import dev.daniel730.rpgserver.obra.ObraShape.Spot;
 import org.junit.Test;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -197,5 +201,35 @@ public class ObraMasterPlanTest {
         assertFalse("Crowded mountain town must produce districts", result.districts().isEmpty());
         assertTrue("Crowded mountain town must produce >= 15 actionable move steps (got "
                 + result.plan().steps().size() + ")", result.plan().steps().size() >= 15);
+    }
+
+    @Test
+    public void batchPersistsTerraceSiteAndPhasedStagesAcrossReload() throws IOException {
+        File file = Files.createTempFile("civs-jobs-terrace-", ".yml").toFile();
+        file.deleteOnExit();
+        UUID owner = UUID.randomUUID();
+        CivsJobs jobs = new CivsJobs(file);
+        CivsJobs.Batch batch = new CivsJobs.Batch("b1", "Kingdomshow", owner, 123456L);
+        batch.stage = CivsJobs.Batch.TERRAFORMING;
+        batch.terraceSite = "terrace-kingdomshow-b1";
+        jobs.batches.put(batch.id, batch);
+        jobs.save();
+
+        CivsJobs reloaded = new CivsJobs(file);
+        CivsJobs.Batch rb = reloaded.batches.get("b1");
+        assertNotNull(rb);
+        assertEquals(CivsJobs.Batch.TERRAFORMING, rb.stage);
+        assertEquals("terrace-kingdomshow-b1", rb.terraceSite);
+        assertFalse(rb.undoing());
+
+        rb.stage = CivsJobs.Batch.UNTERRAFORMING;
+        reloaded.save();
+
+        CivsJobs reloaded2 = new CivsJobs(file);
+        CivsJobs.Batch rb2 = reloaded2.batches.get("b1");
+        assertNotNull(rb2);
+        assertEquals(CivsJobs.Batch.UNTERRAFORMING, rb2.stage);
+        assertEquals("terrace-kingdomshow-b1", rb2.terraceSite);
+        assertTrue(rb2.undoing());
     }
 }

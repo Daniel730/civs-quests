@@ -268,10 +268,12 @@ final class ObraMenu {
                 });
         CivsJobs.Batch last = planner.last(town);
         if (last != null) {
+            String tail = last.roadsOnly ? "§7eram antes de refazer."
+                    : last.terraceSite != null ? "§7estavam, com os platôs e caminhos antigos."
+                    : "§7estavam, com os caminhos antigos.";
             button(holder, 15, item(Material.CLOCK, "§6Desfazer a última mudança", List.of(
                     last.roadsOnly ? "§7As ruas voltam a ser como" : "§7" + planner.moved(last)
-                            + " construções voltam para onde", last.roadsOnly ? "§7eram antes de refazer."
-                            : "§7estavam, com os caminhos antigos.")),
+                            + " construções voltam para onde", tail)),
                     shift -> {
                         player.closeInventory();
                         planner.undo(player, town);
