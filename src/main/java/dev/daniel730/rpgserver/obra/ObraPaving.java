@@ -37,7 +37,7 @@ final class ObraPaving {
                 }
                 int top = land.surface(x, z);
                 int base = top;
-                while (top - base < AROUND && ObraItems.cobble(world.at(x, base, z))) {
+                while (top - base < AROUND && ObraItems.paving(world.at(x, base, z))) {
                     base--;
                 }
                 if (base < top && ground(world.at(x, base, z))) {
@@ -113,7 +113,7 @@ final class ObraPaving {
                     near |= roads.contains(ObraTerraform.columnKey(p.x + dx, p.z + dz));
                 }
             }
-            if (near || all && !p.step) {
+            if (near || all) {
                 out.putAll(p.blocks);
             }
         }
@@ -140,7 +140,7 @@ final class ObraPaving {
     }
 
     private static boolean full(Material m) {
-        return m == Material.COBBLESTONE || m == Material.MOSSY_COBBLESTONE;
+        return ObraItems.paving(m) && !ObraItems.slabOrStair(m);
     }
 
     private static boolean ground(Material m) {

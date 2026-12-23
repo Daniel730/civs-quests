@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -64,7 +65,7 @@ public class ObraMountainBridgeTest {
     }
 
     @Test
-    public void buildsElevatedOverpassAboveRoofWhenNoGroundRouteExists() {
+    public void networkLeavesADoorBehindBuildingsInsteadOfCrossingTheirRoofs() {
         ObraTerrain terrain = flat(16, 64);
         // Wall of buildings completely blocking access across x=0 with roof surface at y=68.
         for (int x = -1; x <= 1; x++) {
@@ -76,22 +77,12 @@ public class ObraMountainBridgeTest {
         // Ground-only pathfinder cannot cross.
         assertTrue(ObraPather.findPath(terrain, new Point(-6, 0), List.of(new Point(6, 0)), 30).isEmpty());
 
-        // network() falls back to an elevated skybridge strictly above the blocking roof (y >= 70).
+        // network() never goes over somebody's roof: it leaves the door for later and touches nothing there.
         List<Point> unreached = new ArrayList<>();
         ObraModel net = ObraPather.network(terrain, List.of(new Point(-6, 0)),
                 Map.of(new Point(6, 0), ObraPather.Style.VILLAGE), 30, true, unreached);
-        assertTrue("Overpass should connect door instead of leaving it unreached: " + unreached, unreached.isEmpty());
-
-        Map<Pos, String> blocks = net.blocks();
-        boolean hasElevatedDeck = blocks.entrySet().stream()
-                .anyMatch(e -> e.getKey().x() == 0 && e.getKey().y() >= 70
-                        && "oak_planks".equals(e.getValue()));
-        assertTrue("Expected elevated oak_planks skybridge above roof (y>=70)", hasElevatedDeck);
-
-        // Must never place or clear blocks on or inside the occupied building (y <= 69).
-        boolean touchedBuilding = blocks.keySet().stream()
-                .anyMatch(p -> p.x() >= -1 && p.x() <= 1 && p.y() <= 69);
-        assertFalse("Overpass must never touch occupied building below y=70", touchedBuilding);
+        assertEquals(List.of(new Point(6, 0)), unreached);
+        assertTrue(net.blocks().keySet().stream().noneMatch(p -> p.x() >= -1 && p.x() <= 1));
 
         // Tall 10-block roof (y=74 -> deck y=76, +12 above y=64 street) must be rejected instead of floating skybridge.
         ObraTerrain tall = flat(16, 64);
@@ -230,5 +221,83 @@ public class ObraMountainBridgeTest {
         List<Point> cliffPath = ObraPather.findPath(cliff, new Point(-4, 0), List.of(new Point(6, 0)), 30);
         assertTrue("findPath must refuse to drop off a 20-block cliff onto a lower road, got: " + cliffPath,
                 cliffPath.isEmpty());
+    }
+
+    @Test(timeout = 5000)
+    public void mountainSideRoadKeepsMinimumThreeBlockWidth() {
+        ObraTerrain terrain = new ObraTerrain(-20, -20, 41);
+        for (int x = -20; x <= 20; x++) {
+            for (int z = -20; z <= 20; z++) {
+                int y = z > 0 ? 68 : z < 0 ? 58 : 64;
+                terrain.set(x, z, y, y, false);
+            }
+        }
+        List<Point> path = new ArrayList<>();
+        for (int x = -10; x <= 10; x++) {
+            path.add(new Point(x, 0));
+        }
+        ObraModel model = ObraPather.pave(path, terrain, ObraPather.Style.VILLAGE, 1);
+        Map<Pos, String> blocks = model.blocks();
+        java.util.Set<String> railMats = java.util.Set.of("oak_fence", "stone_brick_wall", "sandstone_wall");
+        for (int x = -9; x <= 9; x++) {
+            int walkable = 0;
+            for (int z = -2; z <= 2; z++) {
+                String mat = blocks.get(new Pos(x, 64, z));
+                if (mat != null && !ObraGrid.AIR.equals(mat) && !railMats.contains(ObraGrid.name(mat))
+                        && !railMats.contains(ObraGrid.name(blocks.getOrDefault(new Pos(x, 65, z), ObraGrid.AIR)))) {
+                    walkable++;
+                }
+            }
+            assertTrue("Expected at least 3 walkable blocks wide at x=" + x + ", got " + walkable, walkable >= 3);
+        }
+    }
+
+    @Test(timeout = 8000)
+    public void connectsHighElevationCliffBuildingWithSupportedRampAndStairs() {
+        ObraTerrain terrain = new ObraTerrain(-30, -30, 61);
+        for (int x = -30; x <= 30; x++) {
+            for (int z = -30; z <= 30; z++) {
+                // Flat plaza at y=64; sheer +12 plateau at x <= -12 (y=76) with no gentle ramp anywhere.
+                int y = x <= -12 ? 76 : 64;
+                terrain.set(x, z, y, y, false);
+            }
+        }
+        Point plaza = new Point(10, 0);
+        Point highHouse = new Point(-18, 0);
+        List<Point> unreached = new ArrayList<>();
+        ObraModel net = ObraPather.network(terrain, List.of(plaza),
+                Map.of(highHouse, ObraPather.Style.STONE), 80, true, unreached);
+        assertTrue("High-elevation cliff house must connect via supported mountain ramp: " + unreached,
+                unreached.isEmpty());
+
+        Map<Pos, String> blocks = net.blocks();
+        boolean hasStairs = blocks.values().stream().anyMatch(ObraPather::step);
+        assertTrue("Sustained climb to +12 cliff plateau should include aligned straight stairs", hasStairs);
+        assertTrue("All stairs on mountain ramp must be straight",
+                blocks.values().stream().filter(ObraPather::step)
+                        .allMatch(s -> "straight".equals(ObraGrid.properties(s).get("shape"))));
+
+        // Verify adjacent walkable tiles never jump by >= 2 blocks vertically.
+        java.util.Set<String> railMats = java.util.Set.of("oak_fence", "stone_brick_wall", "sandstone_wall");
+        java.util.Set<String> roadMats = java.util.Set.of(
+                "dirt_path", "coarse_dirt", "gravel", "andesite", "tuff", "sandstone", "sand",
+                "oak_planks", "spruce_planks", "smooth_sandstone");
+        java.util.Map<Point, Integer> top = new java.util.HashMap<>();
+        blocks.forEach((p, st) -> {
+            String n = ObraGrid.name(st);
+            if (!ObraGrid.AIR.equals(st) && roadMats.contains(n)
+                    && !railMats.contains(ObraGrid.name(blocks.getOrDefault(new Pos(p.x(), p.y() + 1, p.z()), ObraGrid.AIR)))) {
+                top.merge(new Point(p.x(), p.z()), p.y(), Math::max);
+            }
+        });
+        top.forEach((pt, y) -> {
+            for (int[] d : new int[][]{{1, 0}, {0, 1}}) {
+                Integer ny = top.get(new Point(pt.x() + d[0], pt.z() + d[1]));
+                if (ny != null) {
+                    assertTrue("Adjacent road jump >= 2 at " + pt + " (" + y + " -> " + ny + ")",
+                            Math.abs(y - ny) <= 1);
+                }
+            }
+        });
     }
 }

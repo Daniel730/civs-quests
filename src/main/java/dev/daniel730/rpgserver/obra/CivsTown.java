@@ -1112,10 +1112,10 @@ final class CivsTown {
         }
     }
 
-    /** Whether a terrace terraform edit may modify this block: natural or replaceable ground outside Civs regions. */
+    /** Whether a terrace terraform edit may modify this block: natural, paving, or replaceable ground outside Civs regions. */
     private boolean terraceFree(Block b) {
-        return obras.free(b) && (ObraItems.natural(b.getType()) || builder.free(b))
-                && !plugin.getCivsHook().isInRegion(b.getLocation());
+        return obras.free(b) && !plugin.getCivsHook().isInRegion(b.getLocation())
+                && (ObraItems.natural(b.getType()) || ObraItems.paving(b.getType()) || builder.free(b));
     }
 
     /** Rolls back terrace terraforming during {@code Desfazer} after buildings returned to their old spots. */
@@ -1290,8 +1290,9 @@ final class CivsTown {
 
     /** Whether a road may take the place of this block: ground, paving laid before, a railing that it opens. */
     private boolean gives(Block b) {
-        return obras.isPathReplaceable(b) || obras.free(b) && (ObraItems.cobble(b.getType())
-                || ObraTerrain.rail(b.getType()) && !plugin.getCivsHook().isInRegion(b.getLocation()));
+        return obras.isPathReplaceable(b) || obras.free(b)
+                && !plugin.getCivsHook().isInRegion(b.getLocation())
+                && (ObraItems.paving(b.getType()) || ObraTerrain.rail(b.getType()));
     }
 
     private String done(Batch batch, int moved) {
