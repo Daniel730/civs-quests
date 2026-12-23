@@ -251,4 +251,71 @@ public class ObraMasterPlanTest {
         assertEquals("terrace-kingdomshow-b1", rb2.terraceSite);
         assertTrue(rb2.undoing());
     }
+
+    @Test
+    public void fitUsesLowerMedianAndTerraceStaysFlushWithFlatGround() {
+        ObraTerrain even = new ObraTerrain(0, 0, 10);
+        for (int x = 0; x < 10; x++) {
+            for (int z = 0; z < 10; z++) {
+                int y = x < 5 ? 66 : 67; // exact 50/50 split
+                even.set(x, z, y, y, false);
+            }
+        }
+        assertEquals("lower median must avoid +1 upward bias", 66, even.fit(0, 0, 9, 9).level());
+
+        // Town ground at Y=67 with a small rise behind it must NOT create a Y=68 terrace
+        int radius = 32;
+        ObraTerrain terrain = new ObraTerrain(-radius, -radius, radius * 2 + 1);
+        for (int x = -radius; x <= radius; x++) {
+            for (int z = -radius; z <= radius; z++) {
+                int y = z < -14 ? 68 : 67;
+                terrain.set(x, z, y, y, false);
+            }
+        }
+        List<Piece> pieces = List.of(
+                new Piece("farm1", 3, "campo", new Spot(-10, 68, 10, 0)),
+                new Piece("farm2", 3, "campo", new Spot(10, 68, 10, 0))
+        );
+        ObraMasterPlan.Result res = ObraMasterPlan.build(terrain, 0, 0, radius, pieces, List.of(), List.of(),
+                Set.of(), Set.of(), Set.of());
+        assertFalse(res.terraces().isEmpty());
+        for (Terrace t : res.terraces()) {
+            assertEquals("terrace on flat Y=67 ground must stay at Y=67", 67, t.targetY());
+        }
+    }
+
+    @Test
+    public void masterPlanProtectsNpcPoisFromTerraceAndTerraforming() {
+        int radius = 36;
+        ObraTerrain terrain = new ObraTerrain(-radius, -radius, radius * 2 + 1);
+        for (int x = -radius; x <= radius; x++) {
+            for (int z = -radius; z <= radius; z++) {
+                int y = z < -10 ? Math.min(80, 67 + (-10 - z)) : 67;
+                terrain.set(x, z, y, y, false);
+            }
+        }
+        Point npc = new Point(6, -6);
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                terrain.take(npc.x() + dx, npc.z() + dz, npc.x() + dx, npc.z() + dz);
+            }
+        }
+        List<Piece> pieces = List.of(
+                new Piece("shop1", 3, "comercio", new Spot(-12, 68, 8, 0)),
+                new Piece("shop2", 3, "comercio", new Spot(12, 68, 12, 0)),
+                new Piece("house1", 3, "casas", new Spot(-8, 68, -14, 0)),
+                new Piece("house2", 3, "casas", new Spot(8, 68, -14, 0))
+        );
+        ObraMasterPlan.Result res = ObraMasterPlan.build(terrain, 0, 0, radius, pieces, List.of(), List.of(),
+                Set.of(), Set.of(), Set.of(), List.of(npc));
+        Rect npcBox = new Rect(npc.x() - 2, npc.z() - 2, npc.x() + 2, npc.z() + 2);
+        for (Terrace t : res.terraces()) {
+            assertFalse("terrace " + t.area() + " must not overlap NPC POI " + npcBox,
+                    ObraPlanner.touch(t.area(), npcBox));
+        }
+        res.terraformingModel().blocks().keySet().forEach(p ->
+                assertFalse("terraforming must not touch NPC POI column at " + p,
+                        p.x() >= npcBox.minX() && p.x() <= npcBox.maxX()
+                                && p.z() >= npcBox.minZ() && p.z() <= npcBox.maxZ()));
+    }
 }
