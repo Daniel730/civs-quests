@@ -93,6 +93,11 @@ public final class WaypointTrackerService implements Listener {
                         .hoverEvent(HoverEvent.showText(Component.text("Seguir uma trilha no chão até lá"))));
     }
 
+    /** What a player runs, without the slash, to be guided to the place. */
+    public static String trackCommand(String label, Location target) {
+        return TrackRequest.command(label, target, TrackRequest.DEFAULT_COLOR).substring(1);
+    }
+
     /** A message written with § colours, followed by its button. */
     public static Component withButton(String message, String label, Location target, Color color) {
         return Component.textOfChildren(LegacyComponentSerializer.legacySection().deserialize(message),

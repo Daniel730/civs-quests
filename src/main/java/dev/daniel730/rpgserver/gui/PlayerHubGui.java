@@ -11,10 +11,16 @@ import dev.daniel730.rpgserver.quest.QuestManager;
 import dev.daniel730.rpgserver.quest.QuestSchedule;
 import dev.daniel730.rpgserver.util.ArchetypeUtil;
 import dev.daniel730.rpgserver.util.MessageUtil;
+import dev.daniel730.rpgserver.tracker.WaypointTrackerService;
 import dev.daniel730.rpgserver.util.ProgressBarUtil;
+import dev.daniel730.rpgserver.village.VillageTask;
+import dev.daniel730.rpgserver.village.VillageTasks;
 import dev.daniel730.rpgserver.world.NewcomerService;
 import dev.daniel730.rpgserver.world.PortalService;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -41,6 +47,9 @@ public final class PlayerHubGui {
     static final int[] CIVS_SLOTS = {10, 12, 14, 16, 19, 21, 23, 25, 28, 30, 32, 34, 38, 40, 42};
     static final int[] RPG_SLOTS = {11, 13, 15, 20, 22, 24, 31};
     static final int[] CONFIG_SLOTS = {11, 13, 15, 20, 22, 24, 31};
+    static final int[] TASK_SLOTS = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25,
+            28, 29, 30, 31, 32, 33, 34};
+    static final int[] TASK_NAV_SLOTS = {37, 40, 43};
     static final int[] INNER_QUEST_SLOTS = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25};
     private static final int QUEST_PREVIEW_LIMIT = 5;
 
@@ -78,6 +87,10 @@ public final class PlayerHubGui {
 
         inventory.clear();
         holder.clearActions();
+        if (holder.getVillageTasks() == null || holder.getActiveTab() == PlayerHubHolder.HubTab.AVISOS
+                && holder.getScreen() == PlayerHubHolder.HubScreen.TAB) {
+            holder.setVillageTasks(VillageTasks.of(plugin, player));
+        }
 
         fillBorder(inventory, profileData.getArchetype());
         renderTabs(holder, messages, config);
@@ -104,6 +117,7 @@ public final class PlayerHubGui {
         switch (holder.getActiveTab()) {
             case INICIO -> renderInicioTab(plugin, player, profile, holder, messages, config, content);
             case CIVS -> renderCivsTab(plugin, player, holder, messages, config, content);
+            case AVISOS -> renderTasksTab(holder, messages, content);
             case RPG -> renderRpgTab(plugin, player, profile, holder, messages, config, content);
             case CONFIG -> renderConfigTab(plugin, player, profile, holder, messages, config, content);
             case QUESTS -> renderQuestsTab(plugin, player, profile, holder, messages, config, content);
@@ -114,7 +128,7 @@ public final class PlayerHubGui {
         for (PlayerHubHolder.HubTab tab : PlayerHubHolder.HubTab.values()) {
             int slot = tab.getTabSlot();
             boolean active = tab == holder.getActiveTab() && holder.getScreen() == PlayerHubHolder.HubScreen.TAB;
-            inventorySet(holder, slot, createTabItem(messages, config, tab, active));
+            inventorySet(holder, slot, createTabItem(messages, config, tab, active, holder.getVillageTasks().size()));
             if (!active) {
                 holder.mapAction(slot, PlayerHubHolder.HubClick.tab(tab));
             }
@@ -398,6 +412,66 @@ public final class PlayerHubGui {
         placeCommandAction(holder, content, 42, Material.SCAFFOLDING,
                 "<green><bold>Reorganizar Vila</bold></green>",
                 "<gray>Move construções e abre espaço para grandes obras.</gray>", "obra reorganizar");
+    }
+
+    /** What waits to be done in the player's villages; farms and towns say it here instead of in the chat. */
+    private static void renderTasksTab(PlayerHubHolder holder, MessageUtil messages,
+                                       List<GuiMotion.SlotItem> content) {
+        List<VillageTask> tasks = holder.getVillageTasks();
+        if (tasks.isEmpty()) {
+            inventorySet(holder, content, 22, infoItem(Material.LIME_DYE,
+                    messages.parse("<green><bold>Tudo em dia</bold></green>"),
+                    List.of(messages.parse("<gray>Nada para fazer na sua vila agora.</gray>"))));
+            return;
+        }
+        int pages = pages(tasks.size());
+        int page = Math.clamp(holder.getTaskPage(), 0, pages - 1);
+        holder.setTaskPage(page);
+        int first = page * TASK_SLOTS.length;
+        for (int i = 0; i < TASK_SLOTS.length && first + i < tasks.size(); i++) {
+            VillageTask task = tasks.get(first + i);
+            int slot = TASK_SLOTS[i];
+            List<Component> lore = new ArrayList<>();
+            lore.add(messages.parse(task.kind().label()));
+            task.lines().forEach(line -> lore.add(line.colorIfAbsent(NamedTextColor.WHITE)));
+            lore.add(Component.empty());
+            if (task.open() != null) {
+                holder.mapAction(slot, task.open());
+                lore.add(messages.parse("<yellow>▶ Clique: " + task.opens() + "</yellow>"));
+            }
+            if (task.at() != null) {
+                holder.mapTrack(slot, WaypointTrackerService.trackCommand(task.title(), task.at()));
+                lore.add(messages.parse("<aqua>▶ Botão direito: rastrear</aqua>"));
+            }
+            lore.replaceAll(line -> line.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE));
+            inventorySet(holder, content, slot, actionItem(taskIcon(task.icon()),
+                    LegacyComponentSerializer.legacySection().deserialize(task.title())
+                            .colorIfAbsent(NamedTextColor.WHITE)
+                            .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE), lore, false));
+        }
+        inventorySet(holder, content, TASK_NAV_SLOTS[1], infoItem(Material.PAPER,
+                messages.parse("<gold>" + tasks.size() + (tasks.size() == 1 ? " coisa" : " coisas")
+                        + " para fazer</gold>"),
+                pages == 1 ? List.of() : List.of(messages.parse("<gray>Página " + (page + 1) + " de " + pages
+                        + "</gray>"))));
+        if (page > 0) {
+            holder.mapAction(TASK_NAV_SLOTS[0], PlayerHubHolder.HubClick.taskPage(page - 1));
+            inventorySet(holder, content, TASK_NAV_SLOTS[0],
+                    actionItem(Material.ARROW, messages.parse("<yellow>← Anteriores</yellow>"), false));
+        }
+        if (page < pages - 1) {
+            holder.mapAction(TASK_NAV_SLOTS[2], PlayerHubHolder.HubClick.taskPage(page + 1));
+            inventorySet(holder, content, TASK_NAV_SLOTS[2],
+                    actionItem(Material.ARROW, messages.parse("<yellow>Próximos →</yellow>"), false));
+        }
+    }
+
+    static int pages(int tasks) {
+        return Math.max(1, Math.ceilDiv(tasks, TASK_SLOTS.length));
+    }
+
+    private static Material taskIcon(Material icon) {
+        return icon != null && icon.isItem() && !icon.isAir() ? icon : Material.CHEST;
     }
 
     private static void renderTeleportsView(RpgServerPlugin plugin, Player player,
@@ -874,10 +948,11 @@ public final class PlayerHubGui {
     }
 
     private static ItemStack createTabItem(MessageUtil messages, PluginConfig config,
-                                           PlayerHubHolder.HubTab tab, boolean active) {
+                                           PlayerHubHolder.HubTab tab, boolean active, int tasks) {
         Material material = switch (tab) {
             case INICIO -> Material.COMPASS;
             case CIVS -> Material.GRASS_BLOCK;
+            case AVISOS -> Material.BELL;
             case RPG -> Material.NETHER_STAR;
             case CONFIG -> Material.COMPARATOR;
             case QUESTS -> Material.BOOK;
@@ -885,6 +960,7 @@ public final class PlayerHubGui {
         String title = switch (tab) {
             case INICIO -> config.getHubTabInicio();
             case CIVS -> config.getHubTabCivs();
+            case AVISOS -> config.getHubTabAvisos();
             case RPG -> config.getHubTabRpg();
             case CONFIG -> config.getHubTabConfig();
             case QUESTS -> config.getHubTabQuests();
@@ -894,7 +970,13 @@ public final class PlayerHubGui {
         String prefix = active ? "<gold><bold>" : "<gray>";
         String suffix = active ? "</bold></gold>" : "</gray>";
         meta.displayName(messages.parse(prefix + title + suffix));
-        if (active) {
+        boolean waiting = tab == PlayerHubHolder.HubTab.AVISOS && tasks > 0;
+        if (waiting) {
+            item.setAmount(Math.min(tasks, item.getMaxStackSize()));
+            meta.lore(List.of(messages.parse("<yellow>" + tasks + (tasks == 1 ? " coisa" : " coisas")
+                    + " para fazer na vila</yellow>")));
+        }
+        if (active || waiting) {
             meta.addEnchant(Enchantment.UNBREAKING, 1, true);
             meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
         }

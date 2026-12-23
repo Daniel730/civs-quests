@@ -254,6 +254,14 @@ public final class RpgServerPlugin extends JavaPlugin {
             getCommand("plantas").setTabCompleter(blueprintsCommand);
         }
 
+        if (getCommand("avisos") != null) {
+            getCommand("avisos").setExecutor((sender, command, label, args) -> {
+                if (sender instanceof org.bukkit.entity.Player player) {
+                    playerHubService.openHub(player, dev.daniel730.rpgserver.gui.PlayerHubHolder.HubTab.AVISOS);
+                }
+                return true;
+            });
+        }
         if (getCommand("baus") != null) {
             StorageCommand storageCommand = new StorageCommand(villageStorageService);
             getCommand("baus").setExecutor(storageCommand);

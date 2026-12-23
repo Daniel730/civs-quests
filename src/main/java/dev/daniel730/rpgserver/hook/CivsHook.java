@@ -2,6 +2,7 @@ package dev.daniel730.rpgserver.hook;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.perk.TerritorialPerk;
+import dev.daniel730.rpgserver.village.StopReason;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -14,6 +15,7 @@ import org.redcastlemedia.multitallented.civs.Civs;
 import org.redcastlemedia.multitallented.civs.civilians.Civilian;
 import org.redcastlemedia.multitallented.civs.civilians.CivilianManager;
 import org.redcastlemedia.multitallented.civs.ConfigManager;
+import org.redcastlemedia.multitallented.civs.items.CVInventory;
 import org.redcastlemedia.multitallented.civs.items.CVItem;
 import org.redcastlemedia.multitallented.civs.items.CivItem;
 import org.redcastlemedia.multitallented.civs.items.ItemManager;
@@ -23,10 +25,13 @@ import org.redcastlemedia.multitallented.civs.menus.MenuManager;
 import org.redcastlemedia.multitallented.civs.util.Constants;
 import org.redcastlemedia.multitallented.civs.util.Util;
 import org.redcastlemedia.multitallented.civs.regions.Region;
+import org.redcastlemedia.multitallented.civs.regions.RegionChestUtil;
 import org.redcastlemedia.multitallented.civs.regions.RegionEffectConstants;
 import org.redcastlemedia.multitallented.civs.regions.RegionManager;
 import org.redcastlemedia.multitallented.civs.regions.RegionType;
+import org.redcastlemedia.multitallented.civs.regions.RegionUpkeep;
 import org.redcastlemedia.multitallented.civs.regions.effects.ConveyorEffect;
+import org.redcastlemedia.multitallented.civs.regions.effects.HousingEffect;
 import org.redcastlemedia.multitallented.civs.regions.effects.WarehouseEffect;
 import org.redcastlemedia.multitallented.civs.skills.Skill;
 import org.redcastlemedia.multitallented.civs.stats.StatManager;
@@ -978,6 +983,146 @@ public final class CivsHook {
                 return null;
             }, null);
         }
+    }
+
+    /** An item a building asks for. */
+    public record Wanted(Material item, int amount) { }
+
+    /**
+     * A building that is not working. {@code missing} is what its simplest recipe still needs and {@code instead}
+     * what would make another of its recipes run.
+     */
+    public record BuildingNeed(String id, String name, Material icon, org.bukkit.Location at, StopReason reason,
+                               List<Wanted> missing, List<Wanted> instead) { }
+
+    public enum TownNeedKind { POWER, HOUSING, VOTE }
+
+    public record TownNeed(String town, TownNeedKind kind, int has, int of) { }
+
+    /** Buildings of the player, or of the town they own, that stopped or lost blocks. Loads no chunks. */
+    public List<BuildingNeed> buildingNeeds(Player player) {
+        if (!ensureCivsReady() || player == null) {
+            return List.of();
+        }
+        return withCivs(() -> {
+            List<BuildingNeed> out = new ArrayList<>();
+            for (Region region : RegionManager.getInstance().getAllRegions()) {
+                org.bukkit.Location at = region.getLocation();
+                if (at == null || at.getWorld() == null || !(belongsTo(player, region) || mayChange(player, region))
+                        || !(ItemManager.getInstance().getItemType(region.getType()) instanceof RegionType type)) {
+                    continue;
+                }
+                BuildingNeed need = needOf(player, region, type);
+                if (need != null) {
+                    out.add(need);
+                }
+            }
+            return out;
+        }, List.of());
+    }
+
+    private static boolean belongsTo(Player player, Region region) {
+        String role = region.getRawPeople().get(player.getUniqueId());
+        return role != null && !role.contains("ally");
+    }
+
+    private static BuildingNeed needOf(Player player, Region region, RegionType type) {
+        if (!region.getMissingBlocks().isEmpty()) {
+            return need(player, region, type, StopReason.BLOCKS, firstOfEach(region.getMissingBlocks()), List.of());
+        }
+        List<RegionUpkeep> recipes = type.getUpkeeps().stream().filter(CivsHook::usesItems).toList();
+        boolean others = recipes.size() < type.getUpkeeps().size();
+        int failing = region.getFailingUpkeeps().size();
+        if (recipes.isEmpty() || others) {
+            return null;
+        }
+        boolean loaded = Util.isChunkLoadedAt(region.getLocation());
+        CVInventory chest = loaded ? RegionChestUtil.getInputChest(region) : null;
+        boolean hasChest = chest != null && chest.isValid();
+        RegionUpkeep ready = !hasChest ? null
+                : recipes.stream().filter(r -> lacking(r, chest).isEmpty()).findFirst().orElse(null);
+        boolean full = false;
+        boolean powered = true;
+        if (ready != null && failing >= recipes.size()) {
+            ItemStack[] output = Util.getItems(ready.getOutputs());
+            CVInventory out = ready.getOutputs().isEmpty() ? null : RegionChestUtil.findOutputChest(region, output);
+            full = !ready.getOutputs().isEmpty() && (out == null || !out.checkAddItems(output).isEmpty());
+            int power = Math.max(ready.getPowerReagent(), ready.getPowerInput());
+            Town town = power > 0 ? TownManager.getInstance().getTownAt(region.getLocation()) : null;
+            powered = power <= 0 || town != null && town.getPower() >= power;
+        }
+        StopReason reason = StopReason.of(recipes.size(), others, failing, loaded, hasChest, ready != null, full,
+                powered);
+        if (reason == null) {
+            return null;
+        }
+        if (reason != StopReason.SUPPLIES && reason != StopReason.UNSEEN) {
+            return need(player, region, type, reason, List.of(), List.of());
+        }
+        List<Wanted> first = lacking(recipes.getFirst(), chest);
+        List<Wanted> instead = recipes.stream().skip(1).map(r -> lacking(r, chest)).filter(l -> l.size() == 1)
+                .map(List::getFirst).filter(w -> !first.contains(w)).distinct().limit(3).toList();
+        return need(player, region, type, reason, first, instead);
+    }
+
+    private static BuildingNeed need(Player player, Region region, RegionType type, StopReason reason,
+                                     List<Wanted> missing, List<Wanted> instead) {
+        return new BuildingNeed(region.getId(), region.getDisplayName(player), type.getShopIcon(player).getMat(),
+                region.getLocation().clone(), reason, missing, instead);
+    }
+
+    private static boolean usesItems(RegionUpkeep upkeep) {
+        return !upkeep.getReagents().isEmpty() || !upkeep.getTools().isEmpty() || !upkeep.getInputs().isEmpty();
+    }
+
+    /** What the chest lacks for the recipe to run; everything it uses when there is no chest to look at. */
+    private static List<Wanted> lacking(RegionUpkeep upkeep, CVInventory chest) {
+        List<List<CVItem>> items = new ArrayList<>(Util.consumableReagents(upkeep.getReagents()));
+        items.addAll(upkeep.getInputs());
+        List<List<CVItem>> tools = Util.mergeToolRequirements(upkeep.getReagents(), upkeep.getTools());
+        List<List<CVItem>> missing = new ArrayList<>();
+        items.stream().filter(g -> chest == null || !Util.containsItems(List.of(g), chest)).forEach(missing::add);
+        List<Wanted> out = new ArrayList<>(firstOfEach(missing));
+        tools.stream().filter(g -> !g.isEmpty() && (chest == null || !Util.containsTools(List.of(g), chest)))
+                .forEach(g -> out.add(new Wanted(g.getFirst().getMat(), 1))); // their amount is wear, not pieces
+        return out.stream().distinct().toList(); // a tool may be listed both as reagent and as tool
+    }
+
+    private static List<Wanted> firstOfEach(List<List<CVItem>> groups) {
+        return groups.stream().filter(g -> !g.isEmpty()).map(List::getFirst)
+                .map(i -> new Wanted(i.getMat(), i.getQty())).toList();
+    }
+
+    /** What the player's towns are short of, by the same rules as the announcements of Civs. */
+    public List<TownNeed> townNeeds(Player player) {
+        if (!ensureCivsReady() || player == null) {
+            return List.of();
+        }
+        return withCivs(() -> {
+            List<TownNeed> out = new ArrayList<>();
+            UUID id = player.getUniqueId();
+            for (Town town : TownManager.getInstance().getTownsForPlayer(id)) {
+                Government government = GovernmentManager.getInstance().getGovernment(town.getGovernmentType());
+                if (government == null || town.getRawPeople().get(id).contains("ally")) {
+                    continue;
+                }
+                GovernmentType rule = government.getGovernmentType();
+                if (rule != GovernmentType.FEUDALISM && town.getPower() < town.getMaxPower() / 3) {
+                    out.add(new TownNeed(town.getName(), TownNeedKind.POWER, town.getPower(), town.getMaxPower()));
+                }
+                if (rule != GovernmentType.FEUDALISM && town.getPopulation() >= town.getHousing()
+                        && !town.getEffects().containsKey(HousingEffect.HOUSING_EXCEPT)) {
+                    out.add(new TownNeed(town.getName(), TownNeedKind.HOUSING, town.getPopulation(),
+                            town.getHousing()));
+                }
+                if (Set.of(GovernmentType.DEMOCRACY, GovernmentType.COOPERATIVE, GovernmentType.DEMOCRATIC_SOCIALISM,
+                        GovernmentType.CAPITALISM).contains(rule) && town.getRawPeople().size() > 1
+                        && !town.getVotes().containsKey(id)) {
+                    out.add(new TownNeed(town.getName(), TownNeedKind.VOTE, 0, 0));
+                }
+            }
+            return out;
+        }, List.of());
     }
 
     private static boolean mayChange(Player player, Region region) {
