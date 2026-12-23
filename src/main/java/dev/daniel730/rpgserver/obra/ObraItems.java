@@ -179,6 +179,26 @@ final class ObraItems {
         };
     }
 
+    static boolean slabOrStair(Material m) {
+        String name = m.name();
+        return name.endsWith("_SLAB") || name.endsWith("_STAIRS");
+    }
+
+    /** Path/ground paving blocks placed by players in the open (safe to replace outside Civs regions/obras). */
+    static boolean paving(Material m) {
+        if (cobble(m) || slabOrStair(m)) {
+            return true;
+        }
+        return switch (m) {
+            case STONE_BRICKS, MOSSY_STONE_BRICKS, CRACKED_STONE_BRICKS, CHISELED_STONE_BRICKS,
+                 COBBLED_DEEPSLATE, DEEPSLATE_BRICKS, CRACKED_DEEPSLATE_BRICKS, DEEPSLATE_TILES,
+                 POLISHED_ANDESITE, POLISHED_DIORITE, POLISHED_GRANITE, POLISHED_DEEPSLATE,
+                 POLISHED_TUFF, TUFF_BRICKS, SMOOTH_STONE, SANDSTONE, SMOOTH_SANDSTONE, CUT_SANDSTONE,
+                 MUD_BRICKS, BRICKS, PACKED_MUD, GRAVEL, COARSE_DIRT, DIRT_PATH -> true;
+            default -> false;
+        };
+    }
+
     /** The ground itself: dirt, rock, sand, ores. Under a building anything else belongs to it. */
     static boolean earth(Material m) {
         return natural(m) && !Tag.LOGS.isTagged(m) && m != Material.MAGMA_BLOCK && m != Material.OBSIDIAN
