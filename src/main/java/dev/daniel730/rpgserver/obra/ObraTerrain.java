@@ -141,6 +141,8 @@ final class ObraTerrain {
             } else if (m == ring && y >= SKY && column.apply(y - 1).isAir()) {
                 y--; // nobody builds up there, and nothing here reaches it
                 continue;
+            } else if (!built && water == Integer.MIN_VALUE && ObraItems.light(m) && ground(column.apply(y - 1))) {
+                break; // one light in the grass does not keep a whole square from being built on
             } else if (!ObraItems.natural(m)) {
                 if (!built && water == Integer.MIN_VALUE && floor(m) && column.apply(y - 1).isOccluding()) {
                     return new Seen(y, y, true, true, false);

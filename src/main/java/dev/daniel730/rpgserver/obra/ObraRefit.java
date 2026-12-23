@@ -40,7 +40,7 @@ import java.util.function.Consumer;
  */
 final class ObraRefit {
 
-    private static final int OVERHEAD = 3; // blocks over the roof where somebody may have put a flag
+    static final int OVERHEAD = 3; // blocks over the roof where somebody may have put a flag
 
     private final RpgServerPlugin plugin;
     private final CivsDesigner designer;
@@ -281,7 +281,7 @@ final class ObraRefit {
         int reach = Math.max(shape.maxX() - shape.minX(), shape.maxZ() - shape.minZ()) / 2 + 3 + ObraTerraform.MARGIN;
         World world = obras.world();
         String site = levelled(work, batch.id);
-        pickUp(batch, world, shape, trip.to);
+        obras.pickUp(batch.player, shape.rect(trip.to), trip.to.y());
         ObraTerrain.scan(plugin, world, work.x, work.z, reach, terrain -> {
             if (terrain == null) {
                 then.accept(null);
@@ -312,28 +312,6 @@ final class ObraRefit {
                 then.accept(null);
             }
         });
-    }
-
-    /** Crafting tables and torches left where the work goes return to whoever ordered it. */
-    private void pickUp(Batch batch, World world, ObraShape shape, Spot to) {
-        ObraShape.Rect r = shape.rect(to);
-        List<ItemStack> found = new ArrayList<>();
-        for (int x = r.minX(); x <= r.maxX(); x++) {
-            for (int z = r.minZ(); z <= r.maxZ(); z++) {
-                for (int y = world.getHighestBlockYAt(x, z); y >= to.y() - ObraTerraform.MAX_SPREAD; y--) {
-                    Block block = world.getBlockAt(x, y, z);
-                    if (ObraItems.loose(block.getType())) {
-                        found.add(new ItemStack(block.getType()));
-                        block.setType(Material.AIR, false);
-                    } else if (block.getType().isOccluding()) {
-                        break;
-                    }
-                }
-            }
-        }
-        if (!found.isEmpty()) {
-            designer.give(batch.player, found);
-        }
     }
 
     private void up(Work work, Trip trip, ObraModel model, Runnable then) {
