@@ -33,6 +33,9 @@ public final class HudMessageService implements Listener {
 
     /** Shows the text for a moment. Calling again replaces it and starts the time over. */
     public void show(Player player, Component text) {
+        if (plugin.getQaRecorder() != null) {
+            plugin.getQaRecorder().notice(player, text);
+        }
         Message last = messages.get(player.getUniqueId());
         BossBar bar;
         if (last == null) {

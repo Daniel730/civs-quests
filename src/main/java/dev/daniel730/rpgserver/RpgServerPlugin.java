@@ -40,6 +40,7 @@ import dev.daniel730.rpgserver.listener.RpgTutorialBridgeListener;
 import dev.daniel730.rpgserver.listener.SkillTreeListener;
 import dev.daniel730.rpgserver.progression.PathTraitService;
 import dev.daniel730.rpgserver.progression.RebirthService;
+import dev.daniel730.rpgserver.qa.QaRecorder;
 import dev.daniel730.rpgserver.quest.HuntSpawnService;
 import dev.daniel730.rpgserver.quest.LootTableService;
 import dev.daniel730.rpgserver.listener.CivsIntegrationLifecycleListener;
@@ -135,6 +136,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private WildVillageService wildVillageService;
     private FoodService foodService;
     private MonsterZones monsterZones;
+    private QaRecorder qaRecorder;
 
     private CivsQuestListener civsQuestListener;
     private CivsInternalSkillListener civsInternalSkillListener;
@@ -352,6 +354,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         errorReportingManager = new ErrorReportingManager(this);
         errorReportingManager.enable(new ErrorReportingConfig(getConfig()));
 
+        qaRecorder = new QaRecorder(this);
+        qaRecorder.start();
+
         int autosaveMinutes = pluginConfig.getAutosaveMinutes();
         long autosaveTicks = autosaveMinutes * 60L * 20L;
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, profileManager::saveDirtyProfiles, autosaveTicks, autosaveTicks);
@@ -377,6 +382,9 @@ public final class RpgServerPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (qaRecorder != null) {
+            qaRecorder.stop();
+        }
         if (weaponSheathService != null) {
             weaponSheathService.stop();
         }
@@ -650,6 +658,11 @@ public final class RpgServerPlugin extends JavaPlugin {
 
     public QuestManager getQuestManager() {
         return questManager;
+    }
+
+    /** Null while the plugin is starting. */
+    public QaRecorder getQaRecorder() {
+        return qaRecorder;
     }
 
     public PlayerHubService getPlayerHubService() {
