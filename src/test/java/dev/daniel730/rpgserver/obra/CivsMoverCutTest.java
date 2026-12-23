@@ -6,6 +6,7 @@ import org.bukkit.Material;
 import org.junit.Test;
 
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
@@ -66,5 +67,15 @@ public class CivsMoverCutTest {
         assertTrue(ObraItems.worked(Material.STRIPPED_OAK_LOG));
         assertTrue(ObraItems.worked(Material.SPRUCE_WOOD));
         assertFalse(ObraItems.worked(Material.SPRUCE_LOG));
+    }
+
+    @Test
+    public void theGroundIsNotedAsItIsToday() {
+        Pos slope = new Pos(0, 70, 0);
+        Pos wall = new Pos(1, 70, 0);
+        Pos built = new Pos(2, 70, 0);
+        Map<Pos, String> now = CivsMover.today(Map.of(slope, "air", wall, "air", built, "air"), Set.of(wall),
+                p -> p.equals(built) ? null : "dirt");
+        assertEquals(Map.of(slope, "dirt", wall, "air", built, "air"), now);
     }
 }

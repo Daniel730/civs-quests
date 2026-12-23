@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -389,6 +390,7 @@ final class CivsMover {
                     builder.saveInstance(move.to.site() + LEVELLED, ground);
                 }
                 builder.saveInstance(move.to.site(), model);
+                keepGround(world, move.from.site() + LEVELLED, going);
             } catch (IOException e) {
                 release.run();
                 leave(job, e.getMessage(), done);
@@ -424,6 +426,32 @@ final class CivsMover {
                 builder.build(move.to.site() + LEVELLED, ground, 0, world, pace(), aside, then);
             }
         });
+    }
+
+    /** Notes how the ground looks today, such as a slope made later, so that a building that returns finds it again. */
+    private void keepGround(World world, String site, Set<Pos> going) throws IOException {
+        ObraModel ground = builder.instance(site);
+        if (ground == null) {
+            return;
+        }
+        Map<Pos, String> now = today(ground.blocks(), going, p -> {
+            Block b = world.getBlockAt(p.x(), p.y(), p.z());
+            return builder.free(b) ? b.getBlockData().getAsString().substring(10) : null; // without "minecraft:"
+        });
+        if (!now.equals(ground.blocks())) {
+            builder.saveInstance(site, ObraGrid.model(List.of(now)));
+            builder.forget(site);
+        }
+    }
+
+    /** {@code ground} with what {@code world} has there now; it gives null for what players built. */
+    static Map<Pos, String> today(Map<Pos, String> ground, Set<Pos> going, Function<Pos, String> world) {
+        Map<Pos, String> now = new LinkedHashMap<>(ground);
+        now.replaceAll((p, was) -> {
+            String is = going.contains(p) ? null : world.apply(p);
+            return is == null ? was : is;
+        });
+        return now;
     }
 
     private Set<Pos> going(Job job, ObraModel model) {
