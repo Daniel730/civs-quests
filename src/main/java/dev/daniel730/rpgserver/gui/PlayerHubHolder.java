@@ -1,5 +1,6 @@
 package dev.daniel730.rpgserver.gui;
 
+import dev.daniel730.rpgserver.village.VillageTask;
 import org.bukkit.Location;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -9,6 +10,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -21,7 +23,7 @@ public final class PlayerHubHolder implements InventoryHolder {
     public static final int FOOTER_SYNC_SLOT = 51;
     public static final int FOOTER_CLOSE_SLOT = 53;
 
-    public static final int[] TAB_SLOTS = {0, 2, 4, 6, 8};
+    public static final int[] TAB_SLOTS = {1, 2, 3, 5, 6, 7};
 
     private Inventory inventory;
     private HubTab activeTab = HubTab.INICIO;
@@ -31,6 +33,10 @@ public final class PlayerHubHolder implements InventoryHolder {
     private final Map<Integer, HubClick> slotActions = new HashMap<>();
     private final Map<Integer, Location> teleportTargets = new HashMap<>();
     private final Set<Integer> exactTargets = new HashSet<>();
+    private final Map<Integer, String> trackCommands = new HashMap<>();
+    /** What was waiting in the player's villages when last looked at, or null. */
+    private List<VillageTask> villageTasks;
+    private int taskPage;
 
     public void setInventory(Inventory inventory) {
         this.inventory = inventory;
@@ -53,6 +59,7 @@ public final class PlayerHubHolder implements InventoryHolder {
         screen = HubScreen.TAB;
         activeTab = tab;
         selectedPathQuestId = null;
+        taskPage = 0;
     }
 
     public String getSelectedPathQuestId() {
@@ -88,6 +95,32 @@ public final class PlayerHubHolder implements InventoryHolder {
         slotActions.clear();
         teleportTargets.clear();
         exactTargets.clear();
+        trackCommands.clear();
+    }
+
+    /** Command that guides the player to the place in the slot, run by a right click. */
+    public void mapTrack(int slot, String command) {
+        trackCommands.put(slot, command);
+    }
+
+    public String getTrackCommand(int slot) {
+        return trackCommands.get(slot);
+    }
+
+    public List<VillageTask> getVillageTasks() {
+        return villageTasks;
+    }
+
+    public void setVillageTasks(List<VillageTask> villageTasks) {
+        this.villageTasks = villageTasks;
+    }
+
+    public int getTaskPage() {
+        return taskPage;
+    }
+
+    public void setTaskPage(int taskPage) {
+        this.taskPage = taskPage;
     }
 
     public void mapTeleport(int slot, Location target, boolean exact) {
@@ -130,9 +163,10 @@ public final class PlayerHubHolder implements InventoryHolder {
     public enum HubTab {
         INICIO("Início", 0),
         CIVS("Civs", 1),
-        RPG("RPG", 2),
-        CONFIG("Config", 3),
-        QUESTS("Quests", 4);
+        AVISOS("Avisos", 2),
+        RPG("RPG", 3),
+        CONFIG("Config", 4),
+        QUESTS("Quests", 5);
 
         private final String label;
         private final int index;
@@ -183,7 +217,8 @@ public final class PlayerHubHolder implements InventoryHolder {
         ACCEPT_PATH,
         OPEN_REBIRTH,
         TELEPORT_LOCATION,
-        WARP
+        WARP,
+        TASK_PAGE
     }
 
     public record HubClick(HubAction action, String payload) {
@@ -229,6 +264,10 @@ public final class PlayerHubHolder implements InventoryHolder {
 
         public static HubClick teleport(String label) {
             return new HubClick(HubAction.TELEPORT_LOCATION, label);
+        }
+
+        public static HubClick taskPage(int page) {
+            return new HubClick(HubAction.TASK_PAGE, String.valueOf(page));
         }
 
         public static HubClick warp(String warpName) {

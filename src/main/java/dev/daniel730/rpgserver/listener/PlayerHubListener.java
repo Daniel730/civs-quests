@@ -107,6 +107,13 @@ public final class PlayerHubListener implements Listener {
         }
 
         int slot = event.getRawSlot();
+        String track = event.isRightClick() ? holder.getTrackCommand(slot) : null;
+        if (track != null) {
+            plugin.getQuestFeedbackService().playJournalClick(player);
+            player.closeInventory();
+            player.performCommand(track);
+            return;
+        }
         PlayerHubHolder.HubClick click = holder.getAction(slot);
         if (click == null) {
             PlayerHubHolder.HubTab tab = PlayerHubHolder.HubTab.fromTabSlot(slot);
@@ -138,6 +145,10 @@ public final class PlayerHubListener implements Listener {
                     PlayerHubHolder.HubScreen screen = PlayerHubHolder.HubScreen.valueOf(click.payload());
                     holder.pushScreen(screen);
                 }
+                PlayerHubGui.render(plugin, player, holder);
+            }
+            case TASK_PAGE -> {
+                holder.setTaskPage(Integer.parseInt(click.payload()));
                 PlayerHubGui.render(plugin, player, holder);
             }
             case BACK -> {

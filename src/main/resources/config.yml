@@ -406,6 +406,7 @@ messages:
     tabs:
       inicio: "Início"
       civs: "Vila"
+      avisos: "Avisos"
       rpg: "Caminho"
       config: "Config"
       quests: "Quests"

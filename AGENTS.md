@@ -14,6 +14,7 @@ Paper plugin powering the **Taverna dos Amigos** RPG layer: quests, progression,
 - `tracker/`: `/rastrear` ground trail and HUD. Put `WaypointTrackerService.trackButton(...)` on any message about a place, with the exact place even when the text is vague (players could not find a rounded spot).
 - `obra/`: kingdom works, ready-made Civs houses (`CivsHouse`, `CivsRelief`, `CivsLook`, `CivsArchitect`), palette swapping, dragon balls.
 - Civs blueprints (`/plantas`): the store is Civs' own per-player stash (`blueprints` menu); `CivsHook.storedBlueprints` / `takeStoredBlueprint` let the ready-made buildings use them from there.
+- `village/`: the "Avisos" tab of the hub (`/avisos`) lists what waits to be done in the player's villages (stopped farms, missing blocks, power, housing, deliveries). New reminders about a village belong there, not in the chat.
 - `storage/`: `/baus` keeps village chests sorted. Chests of shops and producing buildings are never touched; every move is journaled first, and code that moves chests must call `VillageStorageService.chestsMoved(...)`. `VillageCrafting` lets the town's crafting tables use those chests through the recipe book and gives back what is not used.
 - `food/` & `hud/`: Valheim-style meals, layered hearts (`HeartStackService` with optional `coracoes.zip` pack), HUD composer.
 - `light/`: per-player `/leve` mode for weak PCs.

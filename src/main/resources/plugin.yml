@@ -56,6 +56,10 @@ commands:
     description: Suas plantas do Civs, guardadas fora do inventário
     usage: /plantas [guardar]
     aliases: [planta]
+  avisos:
+    description: Tudo o que há para fazer na sua vila
+    usage: /avisos
+    aliases: [notificacoes, pendencias]
   baus:
     description: Baús da vila que se arrumam sozinhos
     usage: /baus [ligar|desligar|agora|privado|casa]

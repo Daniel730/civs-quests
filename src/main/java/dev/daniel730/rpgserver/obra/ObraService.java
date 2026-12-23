@@ -193,6 +193,53 @@ public final class ObraService {
         return points;
     }
 
+    /** A building whose open stage still needs deliveries. */
+    public record WorkTask(String town, String name, Material icon, Location location, String stage,
+                           List<Component> missing) {
+    }
+
+    /** What the town still has to build to finish the ring it is filling. */
+    public record RingTask(String town, int ring, List<String> missing) {
+    }
+
+    /** Buildings of the player's towns that wait for deliveries. */
+    public List<WorkTask> openWorks(Player player) {
+        List<WorkTask> out = new ArrayList<>();
+        for (String town : townsOf(player)) {
+            for (Work work : state.works(town)) {
+                ObraDefinition obra = obra(work.id);
+                Stage stage = obra == null ? null : openStage(work, obra);
+                if (stage == null) {
+                    continue;
+                }
+                List<Component> missing = new ArrayList<>();
+                stage.needs().keySet().stream().filter(key -> stage.missing(key, work.paid) > 0)
+                        .forEach(key -> missing.add(ObraItems.name(key)
+                                .append(Component.text(": " + stage.missing(key, work.paid)))));
+                out.add(new WorkTask(town, obra.name(), obra.icon(), isPlacedAt(work)
+                        ? new Location(world(), work.x + 0.5, work.y, work.z + 0.5) : null, stage.name(), missing));
+            }
+        }
+        return out;
+    }
+
+    /** The ring each of the player's towns is filling, for those that have one to finish. */
+    public List<RingTask> unfinishedRings(Player player) {
+        List<RingTask> out = new ArrayList<>();
+        for (String town : townsOf(player)) {
+            int ring = currentRing(town);
+            if (ring > 0) {
+                out.add(new RingTask(town, ring, missing(town, ring)));
+            }
+        }
+        return out;
+    }
+
+    private List<String> townsOf(Player player) {
+        return !enabled() || world() == null || state == null ? List.of() : towns().stream()
+                .filter(t -> t.members().contains(player.getUniqueId())).map(TownSnapshot::name).toList();
+    }
+
     boolean enabled() {
         return task != null;
     }

@@ -72,6 +72,7 @@ public final class PluginConfig {
     private final String hubAlreadyHave;
     private final String hubTabInicio;
     private final String hubTabCivs;
+    private final String hubTabAvisos;
     private final String hubTabRpg;
     private final String hubTabConfig;
     private final String hubTabQuests;
@@ -321,6 +322,7 @@ public final class PluginConfig {
                 "<gray>Você já possui a Central do Reino.</gray> <yellow>/rpg hub</yellow> <gray>para abrir.</gray>");
         this.hubTabInicio = config.getString("messages.player-hub.tabs.inicio", "Início");
         this.hubTabCivs = config.getString("messages.player-hub.tabs.civs", "Vila");
+        this.hubTabAvisos = config.getString("messages.player-hub.tabs.avisos", "Avisos");
         this.hubTabRpg = config.getString("messages.player-hub.tabs.rpg", "Caminho");
         this.hubTabConfig = config.getString("messages.player-hub.tabs.config", "Config");
         this.hubTabQuests = config.getString("messages.player-hub.tabs.quests", "Quests");
@@ -821,6 +823,10 @@ public final class PluginConfig {
 
     public String getHubTabCivs() {
         return hubTabCivs;
+    }
+
+    public String getHubTabAvisos() {
+        return hubTabAvisos;
     }
 
     public String getHubTabRpg() {

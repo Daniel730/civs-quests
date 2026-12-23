@@ -5,6 +5,7 @@ import org.junit.Test;
 import java.util.HashSet;
 import java.util.Set;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 public class PlayerHubLayoutTest {
@@ -24,10 +25,28 @@ public class PlayerHubLayoutTest {
     public void allHubTabsStayInsideBorderWithUniqueSlots() {
         assertValidInnerLayout("INICIO", PlayerHubGui.INICIO_SLOTS);
         assertValidInnerLayout("CIVS", PlayerHubGui.CIVS_SLOTS);
+        int[] tasks = java.util.stream.IntStream.concat(java.util.Arrays.stream(PlayerHubGui.TASK_SLOTS),
+                java.util.Arrays.stream(PlayerHubGui.TASK_NAV_SLOTS)).toArray();
+        assertValidInnerLayout("AVISOS", tasks);
         assertValidInnerLayout("RPG", PlayerHubGui.RPG_SLOTS);
         assertValidInnerLayout("CONFIG", PlayerHubGui.CONFIG_SLOTS);
         assertValidInnerLayout("QUESTS", PlayerHubGui.INNER_QUEST_SLOTS);
         assertValidInnerLayout("QUEST_TREE", PlayerHubGui.QUEST_TREE_SLOTS);
+    }
+
+    @Test
+    public void everyTabHasItsOwnSlot() {
+        assertEquals(PlayerHubHolder.HubTab.values().length, PlayerHubHolder.TAB_SLOTS.length);
+        for (PlayerHubHolder.HubTab tab : PlayerHubHolder.HubTab.values()) {
+            assertEquals(tab, PlayerHubHolder.HubTab.fromTabSlot(tab.getTabSlot()));
+        }
+    }
+
+    @Test
+    public void tasksAreSplitIntoPages() {
+        assertEquals(1, PlayerHubGui.pages(0));
+        assertEquals(1, PlayerHubGui.pages(21));
+        assertEquals(2, PlayerHubGui.pages(22));
     }
 
     @Test
