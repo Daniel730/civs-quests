@@ -29,6 +29,7 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -269,15 +270,31 @@ public final class VillageStorageService implements Listener {
     }
 
     /**
-     * Chests a crafting table may use for the player: the ones that keep the things of the town and, where it lets
-     * them be tidied, the ones that send there.
+     * Chests a crafting table or /pegar may use for the player: the ones that keep the things of the town and, where
+     * it lets them be tidied, the ones that send there.
      */
-    List<Found> chestsToCraftWith(Player player, StorageTown town) {
+    List<Found> chestsToTakeFrom(Player player, StorageTown town) {
         List<Found> all = chests.in(town);
         Set<String> homes = sendingHomes(all);
         return all.stream().filter(f -> !f.isPrivate() && f.spot().access().contains(player.getUniqueId())
                 && (f.isShelf() || f.spot().place() == ChestPlace.WAREHOUSE_DOOR
                 || towns.contains(town.name()) && gives(f, homes))).toList();
+    }
+
+    /** Returns how many were not there. {@code from} gets the chests that gave something. */
+    int takeFrom(List<Chest> chests, ItemStack kind, int amount, Set<Block> from) {
+        int left = amount;
+        for (Chest chest : chests) {
+            ItemStack[] contents = VillageCrafting.copy(chest.getBlockInventory().getContents());
+            int before = left;
+            left = VillageCrafting.take(contents, kind, left);
+            if (left < before) {
+                chest.getBlockInventory().setContents(contents);
+                from.add(chest.getBlock());
+                plugin.getCivsHook().chestChanged(chest.getBlock());
+            }
+        }
+        return left;
     }
 
     /** Runs with every warehouse of the town loaded, so that a chest is not filled for want of seeing another. */
@@ -360,6 +377,7 @@ public final class VillageStorageService implements Listener {
                 + " baús§7, os da sede e os soltos pela vila.");
         player.sendMessage("§7Lojas, produção, casas e baús privados ficam como estão.");
         player.sendMessage("§7As bancadas de trabalho da vila também usam estes baús: clique na receita no livro.");
+        player.sendMessage(button("Pegar itens daqui", "/pegar", "Direto para a mochila, sem ir até o armazém"));
         if (!isOwner(player, town)) {
             return;
         }
@@ -484,7 +502,8 @@ public final class VillageStorageService implements Listener {
                 + "esvaziar já." : "§eOs baús desta casa voltam a ficar como você deixar.");
     }
 
-    private StorageTown townOf(Player player) {
+    /** The town the player is in; says so when there is none. */
+    StorageTown townOf(Player player) {
         StorageTown town = plugin.getCivsHook().storageTown(
                 plugin.getCivsHook().townNameAt(player.getLocation()));
         if (town == null) {

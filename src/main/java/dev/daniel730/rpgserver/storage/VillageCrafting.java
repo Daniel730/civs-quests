@@ -78,7 +78,7 @@ public final class VillageCrafting implements Listener {
         }
         tables.put(player.getUniqueId(),
                 new Table(player, grid, town.name(), new CraftLoan<>(), new LinkedHashSet<>()));
-        if (event.titleOverride() == null && !storage.chestsToCraftWith(player, town).isEmpty()) {
+        if (event.titleOverride() == null && !storage.chestsToTakeFrom(player, town).isEmpty()) {
             event.titleOverride(Component.text("Bancada + baús da vila"));
         }
         storage.withWarehouses(town, () -> { }); // so that they are there by the first click
@@ -152,7 +152,7 @@ public final class VillageCrafting implements Listener {
                 .filter(VillageCrafting::isThere).mapToInt(ItemStack::getAmount).min().orElse(0) : 0;
         giveBack(table);
 
-        List<Chest> chests = storage.chestsToCraftWith(player, town).stream()
+        List<Chest> chests = storage.chestsToTakeFrom(player, town).stream()
                 .flatMap(f -> f.blocks().stream()).map(b -> (Chest) b.getState(false)).toList();
         Map<ItemStack, Integer> own = new LinkedHashMap<>();
         add(own, grid.getMatrix());
@@ -196,7 +196,7 @@ public final class VillageCrafting implements Listener {
             return true;
         }
         player.getInventory().setStorageContents(pockets.getContents());
-        missing.forEach((kind, amount) -> takeFrom(chests, kind, amount, table.from()));
+        missing.forEach((kind, amount) -> storage.takeFrom(chests, kind, amount, table.from()));
         grid.setMatrix(matrix);
         table.loan().lay(missing, count(matrix));
         if (!missing.isEmpty()) {
@@ -228,20 +228,6 @@ public final class VillageCrafting implements Listener {
         }
         table.loan().clear();
         table.from().clear();
-    }
-
-    private void takeFrom(List<Chest> chests, ItemStack kind, int amount, Set<Block> from) {
-        int left = amount;
-        for (Chest chest : chests) {
-            ItemStack[] contents = copy(chest.getBlockInventory().getContents());
-            int before = left;
-            left = take(contents, kind, left);
-            if (left < before) {
-                chest.getBlockInventory().setContents(contents);
-                from.add(chest.getBlock());
-                plugin.getCivsHook().chestChanged(chest.getBlock());
-            }
-        }
     }
 
     // ---- items ----------------------------------------------------------------
@@ -289,7 +275,7 @@ public final class VillageCrafting implements Listener {
         return out;
     }
 
-    private static void add(Map<ItemStack, Integer> to, ItemStack[] stacks) {
+    static void add(Map<ItemStack, Integer> to, ItemStack[] stacks) {
         for (ItemStack stack : stacks) {
             if (isThere(stack)) {
                 to.merge(stack.asOne(), stack.getAmount(), Integer::sum);
@@ -298,7 +284,7 @@ public final class VillageCrafting implements Listener {
     }
 
     /** Returns how many were not there. */
-    private static int take(ItemStack[] stacks, ItemStack kind, int amount) {
+    static int take(ItemStack[] stacks, ItemStack kind, int amount) {
         int left = amount;
         for (int i = 0; i < stacks.length && left > 0; i++) {
             if (isThere(stacks[i]) && stacks[i].isSimilar(kind)) {
@@ -310,11 +296,11 @@ public final class VillageCrafting implements Listener {
         return left;
     }
 
-    private static ItemStack[] copy(ItemStack[] stacks) {
+    static ItemStack[] copy(ItemStack[] stacks) {
         return Arrays.stream(stacks).map(s -> isThere(s) ? s.clone() : null).toArray(ItemStack[]::new);
     }
 
-    private static boolean isThere(ItemStack stack) {
+    static boolean isThere(ItemStack stack) {
         return stack != null && !stack.isEmpty();
     }
 }
