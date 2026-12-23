@@ -298,7 +298,7 @@ public final class QaRecorder implements Listener {
         }
         JsonObject line = line(player, "click");
         line.addProperty("title", plain(event.getView().title()));
-        line.addProperty("item", plain(item.effectiveName()));
+        line.addProperty("item", name(item));
         line.addProperty("slot", event.getRawSlot());
         if (event.getClickedInventory() != event.getView().getTopInventory()) {
             line.addProperty("own", true);
@@ -362,7 +362,7 @@ public final class QaRecorder implements Listener {
         line.addProperty("thing", thing);
         line.addProperty("at", at(block.getLocation()));
         ItemStack hand = player.getInventory().getItemInMainHand();
-        line.addProperty("hand", hand.isEmpty() ? "nada" : plain(hand.effectiveName()));
+        line.addProperty("hand", hand.isEmpty() ? "nada" : name(hand));
         journal.add(line);
     }
 
@@ -456,6 +456,12 @@ public final class QaRecorder implements Listener {
 
     private static String at(Location at) {
         return at.getWorld().getName() + " " + at.getBlockX() + " " + at.getBlockY() + " " + at.getBlockZ();
+    }
+
+    /** Menus often blank the name of their decoration. */
+    private static String name(ItemStack item) {
+        String shown = plain(item.effectiveName()).strip();
+        return shown.isEmpty() ? item.getType().getKey().getKey() : shown;
     }
 
     private static String plain(Component text) {

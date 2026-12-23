@@ -13,7 +13,7 @@ import argparse, collections, datetime as dt, glob, gzip, json, os, re, sys
 UTC = dt.timezone.utc
 LOG = re.compile(r"^\[(\d\d):(\d\d):(\d\d)\] \[([^\]]*)/(INFO|WARN|ERROR|FATAL)\]: (.*)")
 NAME = r"([A-Za-z0-9_]{2,16})"
-SECRET = re.compile(r"^(/\S*?:?(?:login|l|log|register|reg|unregister|unreg|changepass\w*|changepw|cp|email|totp|2fa|"
+SECRET = re.compile(r"^(/(?:\S*:)?(?:login|l|log|register|reg|unregister|unreg|changepass\w*|changepw|cp|email|totp|2fa|"
                     r"msg|w|m|t|pm|tell|whisper|r|reply|e?msg|mail|tm|teammsg))\s+.*", re.I)
 IP = re.compile(r"/?\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
 DENIED = re.compile(r"não (?:pode|podes|consegue|tem|tens|há|foi|é poss[ií]vel|cabe|existe)|sem permiss|permission|"

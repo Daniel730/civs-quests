@@ -46,6 +46,8 @@ class Reading(unittest.TestCase):
     def test_log_hides_passwords_and_addresses(self):
         self.assertEqual("/login [oculto]", qa.log_event("INFO", "bruna issued server command: /login abc")["text"])
         self.assertEqual("/msg [oculto]", qa.log_event("INFO", "bruna issued server command: /msg dan oi")["text"])
+        self.assertEqual("/essentials:r [oculto]", qa.log_event("INFO", "bruna issued server command: /essentials:r oi")["text"])
+        self.assertEqual("/pegar pedra", qa.log_event("INFO", "bruna issued server command: /pegar pedra")["text"])
         joined = qa.log_event("INFO", "bruna[/10.0.0.1:5] logged in with entity id 3 at ([minecraft:overworld]1.5, 64.0, -2.5)")
         self.assertEqual({"p": "bruna", "k": "join", "at": "1 64 -2"}, joined)
 
