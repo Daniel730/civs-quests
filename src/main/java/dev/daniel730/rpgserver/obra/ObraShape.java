@@ -201,17 +201,41 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
             for (int z = cz - radius; z <= cz + radius; z += 3) {
                 int dx = cx - x;
                 int dz = cz - z;
-                int turns = Math.abs(dx) > Math.abs(dz) ? dx > 0 ? 1 : 3 : dz > 0 ? 2 : 0;
-                Rect r = rect(new Spot(x, 0, z, turns)).grow(1);
-                int far = Math.max(Math.max(cx - r.minX, r.maxX - cx), Math.max(cz - r.minZ, r.maxZ - cz));
-                if (far > radius || terrain.takenIn(r.minX, r.minZ, r.maxX, r.maxZ) > 0 || terrain.heldIn(r)) {
-                    continue;
+                int centerTurns = Math.abs(dx) > Math.abs(dz) ? dx > 0 ? 1 : 3 : dz > 0 ? 2 : 0;
+                Candidate bestAt = null;
+                for (int turns = 0; turns < 4; turns++) {
+                    Rect r = rect(new Spot(x, 0, z, turns)).grow(1);
+                    int far = Math.max(Math.max(cx - r.minX, r.maxX - cx), Math.max(cz - r.minZ, r.maxZ - cz));
+                    if (far > radius || terrain.takenIn(r.minX, r.minZ, r.maxX, r.maxZ) > 0 || terrain.heldIn(r)) {
+                        continue;
+                    }
+                    ObraTerrain.Fit fit = terrain.fit(r.minX, r.minZ, r.maxX, r.maxZ);
+                    if (fit.spread() > tolerance) {
+                        continue;
+                    }
+                    int[] front = ObraGrid.STEP[turns];
+                    int fxBase = (r.minX + r.maxX) / 2 + front[0] * ((r.maxX - r.minX) / 2);
+                    int fzBase = (r.minZ + r.maxZ) / 2 + front[1] * ((r.maxZ - r.minZ) / 2);
+                    double turnPenalty = turns == centerTurns ? 0.0 : 1.0;
+                    for (int d = 1; d <= 5; d++) {
+                        if (terrain.road(fxBase + front[0] * d, fzBase + front[1] * d)) {
+                            turnPenalty -= 5.0;
+                            break;
+                        }
+                    }
+                    int frontY = Math.max(terrain.surface(fxBase + front[0] * 2, fzBase + front[1] * 2),
+                            terrain.surface(fxBase + front[0] * 3, fzBase + front[1] * 3));
+                    if (frontY > fit.level() + 2) {
+                        turnPenalty += (frontY - fit.level() - 2) * 3.0;
+                    }
+                    double score = fit.spread() * 4 + fit.water() * 0.3 + Math.hypot(dx, dz) * 0.15
+                            + (border == 0 ? 0 : onBorder(r, cx, cz, border)) + turnPenalty;
+                    if (bestAt == null || score < bestAt.score) {
+                        bestAt = new Candidate(new Spot(x, fit.level() + 1, z, turns), score);
+                    }
                 }
-                ObraTerrain.Fit fit = terrain.fit(r.minX, r.minZ, r.maxX, r.maxZ);
-                if (fit.spread() <= tolerance) {
-                    found.add(new Candidate(new Spot(x, fit.level() + 1, z, turns),
-                            fit.spread() * 4 + fit.water() * 0.3 + Math.hypot(dx, dz) * 0.15
-                                    + (border == 0 ? 0 : onBorder(r, cx, cz, border))));
+                if (bestAt != null) {
+                    found.add(bestAt);
                 }
             }
         }
