@@ -1775,6 +1775,13 @@ public final class ObraService {
         return (ObraItems.natural(b.getType()) || builder.step(b)) && free(b);
     }
 
+    /** Takes the drawing of a town plan off the ground that the player sees. */
+    void hidePlan(Player player) {
+        if (designer != null && designer.enabled()) {
+            designer.planner().hide(player);
+        }
+    }
+
     /** No building stands there. */
     boolean free(Block b) {
         return built(b) == null && (designer == null || designer.built(b) == null);
@@ -2064,6 +2071,7 @@ public final class ObraService {
             return;
         }
         player.closeInventory();
+        hidePlan(player);
         try {
             instance(work, obra, model -> {
                 if (model == null || !player.isOnline() || !player.getWorld().equals(world)) {
@@ -2080,6 +2088,7 @@ public final class ObraService {
                     previewing.remove(player.getUniqueId());
                     if (player.isOnline() && player.getWorld().equals(world)) {
                         ObraPlacement.restore(player, ghost.keySet());
+                        ObraPlacement.restoreLater(plugin, player, ghost.keySet());
                     }
                 }, PREVIEW_TICKS);
             });

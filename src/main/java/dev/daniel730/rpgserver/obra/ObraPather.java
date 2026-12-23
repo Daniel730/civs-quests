@@ -56,8 +56,12 @@ final class ObraPather {
     record Point(int x, int z) {
     }
 
-    /** Resolved building entrance: free doorstep column, expected ground height under the door, and outward unit step. */
-    record Entrance(Point at, int groundY, int dirX, int dirZ) {
+    /** Resolved building entrance: free doorstep column, expected ground height under the door, outward unit step, and the door itself or null. */
+    record Entrance(Point at, int groundY, int dirX, int dirZ, Pos door) {
+        Entrance(Point at, int groundY, int dirX, int dirZ) {
+            this(at, groundY, dirX, dirZ, null);
+        }
+
     }
 
     record Route(List<Point> points, int[] heights, boolean[] bridge) {
@@ -199,7 +203,7 @@ final class ObraPather {
                     break;
                 }
             }
-            return new Entrance(at, door.y() - 1, step[0], step[1]);
+            return new Entrance(at, door.y() - 1, step[0], step[1], door);
         }
         int baseX = switch (defSide) {
             case 1 -> maxX + 1;
@@ -996,6 +1000,10 @@ final class ObraPather {
 
     private static final Map<Style, String> STEPS = Map.of(Style.VILLAGE, "spruce_stairs", Style.STONE,
             "stone_brick_stairs", Style.DESERT, "sandstone_stairs");
+
+    static boolean railing(String state) {
+        return RAIL_OR_PILLAR.contains(ObraGrid.name(state));
+    }
 
     static boolean step(String state) {
         return STEPS.containsValue(ObraGrid.name(state));

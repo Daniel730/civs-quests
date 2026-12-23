@@ -347,6 +347,8 @@ final class ObraMenu {
             designer.planner().undo(player, town);
         } else if (word.equalsIgnoreCase("caminhos")) {
             designer.planner().roads(player, town);
+        } else if (word.equalsIgnoreCase("esconder")) {
+            designer.planner().hide(player);
         } else if (word.equalsIgnoreCase("plano") && plan != null) {
             openPlan(player, plan);
         } else {
