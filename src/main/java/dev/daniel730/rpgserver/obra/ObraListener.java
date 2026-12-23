@@ -298,6 +298,18 @@ public final class ObraListener implements Listener, TabExecutor {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length > 0 && sender instanceof Player player && args[0].equalsIgnoreCase("pular")) {
+            if (!service.cinematic().skip(player)) {
+                player.sendMessage("§eNenhuma cinemática em andamento.");
+            }
+            return true;
+        }
+        if (args.length > 0 && sender instanceof Player player && args[0].equalsIgnoreCase("cinematica")) {
+            boolean on = service.cinematic().toggleEnabled(player);
+            player.sendMessage(on ? "§a🎬 Cinemáticas de conclusão ativadas."
+                    : "§7🎬 Cinemáticas de conclusão desativadas.");
+            return true;
+        }
         if (args.length > 0 && sender instanceof Player player && args[0].equalsIgnoreCase("cancelar")) {
             if (!service.abandonPlacement(player)) {
                 player.sendMessage("§eVocê não está posicionando nenhuma construção.");
@@ -480,9 +492,9 @@ public final class ObraListener implements Listener, TabExecutor {
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         boolean admin = sender.hasPermission("rpg.admin");
         List<String> options = switch (args.length) {
-            case 1 -> Stream.of("mestre", "caminhos", "cancelar", "spec", "pos", "pequenas", "modelos", "reorganizar", "caixa", "desmontar", "admin")
+            case 1 -> Stream.of("mestre", "caminhos", "cancelar", "spec", "pos", "pular", "cinematica", "pequenas", "modelos", "reorganizar", "caixa", "desmontar", "admin")
                     .filter(o -> o.equals("mestre") || o.equals("caminhos") || o.equals("cancelar")
-                            || o.equals("spec") || o.equals("pos")
+                            || o.equals("spec") || o.equals("pos") || o.equals("pular") || o.equals("cinematica")
                             || (o.equals("admin") ? admin : designer.enabled())).toList();
             case 2 -> args[0].equalsIgnoreCase("caminhos") ? List.of("conectar", "desfazer", "auto")
                     : args[0].equalsIgnoreCase("reorganizar") ? List.of("plano", "caminhos", "desfazer")
