@@ -31,7 +31,7 @@ public class ObraTerraformTest {
     }
 
     @Test
-    public void slopedHillLevelsFootprintAndBlendsApronOneToOne() {
+    public void slopedHillLevelsFootprintAndBlendsApron() {
         ObraTerrain terrain = new ObraTerrain(-12, -12, 25);
         for (int x = -12; x <= 12; x++) {
             for (int z = -12; z <= 12; z++) {
@@ -54,7 +54,7 @@ public class ObraTerraformTest {
         assertEquals(Integer.valueOf(64), plan.targetHeights().get(ObraTerraform.columnKey(2, 0)));
         assertEquals(Integer.valueOf(64), plan.targetHeights().get(ObraTerraform.columnKey(-2, 0)));
 
-        // Every apron column at distance d satisfies |targetY - 64| <= d
+        // The apron climbs at most two blocks for each step, and never above the hill
         for (Map.Entry<Long, Integer> e : plan.targetHeights().entrySet()) {
             int x = ObraTerraform.columnX(e.getKey());
             int z = ObraTerraform.columnZ(e.getKey());
@@ -62,13 +62,28 @@ public class ObraTerraformTest {
             int dz = Math.max(0, Math.max(footprint.minZ() - z, z - footprint.maxZ()));
             int d = Math.max(dx, dz);
             assertTrue("apron too steep at " + x + "," + z + ": " + e.getValue(),
-                    Math.abs(e.getValue() - 64) <= d);
+                    Math.abs(e.getValue() - 64) <= 2 * d);
         }
 
         // High east side must have air cut above groundY
         assertEquals(ObraGrid.AIR, plan.blocks().get(new Pos(2, 65, 0)));
-        // Low west side must be filled with dirt up to groundY
-        assertEquals("dirt", plan.blocks().get(new Pos(-2, 64, 0)));
+        // Low west side stands on a stone foundation
+        assertTrue(java.util.Set.of("cobblestone", "mossy_cobblestone", "andesite")
+                .contains(plan.blocks().get(new Pos(-2, 64, 0))));
+    }
+
+    @Test
+    public void aTallHillNextToTheHouseStaysAsItIs() {
+        ObraTerrain terrain = new ObraTerrain(-20, -20, 41);
+        for (int x = -20; x <= 20; x++) {
+            for (int z = -20; z <= 20; z++) {
+                int h = x > 3 ? 94 : 64;
+                terrain.set(x, z, h, h, false);
+            }
+        }
+        ObraTerraform.Plan plan = ObraTerraform.plan(new Rect(-2, -2, 2, 2), 64, terrain, 4, 5);
+        plan.targetHeights().forEach((at, y) -> assertTrue("hill cut at " + ObraTerraform.columnX(at),
+                ObraTerraform.columnX(at) <= 3));
     }
 
     @Test

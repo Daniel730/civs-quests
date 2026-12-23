@@ -479,6 +479,23 @@ public final class ObraService {
         return out;
     }
 
+    /** Where the roads of the gates start, inside and outside. */
+    List<ObraPather.Point> gates(String town) {
+        List<ObraPather.Point> out = new ArrayList<>();
+        for (Work work : walls(town)) {
+            if (work.done > 0) {
+                posts(work, ObraWalls.ROAD).forEach(l -> out.add(new ObraPather.Point(l.getBlockX(), l.getBlockZ())));
+            }
+        }
+        return out;
+    }
+
+    /** Works that have a place and nothing on it yet. */
+    List<Work> unstarted(String town) {
+        return state.works(town).stream().filter(w -> obra(w.id) != null && !obra(w.id).wall() && w.placed
+                && obra(w.id).fixedTown() == null && w.untouched()).toList();
+    }
+
     /** Where the roads of the great buildings start. */
     List<ObraPather.Point> entrances(String town) {
         List<ObraPather.Point> out = new ArrayList<>();
@@ -971,24 +988,31 @@ public final class ObraService {
 
     /** Shows in the terrain the ground that will be there once these works are gone. */
     void bare(ObraTerrain terrain, Collection<Work> works) throws IOException {
-        Map<Long, Map<Integer, Material>> under = new HashMap<>();
-        Map<Long, Integer> highest = new HashMap<>();
+        List<ObraModel> all = new ArrayList<>();
         for (Work work : works) {
             for (int stage = work.done - 1; stage >= 0; stage--) { // the first one saw the ground as it was
                 ObraModel before = builder.before(work.key(), stage);
-                if (before == null) {
-                    continue;
+                if (before != null) {
+                    all.add(before);
                 }
-                Map<Integer, Material> kinds = new HashMap<>();
-                before.stages().get(0).forEach(e -> {
-                    long column = ObraTerraform.columnKey(e.x(), e.z());
-                    under.computeIfAbsent(column, k -> new HashMap<>()).put(e.y(), kinds.computeIfAbsent(e.state(),
-                            k -> Material.matchMaterial(ObraGrid.name(before.palette().get(k)))));
-                    highest.merge(column, e.y(), Math::max);
-                });
             }
         }
-        World world = world();
+        bare(terrain, world(), all);
+    }
+
+    /** Shows in the terrain what these copies of the world remember, the last ones over the others. */
+    void bare(ObraTerrain terrain, World world, List<ObraModel> copies) {
+        Map<Long, Map<Integer, Material>> under = new HashMap<>();
+        Map<Long, Integer> highest = new HashMap<>();
+        for (ObraModel before : copies) {
+            Map<Integer, Material> kinds = new HashMap<>();
+            before.stages().get(0).forEach(e -> {
+                long column = ObraTerraform.columnKey(e.x(), e.z());
+                under.computeIfAbsent(column, k -> new HashMap<>()).put(e.y(), kinds.computeIfAbsent(e.state(),
+                        k -> Material.matchMaterial(ObraGrid.name(before.palette().get(k)))));
+                highest.merge(column, e.y(), Math::max);
+            });
+        }
         Material ring = plugin.getCivsHook().townRing();
         under.forEach((column, known) -> {
             int x = ObraTerraform.columnX(column);
@@ -1374,7 +1398,7 @@ public final class ObraService {
                     throw new IOException("terreno indisponível");
                 }
                 ObraTerraform.Plan tfPlan = ObraTerraform.planInWorld(shape.rect(at), at.y() - 1, world(), terrain,
-                        ObraTerraform.MARGIN, shape.maxY() + 4, cave != null,
+                        ObraTerraform.MARGIN, shape.maxY() + 4, cave != null, at.turns(),
                         b -> ObraItems.natural(b.getType()) && built(b) == null
                                 && (designer == null || designer.built(b) == null)
                                 && !(plugin.getCivsHook() != null && plugin.getCivsHook().isInRegion(b.getLocation())));

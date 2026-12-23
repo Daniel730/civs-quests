@@ -126,6 +126,56 @@ final class CivsMover {
                 .orElse("stone_bricks");
     }
 
+    /** How far around its box a building is followed; what goes on beyond that, such as a fence, is not part of it. */
+    static final int FOLLOWED = 4;
+
+    /**
+     * Takes out of {@code out} what sticks out of {@code box} and goes on beyond the reach of the building, such as
+     * the fence of a road. Gives how many blocks those were.
+     */
+    static int cut(Set<Pos> out, Rect box, int reach) {
+        Rect limit = box.grow(reach);
+        Set<Pos> beyond = new LinkedHashSet<>(out);
+        beyond.removeIf(p -> p.x() >= box.minX() && p.x() <= box.maxX() && p.z() >= box.minZ() && p.z() <= box.maxZ());
+        int gone = 0;
+        while (!beyond.isEmpty()) {
+            Pos first = beyond.iterator().next();
+            beyond.remove(first);
+            List<Pos> piece = new ArrayList<>(List.of(first));
+            boolean on = false;
+            for (int i = 0; i < piece.size(); i++) {
+                Pos p = piece.get(i);
+                on |= p.x() == limit.minX() || p.x() == limit.maxX() || p.z() == limit.minZ() || p.z() == limit.maxZ();
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dy = -1; dy <= 1; dy++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            Pos n = new Pos(p.x() + dx, p.y() + dy, p.z() + dz);
+                            if (beyond.remove(n)) {
+                                piece.add(n);
+                            }
+                        }
+                    }
+                }
+            }
+            if (on) {
+                piece.forEach(out::remove);
+                gone += piece.size();
+            }
+        }
+        return gone;
+    }
+
+    /** Free columns that the building needs beyond its box for what sticks out of it. */
+    int overhang(Job job, ObraModel model) {
+        int out = 0;
+        for (Pos p : additions(job, model, floor(job, model))) {
+            out = Math.max(out, Math.max(Math.abs(p.x() - job.x), Math.abs(p.z() - job.z)) - job.radius);
+        }
+        ObraShape shape = shape(job, model);
+        return Math.max(out, Math.max(Math.max(-shape.minX(), shape.maxX()), Math.max(-shape.minZ(), shape.maxZ()))
+                - job.radius);
+    }
+
     /** What players added around the drawing: more floors, a porch, a cellar. */
     Set<Pos> additions(Job job, ObraModel model, int floor) {
         World world = Bukkit.getWorld(job.world);
@@ -135,10 +185,12 @@ final class CivsMover {
         drawn.forEach(p -> columns.add(ObraTerraform.columnKey(p.x(), p.z())));
         Rect box = new Rect(job.x - job.radius, job.z - job.radius, job.x + job.radius, job.z + job.radius);
         Set<Pos> out = CivsSalvage.blocks(world, box, floor - 1 - ObraTerraform.MAX_FILL_DEPTH,
-                job.y + Math.max(job.radius, 6), floor - 1, box.grow(2), b -> drawn.contains(pos(b))
+                job.y + Math.max(job.radius, 6), floor - 1, box.grow(FOLLOWED), b -> drawn.contains(pos(b))
                         || designer.taken(b) || outside(box, b) && plugin.getCivsHook().isInRegion(b.getLocation()));
         out.removeIf(p -> !columns.contains(ObraTerraform.columnKey(p.x(), p.z()))
                 && ObraItems.natural(world.getType(p.x(), p.y(), p.z())) || drawn.contains(p));
+        hill(world, out, drawn, floor);
+        cut(out, box, FOLLOWED);
         Deque<Pos> queue = new ArrayDeque<>(out.stream().filter(p -> p.y() < floor - 1).toList());
         while (!queue.isEmpty() && out.size() < CELLAR) { // the room between the walls of a cellar
             Pos p = queue.poll();
@@ -216,7 +268,7 @@ final class CivsMover {
                 return;
             }
             ObraTerraform.Plan plan = ObraTerraform.planInWorld(rect, at.y() - 1, world, terrain,
-                    ObraTerraform.MARGIN, shape.maxY() + 4, cave != null, builder::free);
+                    ObraTerraform.MARGIN, shape.maxY() + 4, cave != null, at.turns(), builder::free);
             plan.targetHeights().forEach((k, y) ->
                     terrain.setGround(ObraTerraform.columnX(k), ObraTerraform.columnZ(k), y));
             ObraModel model = shape.settled(at, s -> s, terrain, 1, edge(job, old, floor));
@@ -314,6 +366,35 @@ final class CivsMover {
         Set<Pos> out = new LinkedHashSet<>(body(job, model, floor).keySet());
         out.addAll(additions(job, model, floor));
         return out;
+    }
+
+    /** Leaves out the ground of a hill that comes up to the building; earth that players piled up inside stays in. */
+    private static void hill(World world, Set<Pos> out, Set<Pos> drawn, int floor) {
+        Set<Pos> earth = new HashSet<>(out.stream().filter(p -> p.y() >= floor && earth(world, p)).toList());
+        Deque<Pos> queue = new ArrayDeque<>();
+        for (Pos p : List.copyOf(earth)) {
+            for (int[] step : SIX) {
+                Pos n = new Pos(p.x() + step[0], p.y() + step[1], p.z() + step[2]);
+                if (!out.contains(n) && !drawn.contains(n) && earth(world, n) && earth.remove(p)) {
+                    queue.add(p);
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            Pos p = queue.poll();
+            out.remove(p);
+            for (int[] step : SIX) {
+                Pos n = new Pos(p.x() + step[0], p.y() + step[1], p.z() + step[2]);
+                if (earth.remove(n)) {
+                    queue.add(n);
+                }
+            }
+        }
+    }
+
+    private static boolean earth(World world, Pos p) {
+        Material m = world.getType(p.x(), p.y(), p.z());
+        return m.isOccluding() && ObraItems.natural(m);
     }
 
     private String blocked(World world, Set<Pos> going, ObraTurn turn) {

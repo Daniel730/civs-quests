@@ -165,4 +165,38 @@ public class ObraPlannerTest {
         Rect room = castle.rect(plan.lots().get(castle.category()));
         plan.steps().forEach(s -> assertFalse(ObraPlanner.touch(room, s.piece().rect(s.to()))));
     }
+
+    /** A hill with steep sides west of the town: what must leave goes into its side, with the door in the open. */
+    @Test
+    public void aBuildingGoesIntoTheSideOfTheHill() {
+        ObraTerrain t = flat();
+        for (int x = -60; x <= -14; x++) {
+            for (int z = -60; z <= 60; z++) {
+                t.setGround(x, z, 95);
+            }
+        }
+        t.take(-13, -60, 60, -9); // nothing free on the plain but the street before the hill
+        t.take(-13, 9, 60, 60);
+        t.take(-3, -8, 60, 8);
+        Piece house = new Piece("casa", 4, "casas", new Spot(-8, 64, 0, 0));
+        Plan plan = new ObraPlanner(t, -8, 0, RADIUS, List.of(house)).evict(java.util.Set.of("casa"))
+                .streets(java.util.Set.of(ObraTerraform.columnKey(-8, 0))).plan(List.of(), false);
+        Step step = plan.steps().get(plan.steps().size() - 1); // it may wait somewhere else first
+        assertTrue(step.inside());
+        assertEquals(64, step.to().y());
+        assertEquals(1, step.to().turns());
+    }
+
+    @Test
+    public void whatStandsOnAStreetMoves() {
+        List<Piece> pieces = scattered();
+        java.util.Set<Long> street = new java.util.HashSet<>();
+        for (int z = -40; z <= 40; z++) {
+            street.add(ObraTerraform.columnKey(10, z));
+        }
+        Plan plan = new ObraPlanner(flat(), 0, 0, RADIUS, pieces).streets(street).plan(List.of(), false);
+        Map<Piece, Spot> now = follow(pieces, plan);
+        assertEquals(4, plan.steps().stream().map(s -> s.piece().id()).distinct().count());
+        now.forEach((p, at) -> assertTrue(p.rect(at).minX() > 10 || p.rect(at).maxX() < 10));
+    }
 }

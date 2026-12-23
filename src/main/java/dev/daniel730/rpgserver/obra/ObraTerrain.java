@@ -24,6 +24,7 @@ final class ObraTerrain {
     private static final int ROOF = 3;         // blocks of rock overhead that make a mountain, not a roof
     private static final int CAVE_REACH = 12;  // how far up or down a cave floor may be
     private static final int CLEARANCE = 24;   // houses this close over a cave keep the ground under them
+    private static final int RAIL = 3;         // blocks of a fence, one on the other
     private static final int WALL = 6;         // solid rock stands this much higher than the cave floor
 
     final int x0;
@@ -33,6 +34,8 @@ final class ObraTerrain {
     private final int[] floor;     // highest ground block, under the water
     private final boolean[] taken;
     private final boolean[] road;
+    private final boolean[] paved;  // a floor in the open, such as a road made by hand
+    private final boolean[] rail;   // taken, but only by a railing that a road may open
     private final boolean[] overhead;
     private int[] takenSum;
     private final List<ObraShape.Rect> held = new ArrayList<>();
@@ -45,6 +48,8 @@ final class ObraTerrain {
         this.floor = new int[size * size];
         this.taken = new boolean[size * size];
         this.road = new boolean[size * size];
+        this.paved = new boolean[size * size];
+        this.rail = new boolean[size * size];
         this.overhead = new boolean[size * size];
     }
 
@@ -103,18 +108,24 @@ final class ObraTerrain {
                 }
                 Seen seen = look(h -> chunk.getBlockType(column, h, row), bottom, highest, ring);
                 set(x, z, seen.floor, seen.surface, seen.built);
+                paved[at(x, z)] = seen.paved;
+                setRail(x, z, seen.rail);
                 setRoad(x, z, !seen.built && seen.floor > bottom && isRoadBlock(chunk.getBlockType(i, seen.floor, j)));
             }
         }
     }
 
-    /** A column seen from the sky. */
-    record Seen(int floor, int surface, boolean built) {
+    /**
+     * A column seen from the sky. {@code paved}: all that is built there is the ground itself; {@code rail}: only a
+     * fence with its lamp.
+     */
+    record Seen(int floor, int surface, boolean built, boolean paved, boolean rail) {
     }
 
     static Seen look(IntFunction<Material> column, int bottom, int highest, Material ring) {
         int y = highest;
         boolean built = false;
+        int rails = 0;
         int water = Integer.MIN_VALUE;
         while (y > bottom) {
             Material m = column.apply(y);
@@ -125,7 +136,11 @@ final class ObraTerrain {
                 y--; // nobody builds up there, and nothing here reaches it
                 continue;
             } else if (!ObraItems.natural(m)) {
+                if (!built && water == Integer.MIN_VALUE && floor(m) && column.apply(y - 1).isOccluding()) {
+                    return new Seen(y, y, true, true, false);
+                }
                 built = true;
+                rails += rail(m) ? 1 : RAIL + 1;
                 if (m.isOccluding()) {
                     break;
                 }
@@ -134,7 +149,20 @@ final class ObraTerrain {
             }
             y--;
         }
-        return new Seen(y, Math.max(y, water), built);
+        return new Seen(y, Math.max(y, water), built, false, rails > 0 && rails <= RAIL && water == Integer.MIN_VALUE);
+    }
+
+    private static boolean rail(Material m) {
+        String name = m.name();
+        return name.endsWith("_FENCE") || name.endsWith("_FENCE_GATE") || name.endsWith("TORCH")
+                || name.endsWith("LANTERN") && m != Material.SEA_LANTERN;
+    }
+
+    /** People walk over it. */
+    private static boolean floor(Material m) {
+        String name = m.name();
+        return m.isOccluding() || m == Material.GLOWSTONE || m == Material.SEA_LANTERN || name.endsWith("_SLAB")
+                || name.endsWith("_STAIRS") || name.endsWith("_CARPET");
     }
 
     /** What a block means to somebody looking for room inside a mountain. */
@@ -241,6 +269,8 @@ final class ObraTerrain {
         floor[at(x, z)] = floorY;
         surface[at(x, z)] = surfaceY;
         taken[at(x, z)] = built;
+        paved[at(x, z)] = false;
+        rail[at(x, z)] = false;
     }
 
     boolean inside(int x, int z) {
@@ -273,6 +303,12 @@ final class ObraTerrain {
         }
     }
 
+    void setRail(int x, int z, boolean onlyRail) {
+        if (inside(x, z)) {
+            rail[at(x, z)] = onlyRail;
+        }
+    }
+
     void forgetRoads() {
         Arrays.fill(road, false);
     }
@@ -297,6 +333,8 @@ final class ObraTerrain {
             floor[idx] = y;
             surface[idx] = y;
             taken[idx] = false;
+            paved[idx] = false;
+            rail[idx] = false;
             takenSum = null;
         }
     }
@@ -305,11 +343,28 @@ final class ObraTerrain {
         return !inside(x, z) || taken[at(x, z)];
     }
 
+    /** Somebody can walk there: free ground, or a floor that players laid in the open. */
+    boolean open(int x, int z) {
+        return inside(x, z) && (!taken[at(x, z)] || paved[at(x, z)]);
+    }
+
+    /** Players laid a floor there. */
+    boolean paved(int x, int z) {
+        return inside(x, z) && paved[at(x, z)];
+    }
+
+    /** Only a railing keeps people from walking there. */
+    boolean rail(int x, int z) {
+        return inside(x, z) && rail[at(x, z)];
+    }
+
     /** Marks a rectangle as occupied (another building, a Civs region). */
     void take(int minX, int minZ, int maxX, int maxZ) {
         for (int x = Math.max(minX, x0); x <= Math.min(maxX, x0 + size - 1); x++) {
             for (int z = Math.max(minZ, z0); z <= Math.min(maxZ, z0 + size - 1); z++) {
                 taken[at(x, z)] = true;
+                paved[at(x, z)] = false;
+                rail[at(x, z)] = false;
             }
         }
         takenSum = null;
@@ -320,6 +375,8 @@ final class ObraTerrain {
         if (inside(x, z)) {
             Seen seen = look(column, bottom, highest, ring);
             set(x, z, seen.floor, seen.surface, seen.built);
+            paved[at(x, z)] = seen.paved;
+            setRail(x, z, seen.rail);
             takenSum = null;
         }
     }

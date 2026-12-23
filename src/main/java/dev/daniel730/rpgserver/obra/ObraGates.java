@@ -26,6 +26,7 @@ final class ObraGates {
     static final int WIDTH = 2;
     private static final int CORNER = 16;      // room for the corner towers next to the gatehouse
     private static final int CLIMB = 2;        // height that people get over from one block to the next
+    private static final int LEDGE = 4;        // ground to look at after the end of a road
     private static final int WILD = 250;       // open ground outside that is worth going to
     private static final double DEAD_END = 400;
 
@@ -158,10 +159,24 @@ final class ObraGates {
                 work += land.taken(px, pz) ? 60 : Math.abs(land.surface(px, pz) - h) * 0.6;
                 work += land.water(px, pz) ? 2 : 0;
             }
-            arrives = far >= DOOR + 2 && Math.abs(ground - h) <= 1 && Math.abs(next - h) <= 1;
+            arrives = far >= DOOR + 2 && Math.abs(ground - h) <= 1 && Math.abs(next - h) <= 1
+                    && goesOn(land, x + dx * far, z + dz * far, dx, dz, half);
         }
         work += heights.size() * 0.5;
         return new Road(heights.stream().mapToInt(Integer::intValue).toArray(), arrives, work);
+    }
+
+    /** No cliff right after the road. */
+    private static boolean goesOn(ObraTerrain land, int x, int z, int dx, int dz, int half) {
+        int last = ground(land, x, z, dx, half);
+        for (int far = 1; far <= LEDGE; far++) {
+            int next = ground(land, x + dx * far, z + dz * far, dx, half);
+            if (Math.abs(next - last) > CLIMB + 1) {
+                return false;
+            }
+            last = next;
+        }
+        return true;
     }
 
     /** Usual height across the road. */

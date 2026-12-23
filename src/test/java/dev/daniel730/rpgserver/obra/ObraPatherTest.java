@@ -80,6 +80,73 @@ public class ObraPatherTest {
         assertFalse("taken column must never be paved", blocks.containsKey(new Pos(-2, 64, 1)));
     }
 
+    /** Flat ground split by a wall from one side to the other, with a railing in it. */
+    private static ObraTerrain fenced() {
+        ObraTerrain t = new ObraTerrain(-20, -20, 41);
+        for (int x = -20; x <= 20; x++) {
+            for (int z = -20; z <= 20; z++) {
+                t.set(x, z, 64, 64, x == 0);
+            }
+        }
+        t.setRail(0, 5, true);
+        return t;
+    }
+
+    @Test
+    public void opensARailingWhenThereIsNoWayRound() {
+        ObraTerrain t = fenced();
+        assertTrue(t.taken(0, 5) && t.rail(0, 5) && !t.rail(0, 4));
+        List<Point> path = ObraPather.findPath(t, new Point(-10, 0), List.of(new Point(10, 0)), 40);
+        assertTrue(path.contains(new Point(0, 5)));
+        ObraModel road = ObraPather.pave(path, t, ObraPather.Style.VILLAGE, 1);
+        assertEquals(ObraGrid.AIR, road.blocks().get(new ObraGrid.Pos(0, 65, 5)));
+        assertFalse(road.blocks().containsKey(new ObraGrid.Pos(0, 65, 4)));
+    }
+
+    @Test
+    public void roadsClimbOneBlockAtATimeAndLeaveTheHillside() {
+        ObraTerrain t = new ObraTerrain(-20, -20, 41);
+        for (int x = -20; x <= 20; x++) {
+            for (int z = -20; z <= 20; z++) {
+                int h = z > 0 ? 90 : 64 + (x > 0 ? x / 4 * 3 : 0);
+                t.set(x, z, h, h, false);
+            }
+        }
+        List<Point> path = ObraPather.findPath(t, new Point(-10, 0), List.of(new Point(18, 0)), 40);
+        assertFalse(path.isEmpty());
+        ObraModel road = ObraPather.pave(path, t, ObraPather.Style.VILLAGE, 1);
+        int last = 64;
+        for (Point p : path) {
+            int y = last + 1;
+            while (ObraGrid.AIR.equals(road.blocks().getOrDefault(new ObraGrid.Pos(p.x(), y, p.z()), ObraGrid.AIR))) {
+                y--;
+            }
+            assertTrue(Math.abs(y - last) <= 1);
+            last = y;
+        }
+        assertTrue(road.blocks().keySet().stream().noneMatch(p -> p.z() > 0));
+    }
+
+    @Test
+    public void avenuesJoinEveryGateAndGoRoundHouses() {
+        ObraTerrain t = new ObraTerrain(-30, -30, 61);
+        for (int x = -30; x <= 30; x++) {
+            for (int z = -30; z <= 30; z++) {
+                t.set(x, z, 64, 64, Math.abs(x) <= 3 && Math.abs(z) <= 3);
+            }
+        }
+        dev.daniel730.rpgserver.obra.ObraShape.Rect house = new dev.daniel730.rpgserver.obra.ObraShape.Rect(-4, 10, 4, 18);
+        java.util.Set<Long> streets = ObraAvenues.plan(t, List.of(new ObraAvenues.Gate(new Point(0, 28), 0, -1),
+                new ObraAvenues.Gate(new Point(28, 0), -1, 0)), new Point(0, 0), List.of(house));
+        assertTrue(streets.contains(ObraTerraform.columnKey(0, 27)) && streets.contains(ObraTerraform.columnKey(10, 0)));
+        for (int x = -4; x <= 4; x++) {
+            for (int z = 10; z <= 18; z++) {
+                assertFalse(streets.contains(ObraTerraform.columnKey(x, z)));
+            }
+        }
+        assertFalse(streets.contains(ObraTerraform.columnKey(0, 0)));
+    }
+
     @Test
     public void pickBlockIsDeterministicAcrossStyles() {
         for (ObraPather.Style style : ObraPather.Style.values()) {

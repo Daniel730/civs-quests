@@ -292,7 +292,7 @@ final class ObraRefit {
                 ObraModel ground;
                 if (done == null) {
                     ObraTerraform.Plan plan = ObraTerraform.planInWorld(shape.rect(trip.to), trip.to.y() - 1, world,
-                            terrain, ObraTerraform.MARGIN, shape.maxY() + 4, false, builder::free);
+                            terrain, ObraTerraform.MARGIN, shape.maxY() + 4, false, trip.to.turns(), builder::free);
                     plan.targetHeights().forEach((k, y) ->
                             terrain.setGround(ObraTerraform.columnX(k), ObraTerraform.columnZ(k), y));
                     ground = plan.isEmpty() ? null : plan.toModel();
