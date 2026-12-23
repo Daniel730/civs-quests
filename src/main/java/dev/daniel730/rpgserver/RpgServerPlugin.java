@@ -60,6 +60,7 @@ import dev.daniel730.rpgserver.obra.ObraListener;
 import dev.daniel730.rpgserver.obra.ObraPlacement;
 import dev.daniel730.rpgserver.obra.ObraService;
 import dev.daniel730.rpgserver.storage.StorageCommand;
+import dev.daniel730.rpgserver.storage.VillageCrafting;
 import dev.daniel730.rpgserver.storage.VillageStorageService;
 import dev.daniel730.rpgserver.tracker.TrackerCommand;
 import dev.daniel730.rpgserver.tracker.WaypointTrackerService;
@@ -116,6 +117,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private TavernMusicService tavernMusicService;
     private WaypointTrackerService waypointTrackerService;
     private VillageStorageService villageStorageService;
+    private VillageCrafting villageCrafting;
     private NewcomerService newcomerService;
     private PortalService portalService;
     private ObraService obraService;
@@ -248,6 +250,8 @@ public final class RpgServerPlugin extends JavaPlugin {
         waypointTrackerService.start();
         villageStorageService = new VillageStorageService(this);
         getServer().getPluginManager().registerEvents(villageStorageService, this);
+        villageCrafting = new VillageCrafting(this, villageStorageService);
+        getServer().getPluginManager().registerEvents(villageCrafting, this);
         if (getCommand("plantas") != null) {
             BlueprintsCommand blueprintsCommand = new BlueprintsCommand(this);
             getCommand("plantas").setExecutor(blueprintsCommand);
@@ -358,6 +362,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         }
         if (waypointTrackerService != null) {
             waypointTrackerService.stop();
+        }
+        if (villageCrafting != null) {
+            villageCrafting.stop();
         }
         if (villageStorageService != null) {
             villageStorageService.stop();

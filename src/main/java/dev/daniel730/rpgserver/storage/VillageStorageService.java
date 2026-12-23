@@ -268,8 +268,20 @@ public final class VillageStorageService implements Listener {
         };
     }
 
+    /**
+     * Chests a crafting table may use for the player: the ones that keep the things of the town and, where it lets
+     * them be tidied, the ones that send there.
+     */
+    List<Found> chestsToCraftWith(Player player, StorageTown town) {
+        List<Found> all = chests.in(town);
+        Set<String> homes = sendingHomes(all);
+        return all.stream().filter(f -> !f.isPrivate() && f.spot().access().contains(player.getUniqueId())
+                && (f.isShelf() || f.spot().place() == ChestPlace.WAREHOUSE_DOOR
+                || towns.contains(town.name()) && gives(f, homes))).toList();
+    }
+
     /** Runs with every warehouse of the town loaded, so that a chest is not filled for want of seeing another. */
-    private void withWarehouses(StorageTown town, Runnable action) {
+    void withWarehouses(StorageTown town, Runnable action) {
         World world = town.center().getWorld();
         List<CompletableFuture<Chunk>> loading = new ArrayList<>();
         for (RegionBounds b : town.warehouses()) {
@@ -347,6 +359,7 @@ public final class VillageStorageService implements Listener {
         player.sendMessage("§7Mandam para lá: §f" + all.stream().filter(f -> gives(f, homes)).count()
                 + " baús§7, os da sede e os soltos pela vila.");
         player.sendMessage("§7Lojas, produção, casas e baús privados ficam como estão.");
+        player.sendMessage("§7As bancadas de trabalho da vila também usam estes baús: clique na receita no livro.");
         if (!isOwner(player, town)) {
             return;
         }
