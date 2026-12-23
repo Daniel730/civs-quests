@@ -204,8 +204,8 @@ public final class CivsDesigner {
                 && blueprint.effects().stream().noneMatch(BY_HAND::contains);
     }
 
-    /** Blueprints in the player's inventory that can be drawn, each kind once. */
-    List<Blueprint> carried(Player player) {
+    /** Blueprints that can be drawn, each kind once: the ones the player carries, then the ones in their Civs store. */
+    List<Blueprint> available(Player player) {
         Map<String, Blueprint> out = new LinkedHashMap<>();
         for (ItemStack item : player.getInventory().getStorageContents()) {
             Blueprint b = civs().blueprint(item, player);
@@ -213,6 +213,8 @@ public final class CivsDesigner {
                 out.putIfAbsent(b.key(), b);
             }
         }
+        civs().storedBlueprints(player).keySet().stream().filter(CivsDesigner::supported)
+                .forEach(b -> out.putIfAbsent(b.key(), b));
         return List.copyOf(out.values());
     }
 
@@ -716,6 +718,9 @@ public final class CivsDesigner {
         ItemStack blueprint = null;
         if (refusal == null && !draft.reform() && draft.small == null) {
             blueprint = takeBlueprint(player, draft.blueprint.key());
+            if (blueprint == null) {
+                blueprint = civs().takeStoredBlueprint(player, draft.blueprint.key());
+            }
             refusal = blueprint == null ? "você não está mais com a planta de " + draft.blueprint.name() : null;
         }
         if (refusal != null) {

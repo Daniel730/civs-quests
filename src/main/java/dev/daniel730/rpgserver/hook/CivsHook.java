@@ -45,11 +45,13 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 
@@ -597,6 +599,41 @@ public final class CivsHook {
             n += b != null && b.key().equals(key) ? item.getAmount() : 0;
         }
         return n;
+    }
+
+    /** Buildings whose blueprints wait in the player's Civs store, which opens anywhere, and how many of each. */
+    public Map<Blueprint, Integer> storedBlueprints(Player player) {
+        if (!ensureCivsReady()) {
+            return Map.of();
+        }
+        return withCivs(() -> {
+            Map<Blueprint, Integer> out = new LinkedHashMap<>();
+            new TreeMap<>(CivilianManager.getInstance().getCivilian(player.getUniqueId()).getStashItems())
+                    .forEach((key, amount) -> {
+                        if (amount > 0 && ItemManager.getInstance().getItemType(key) instanceof RegionType type) {
+                            out.put(blueprint(type, player), amount);
+                        }
+                    });
+            return out;
+        }, Map.of());
+    }
+
+    /** Takes one blueprint of the type out of the player's Civs store, or gives null when there is none. */
+    public ItemStack takeStoredBlueprint(Player player, String key) {
+        if (!ensureCivsReady() || isCivsMenuOpen(player.getUniqueId())) {
+            return null; // the open store counts what it shows, so nothing may leave it meanwhile
+        }
+        return withCivs(() -> {
+            Civilian civilian = CivilianManager.getInstance().getCivilian(player.getUniqueId());
+            if (civilian.getStashItems().getOrDefault(key, 0) < 1
+                    || !(ItemManager.getInstance().getItemType(key) instanceof RegionType type)) {
+                return null;
+            }
+            ItemStack one = type.createItemStack(player).asOne();
+            civilian.getStashItems().computeIfPresent(key, (k, n) -> n > 1 ? n - 1 : null);
+            CivilianManager.getInstance().saveCivilian(civilian);
+            return one;
+        }, null);
     }
 
     /** A Civs building that already stands. */
