@@ -13,11 +13,13 @@ import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import static dev.daniel730.rpgserver.obra.ObraMenu.button;
 import static dev.daniel730.rpgserver.obra.ObraMenu.create;
@@ -307,9 +309,8 @@ final class CivsDesignMenu {
         Job job = s.job();
         Location at = s.building() == null ? CivsDesigner.mark(job) : s.building().at();
         ObraSmall small = job == null ? null : designer.small(job);
-        Blueprint b = small != null ? small.blueprint()
-                : plugin.getCivsHook().blueprint(s.building() == null ? job.type : s.building().key(), player);
-        return item(b == null ? Material.BRICKS : b.icon(), "§e" + (b == null ? job.name : b.name()), List.of(
+        Blueprint b = blueprint(player, s);
+        return item(b == null ? Material.BRICKS : b.icon(), "§e" + name(player, s), List.of(
                 "§7Em " + at.getBlockX() + ", " + at.getBlockZ() + ", a " + (int) at.distance(player.getLocation())
                         + " blocos", small != null ? "§aObra pequena de " + job.town
                                 : s.building() == null ? "§cO Civs já não conta com ela"
@@ -317,9 +318,13 @@ final class CivsDesignMenu {
     }
 
     void openStanding(Player player) {
+        openStanding(player, designer.standing(player, null));
+    }
+
+    private void openStanding(Player player, List<Standing> all) {
         Holder holder = create("Minhas construções por perto", 54);
         int slot = 0;
-        for (Standing s : designer.standing(player, null).stream().limit(45).toList()) {
+        for (Standing s : all.stream().limit(45).toList()) {
             button(holder, slot++, standing(player, s, "§8Clique para reformar, mudar de lugar ou desmontar"),
                     shift -> openBuilding(player, s));
         }
@@ -328,6 +333,54 @@ final class CivsDesignMenu {
         }
         button(holder, 45, back(), shift -> openItems(player));
         player.openInventory(holder.getInventory());
+    }
+
+    /** "/obra desmontar abrigo": straight to the one with that name, or a list of only those. */
+    void openDismantle(Player player, String name) {
+        List<Standing> all = designer.standing(player, null);
+        List<Standing> named = named(all, s -> List.of(name(player, s), // what they read, what it was built as and its id
+                s.job() == null ? "" : s.job().name, s.building() == null ? s.job().type : s.building().key()), name);
+        if (named.isEmpty()) {
+            player.sendMessage("§eNenhuma construção sua chamada \"" + name + "\" a menos de " + CivsDesigner.NEARBY
+                    + " blocos." + (all.isEmpty() ? "" : " §7Estas são as que estão por perto."));
+            openStanding(player, all);
+        } else if (named.size() > 1) {
+            openStanding(player, named);
+        } else if (named.getFirst().job() != null) {
+            openDismantle(player, named.getFirst().job());
+        } else {
+            openBuilding(player, named.getFirst());
+        }
+    }
+
+    /** Names a player may finish typing after "/obra desmontar". */
+    List<String> names(Player player) {
+        return designer.standing(player, null).stream().map(s -> name(player, s).toLowerCase(Locale.ROOT)).distinct()
+                .toList();
+    }
+
+    /** Those called exactly that, or else those with it in their name. Case and accents do not matter. */
+    static <T> List<T> named(List<T> all, Function<T, List<String>> names, String wanted) {
+        String text = bare(wanted);
+        List<T> exact = all.stream().filter(t -> names.apply(t).stream().anyMatch(n -> bare(n).equals(text))).toList();
+        return !exact.isEmpty() ? exact
+                : all.stream().filter(t -> names.apply(t).stream().anyMatch(n -> bare(n).contains(text))).toList();
+    }
+
+    private static String bare(String name) {
+        return Normalizer.normalize(name.replaceAll("§.", ""), Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT).strip();
+    }
+
+    private String name(Player player, Standing s) {
+        Blueprint b = blueprint(player, s);
+        return b == null ? s.job() == null ? s.building().key() : s.job().name : b.name();
+    }
+
+    private Blueprint blueprint(Player player, Standing s) {
+        ObraSmall small = s.job() == null ? null : designer.small(s.job());
+        return small != null ? small.blueprint() : plugin.getCivsHook().blueprint(
+                s.building() == null ? s.job().type : s.building().key(), player);
     }
 
     private void openBuilding(Player player, Standing s) {
@@ -364,6 +417,13 @@ final class CivsDesignMenu {
         if (s.job() != null) {
             button(holder, 16, item(Material.TNT, "§cDesmontar", List.of("§7Tira a construção e devolve tudo o que",
                     "§7foi pago, mais o que está nos baús.")), shift -> openDismantle(player, s.job()));
+        } else {
+            holder.getInventory().setItem(16, item(Material.BARRIER, "§eDesmontar é à mão", List.of(
+                    "§7Esta foi feita à mão, então o mestre não",
+                    "§7sabe o que foi pago nem o que havia antes.",
+                    "§7Quebre o bloco do Civs em §f" + s.building().at().getBlockX() + ", "
+                            + s.building().at().getBlockY() + ", " + s.building().at().getBlockZ(),
+                    "§7para receber a planta, e depois o resto.")));
         }
         button(holder, 18, back(), shift -> openStanding(player));
         player.openInventory(holder.getInventory());

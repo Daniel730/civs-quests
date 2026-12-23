@@ -375,6 +375,8 @@ public final class ObraListener implements Listener, TabExecutor {
                 CivsJobs.Job job = args.length > 1 ? designer.job(args[1]) : null;
                 if (job != null && designer.mayChange(player, job)) {
                     designer.menu().openDismantle(player, job);
+                } else if (args.length > 1 && job == null) {
+                    designer.menu().openDismantle(player, String.join(" ", List.of(args).subList(1, args.length)));
                 } else {
                     designer.menu().openStanding(player);
                 }
@@ -491,6 +493,12 @@ public final class ObraListener implements Listener, TabExecutor {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         boolean admin = sender.hasPermission("rpg.admin");
+        if (args.length > 1 && args[0].equalsIgnoreCase("desmontar")) {
+            String typed = String.join(" ", List.of(args).subList(1, args.length)).toLowerCase(Locale.ROOT);
+            int done = typed.lastIndexOf(' ') + 1; // the client only replaces the last word
+            return !(sender instanceof Player player) || !designer.enabled() ? List.of() : designer.menu().names(player)
+                    .stream().filter(n -> n.startsWith(typed)).map(n -> n.substring(done)).toList();
+        }
         List<String> options = switch (args.length) {
             case 1 -> Stream.of("mestre", "caminhos", "cancelar", "spec", "pos", "pular", "cinematica", "pequenas", "modelos", "reorganizar", "caixa", "desmontar", "admin")
                     .filter(o -> o.equals("mestre") || o.equals("caminhos") || o.equals("cancelar")

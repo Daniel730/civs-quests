@@ -62,7 +62,7 @@ public final class CivsDesigner {
     private static final Set<String> BY_HAND = Set.of("hunt", "raid_port", "charging_raid_port", "drain_power",
             "charging_drain_power");
     private static final int REACH = 80;
-    private static final int NEARBY = 120;
+    static final int NEARBY = 120;
     private static final int SUGGESTIONS = 3;
     private static final String GROUND = "-antes";
 
