@@ -147,4 +147,55 @@ public class ObraMasterPlanTest {
             }
         }
     }
+
+    @Test
+    public void shelterDrawsAsRealMultiLayerHouseNotFlatPlatform() {
+        CivsSpec spec = new CivsSpec("shelter", "chest", 5, 5, List.of());
+        assertTrue("shelter must be recognized as a real house blueprint", CivsArchitect.isHouse(spec));
+        CivsLook look = new CivsLook("mangue", "Mangue", "mangrove_planks", Map.of(
+                "wall", "mud_bricks", "wall2", "packed_mud", "frame", "mangrove_log",
+                "base", "cobblestone", "roof", "mangrove_stairs", "floor", "mangrove_planks",
+                "wood", "mangrove", "color", "gray", "leaf", "mangrove_leaves", "post", "mangrove_fence"));
+        CivsArchitect.Design design = CivsArchitect.draw(spec, CivsStyle.CAPSULA, look, 101L);
+        long distinctYs = design.model().blocks().entrySet().stream()
+                .filter(e -> !ObraGrid.AIR.equals(e.getValue()))
+                .map(e -> e.getKey().y())
+                .distinct()
+                .count();
+        assertTrue("shelter must build multi-layer walls and roof (>= 5 Y levels), got " + distinctYs,
+                distinctYs >= 5);
+    }
+
+    @Test(timeout = 8000)
+    public void crowdedMountainTownProducesNonEmptyActionablePlan() {
+        int radius = 50;
+        ObraTerrain terrain = new ObraTerrain(-radius, -radius, radius * 2 + 1);
+        for (int x = -radius; x <= radius; x++) {
+            for (int z = -radius; z <= radius; z++) {
+                int y = 64;
+                if (x < -8) {
+                    y = Math.min(110, 64 + (-8 - x));
+                } else if (z < -18) {
+                    y = Math.max(55, 64 - (-18 - z) / 2);
+                }
+                boolean wall = Math.abs(Math.hypot(x, z) - 46) <= 1.2;
+                boolean townHall = Math.abs(x) <= 5 && Math.abs(z) <= 5;
+                terrain.set(x, z, y, y, wall || townHall);
+            }
+        }
+        List<Piece> pieces = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            pieces.add(new Piece("farm" + i, 3, "campo", new Spot(-20 + i * 5, 65, 25, 0)));
+            pieces.add(new Piece("work" + i, 3, "oficinas", new Spot(-20 + i * 5, 65, -15, 0)));
+            pieces.add(new Piece("house" + i, 3, "casas", new Spot(-20 + i * 5, 65, 10, 0)));
+        }
+        for (int i = 0; i < 8; i++) {
+            pieces.add(new Piece("shop" + i, 3, "comercio", new Spot(15 + (i % 4) * 5, 65, -5 + (i / 4) * 8, 0)));
+        }
+        ObraMasterPlan.Result result = ObraMasterPlan.build(terrain, 0, 0, radius, pieces, List.of(), List.of(),
+                Set.of(), Set.of(), Set.of());
+        assertFalse("Crowded mountain town must produce districts", result.districts().isEmpty());
+        assertTrue("Crowded mountain town must produce >= 15 actionable move steps (got "
+                + result.plan().steps().size() + ")", result.plan().steps().size() >= 15);
+    }
 }

@@ -92,6 +92,16 @@ public class ObraMountainBridgeTest {
         boolean touchedBuilding = blocks.keySet().stream()
                 .anyMatch(p -> p.x() >= -1 && p.x() <= 1 && p.y() <= 69);
         assertFalse("Overpass must never touch occupied building below y=70", touchedBuilding);
+
+        // Tall 10-block roof (y=74 -> deck y=76, +12 above y=64 street) must be rejected instead of floating skybridge.
+        ObraTerrain tall = flat(16, 64);
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -16; z <= 16; z++) {
+                tall.set(x, z, 74, 74, true);
+            }
+        }
+        assertTrue("Overpass must reject roofs taller than MAX_OVERPASS_HEIGHT",
+                ObraPather.findElevatedPath(tall, new Point(-6, 0), List.of(new Point(6, 0)), 30).isEmpty());
     }
 
     @Test(timeout = 2000)

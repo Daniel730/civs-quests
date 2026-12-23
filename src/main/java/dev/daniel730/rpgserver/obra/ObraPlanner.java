@@ -856,7 +856,7 @@ final class ObraPlanner {
                 }
                 ObraTerrain.Fit fit = land.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
                 double score = fit.spread() * 3 + fit.water() * 0.3 + Math.abs(fit.level() + 1 - height) * 0.5;
-                if (fit.spread() <= GENTLE && score < least) {
+                if (fit.spread() <= ObraTerraform.MAX_SPREAD && score < least) {
                     least = score;
                     best = new Spot(x, fit.level() + 1, z, p.at.turns());
                 }

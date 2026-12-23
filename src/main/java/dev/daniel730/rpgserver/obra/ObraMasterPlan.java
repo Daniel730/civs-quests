@@ -38,8 +38,8 @@ final class ObraMasterPlan {
     private static final int SOIL_DEPTH = 3;
     private static final int BIG_LOT_PAD = 2;
     private static final int INTERNAL_STREET = ObraPlanner.STREET;
-    private static final int MAX_CARVE_DEPTH = 14;
-    private static final int MAX_FILL_HEIGHT = 12;
+    private static final int MAX_CARVE_DEPTH = 16;
+    private static final int MAX_FILL_HEIGHT = 14;
     private static final int MOST_YIELDING = 60;
     private static final int CORNER = 4;
     private static final List<DistrictKind> DISTRICT_ORDER = List.of(
@@ -151,9 +151,9 @@ final class ObraMasterPlan {
             }
         }
 
-        // Phase 2 (continued): Allocate & terraform tiered district terraces with scalable growth reserve.
-        Map<DistrictKind, Terrace> districtTerrace = new EnumMap<>(DistrictKind.class);
-        Map<DistrictKind, TerraceLayout> districtLayout = new EnumMap<>(DistrictKind.class);
+        // Phase 2 (continued): Allocate & terraform tiered district terraces (up to 2 per district on dense maps).
+        Map<DistrictKind, List<Terrace>> districtTerraces = new EnumMap<>(DistrictKind.class);
+        Map<DistrictKind, List<TerraceLayout>> districtLayouts = new EnumMap<>(DistrictKind.class);
         for (DistrictKind kind : DISTRICT_ORDER) {
             List<Piece> groupPieces = byDistrict.getOrDefault(kind, List.of());
             if (groupPieces.isEmpty()) {
@@ -165,20 +165,36 @@ final class ObraMasterPlan {
             int maxR = groupPieces.stream().mapToInt(Piece::radius).max().orElse(4);
             int pitch = maxR * 2 + 2;
 
-            List<TerraceLayout> layouts = candidateLayouts(needed, targetSlots, pitch);
-            TerraceChoice choice = findDistrictTerrace(sim, cx, cz, radius, townGroundY, kind, layouts,
-                    reservedTerraces, false);
-            if (choice == null) {
-                choice = findDistrictTerrace(sim, cx, cz, radius, townGroundY, kind, layouts,
-                        reservedTerraces, true);
-            }
-            if (choice != null) {
+            List<Terrace> allocated = new ArrayList<>();
+            List<TerraceLayout> allocatedLayouts = new ArrayList<>();
+            int remaining = needed;
+            Point anchor = null;
+            for (int tier = 0; tier < 2 && remaining > 0; tier++) {
+                int want = tier == 0 ? targetSlots : remaining;
+                List<TerraceLayout> layouts = candidateLayouts(Math.min(remaining, 2), want, pitch);
+                TerraceChoice choice = findDistrictTerrace(sim, cx, cz, radius, townGroundY, kind, layouts,
+                        reservedTerraces, false, anchor);
+                if (choice == null) {
+                    choice = findDistrictTerrace(sim, cx, cz, radius, townGroundY, kind, layouts,
+                            reservedTerraces, true, anchor);
+                }
+                if (choice == null) {
+                    break;
+                }
                 Terrace t = makeTerrace(nextId++, kind, choice.area, choice.targetY, sim);
                 terraces.add(t);
-                districtTerrace.put(kind, t);
-                districtLayout.put(kind, choice.layout);
+                allocated.add(t);
+                allocatedLayouts.add(choice.layout);
                 applyTerrace(sim, t);
                 reservedTerraces.add(choice.area.grow(ObraPlanner.STREET));
+                remaining -= choice.layout.capacity;
+                if (anchor == null) {
+                    anchor = new Point((t.area.minX() + t.area.maxX()) / 2, (t.area.minZ() + t.area.maxZ()) / 2);
+                }
+            }
+            if (!allocated.isEmpty()) {
+                districtTerraces.put(kind, allocated);
+                districtLayouts.put(kind, allocatedLayouts);
             }
         }
 
@@ -226,13 +242,19 @@ final class ObraMasterPlan {
             if (groupPieces.isEmpty()) {
                 continue;
             }
-            Terrace t = districtTerrace.get(kind);
-            TerraceLayout layout = districtLayout.get(kind);
-            if (t == null || layout == null) {
+            List<Terrace> ts = districtTerraces.get(kind);
+            List<TerraceLayout> ls = districtLayouts.get(kind);
+            if (ts == null || ts.isEmpty() || ls == null || ls.isEmpty()) {
                 overflow.addAll(groupPieces);
                 continue;
             }
-            List<Slot> slots = enumerateSlots(t, layout, sim, cx, cz);
+            List<Slot> slots = new ArrayList<>();
+            int usableArea = 0;
+            for (int ti = 0; ti < ts.size(); ti++) {
+                Terrace t = ts.get(ti);
+                slots.addAll(enumerateSlots(t, ls.get(ti), sim, cx, cz));
+                usableArea += (t.area.maxX() - t.area.minX() + 1) * (t.area.maxZ() - t.area.minZ() + 1);
+            }
             List<Slot> available = new ArrayList<>(slots);
             groupPieces.sort(Comparator.comparingInt((Piece p) -> -p.radius()).thenComparing(Piece::id));
             int placedInDistrict = 0;
@@ -249,9 +271,8 @@ final class ObraMasterPlan {
                 pieceDistrict.put(p.id(), kind);
                 placedInDistrict++;
             }
-            int usableArea = (t.area.maxX() - t.area.minX() + 1) * (t.area.maxZ() - t.area.minZ() + 1);
             int capacity = slots.size();
-            reports.add(new DistrictReport(kind, t, placedInDistrict, capacity, usableArea,
+            reports.add(new DistrictReport(kind, ts.getFirst(), placedInDistrict, capacity, usableArea,
                     Math.max(0, capacity - placedInDistrict)));
         }
 
@@ -386,12 +407,13 @@ final class ObraMasterPlan {
 
     private static TerraceChoice findDistrictTerrace(ObraTerrain sim, int cx, int cz, int radius, int townGroundY,
                                                        DistrictKind kind, List<TerraceLayout> layouts,
-                                                       List<Rect> reserved, boolean allowHeavyTerraform) {
+                                                       List<Rect> reserved, boolean allowHeavyTerraform,
+                                                       Point anchor) {
         TerraceChoice best = null;
         int minAllowed = townGroundY - (kind == DistrictKind.RESIDENCIAL ? 4 : 6);
         int maxAllowed = townGroundY + (kind == DistrictKind.RESIDENCIAL ? 14 : 6);
-        int maxSpread = allowHeavyTerraform ? MAX_CARVE_DEPTH + MAX_FILL_HEIGHT : 8;
-        int step = 3;
+        int maxSpread = allowHeavyTerraform ? 24 : 8;
+        int step = 2;
 
         for (TerraceLayout layout : layouts) {
             int hw = layout.width / 2;
@@ -406,7 +428,7 @@ final class ObraMasterPlan {
                         continue;
                     }
                     ObraTerrain.Fit fit = sim.fit(area.minX(), area.minZ(), area.maxX(), area.maxZ());
-                    if (fit.spread() > maxSpread) {
+                    if (fit.spread() > maxSpread || fit.water() > 35) {
                         continue;
                     }
                     int targetY = Math.max(minAllowed, Math.min(maxAllowed, fit.level()));
@@ -415,9 +437,12 @@ final class ObraMasterPlan {
                     if (allowHeavyTerraform && (carve > MAX_CARVE_DEPTH || fill > MAX_FILL_HEIGHT)) {
                         continue;
                     }
-                    double dist = Math.hypot(x - cx, z - cz);
+                    double dist = anchor != null
+                            ? Math.hypot(x - anchor.x(), z - anchor.z()) * 1.5
+                            : Math.hypot(x - cx, z - cz);
                     double elevPenalty = switch (kind) {
-                        case AGRICOLA -> Math.abs(targetY - townGroundY) * 1.4 + fit.spread() * 1.8;
+                        case AGRICOLA -> Math.abs(targetY - townGroundY) * 1.4 + fit.spread() * 1.8
+                                + (anchor != null ? dist : 0.0);
                         case COMERCIO -> dist * 0.6 + Math.abs(targetY - townGroundY) * 1.1;
                         case OFICINAS -> Math.abs(targetY - townGroundY) * 1.0 + dist * 0.2;
                         case RESIDENCIAL -> Math.max(0, targetY - townGroundY - 2) * 0.25 + dist * 0.15;
