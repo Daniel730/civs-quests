@@ -81,6 +81,28 @@ world-life:
       crop-skip-chance: 0.6
       tree-skip-chance: 0.5
       blizzard-slowness: true   # lentidão na nevasca ao ar livre, exceto com alguma peça de couro
+  # Vilas que a seed gera: ganham nome, estilo e casas novas, guerreiam entre si e podem ser conquistadas
+  # no sino. Conquistada, a vila paga tributo. Blocos de jogadores nunca mudam.
+  wild-villages:
+    enabled: true
+    worlds: []              # vazio = todos os mundos normais
+    check-minutes: 5
+    survey-distance: 1500   # procura, no arranque, vilas já geradas a esta distância das vilas dos jogadores
+    growth-days: 2          # dias reais até o nível 2; cada nível demora mais (máximo 5)
+    houses-per-level: 2
+    villagers-per-house: 2
+    blocks-per-tick: 20
+    wars: true
+    war-days: 3             # dias reais entre guerras de cada vila
+    war-distance: 1500
+    war-warning-minutes: 15
+    attack-towns: true      # também atacam vilas de jogadores, só com alguém dela presente
+    battle-minutes: 15
+    retry-hours: 2          # espera depois de perder uma conquista
+    max-vassals: 3          # por vila de jogadores
+    tribute: {per-level-day: 25, max-days: 5}
+    conquest-reward: {money: 150, skill-xp: {sword: 300}}
+    defense-reward: {money: 100, skill-xp: {sword: 250}}
   # Eventos aleatórios: ficam no mundo até alguém resolver; recompensas de quem estava offline
   # chegam no próximo login. reward aceita money, town-bank, skill-xp {skill: xp} e items ["MATERIAL:qtd"].
   events:

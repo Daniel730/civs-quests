@@ -70,6 +70,7 @@ import dev.daniel730.rpgserver.world.NewcomerService;
 import dev.daniel730.rpgserver.world.PortalService;
 import dev.daniel730.rpgserver.world.PvpToggleService;
 import dev.daniel730.rpgserver.world.SeasonService;
+import dev.daniel730.rpgserver.world.WildVillageService;
 import dev.daniel730.rpgserver.world.WorldEventService;
 import dev.daniel730.rpgserver.world.WorldLifeCommand;
 import dev.daniel730.rpgserver.world.WorldLifeStore;
@@ -126,6 +127,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private SeasonService seasonService;
     private WorldEventService worldEventService;
     private AbandonmentService abandonmentService;
+    private WildVillageService wildVillageService;
     private FoodService foodService;
     private MonsterZones monsterZones;
 
@@ -301,6 +303,8 @@ public final class RpgServerPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(seasonService, this);
         getServer().getPluginManager().registerEvents(worldEventService, this);
         getServer().getPluginManager().registerEvents(abandonmentService, this);
+        wildVillageService = new WildVillageService(this, worldLifeStore, worldRewards);
+        getServer().getPluginManager().registerEvents(wildVillageService, this);
         foodService = new FoodService(this);
         monsterZones = new MonsterZones(this, foodService);
         KitchenMenu kitchenMenu = new KitchenMenu(this, foodService);
@@ -316,8 +320,10 @@ public final class RpgServerPlugin extends JavaPlugin {
         seasonService.start();
         worldEventService.start();
         abandonmentService.start();
+        wildVillageService.start();
         if (getCommand("mundo") != null) {
-            WorldLifeCommand mundo = new WorldLifeCommand(seasonService, worldEventService, abandonmentService);
+            WorldLifeCommand mundo = new WorldLifeCommand(seasonService, worldEventService, abandonmentService,
+                    wildVillageService);
             getCommand("mundo").setExecutor(mundo);
             getCommand("mundo").setTabCompleter(mundo);
         }
@@ -382,6 +388,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         }
         if (abandonmentService != null) {
             abandonmentService.stop();
+        }
+        if (wildVillageService != null) {
+            wildVillageService.stop();
         }
         if (foodService != null) {
             monsterZones.stop();
@@ -454,6 +463,7 @@ public final class RpgServerPlugin extends JavaPlugin {
             seasonService.start();
             worldEventService.start();
             abandonmentService.start();
+            wildVillageService.start();
             lightModeService.start();
             if (tavernMusicService != null) {
                 tavernMusicService.start();
@@ -650,6 +660,10 @@ public final class RpgServerPlugin extends JavaPlugin {
 
     public PathTraitService getPathTraitService() {
         return pathTraitService;
+    }
+
+    public WildVillageService getWildVillageService() {
+        return wildVillageService;
     }
 
     public SeasonService getSeasonService() {

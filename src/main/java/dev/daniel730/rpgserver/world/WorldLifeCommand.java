@@ -7,24 +7,44 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
-/** /mundo: season, active events and abandoned villages. Admins can force events and seasons. */
+/** /mundo: season, active events and villages, wild or abandoned. Admins can force events and seasons. */
 public final class WorldLifeCommand implements CommandExecutor, TabCompleter {
 
     private final SeasonService seasons;
     private final WorldEventService events;
     private final AbandonmentService abandonment;
+    private final WildVillageService wild;
 
-    public WorldLifeCommand(SeasonService seasons, WorldEventService events, AbandonmentService abandonment) {
+    public WorldLifeCommand(SeasonService seasons, WorldEventService events, AbandonmentService abandonment,
+                            WildVillageService wild) {
         this.seasons = seasons;
         this.events = events;
         this.abandonment = abandonment;
+        this.wild = wild;
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length == 1 && sender instanceof Player p) {
+            if (args[0].equalsIgnoreCase("desafiar")) {
+                wild.challenge(p);
+                return true;
+            }
+            if (args[0].equalsIgnoreCase("tributo")) {
+                wild.collect(p);
+                return true;
+            }
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("vilas")) {
+            List<Component> known = wild.describe(sender instanceof Player p ? p : null);
+            sender.sendMessage(known.isEmpty() ? "§7Nenhuma vila do mundo descoberta ainda." : "§fVilas do mundo:");
+            known.forEach(sender::sendMessage);
+            return true;
+        }
         if (args.length >= 2 && sender.hasPermission("rpg.admin")) {
             if (args[0].equalsIgnoreCase("evento")) {
                 WorldEventService.Type type = WorldEventService.parseType(args[1]);
@@ -35,6 +55,13 @@ public final class WorldLifeCommand implements CommandExecutor, TabCompleter {
                 String result = events.startEvent(type, sender instanceof Player p ? p : null);
                 sender.sendMessage(result != null ? "§aEvento iniciado." : "§cNão deu para iniciar agora "
                         + "(horda exige você dentro da sua vila; mercador e boss só um por vez).");
+                return true;
+            }
+            if (args[0].equalsIgnoreCase("vila") && args.length >= 3) {
+                String result = wild.admin(args[1].toLowerCase(Locale.ROOT),
+                        String.join(" ", Arrays.copyOfRange(args, 2, args.length)));
+                sender.sendMessage(result != null ? result
+                        : "§cUse: /mundo vila <crescer|guerra|libertar> <nome da vila>");
                 return true;
             }
             if (args[0].equalsIgnoreCase("estacao") || args[0].equalsIgnoreCase("estação")) {
@@ -59,8 +86,10 @@ public final class WorldLifeCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(active.isEmpty() ? "§7Nenhum evento ativo agora." : "§fEventos ativos:");
         active.forEach(sender::sendMessage);
         abandonment.describe().forEach(sender::sendMessage);
+        sender.sendMessage("§7Vilas do mundo: §f/mundo vilas");
         if (sender.hasPermission("rpg.admin")) {
-            sender.sendMessage("§8Admin: /mundo evento <meteoro|tesouro|mercador|horda|boss>, /mundo estacao <nome>");
+            sender.sendMessage("§8Admin: /mundo evento <meteoro|tesouro|mercador|horda|boss>, /mundo estacao <nome>, "
+                    + "/mundo vila <crescer|guerra|libertar> <nome>");
         }
         return true;
     }
@@ -68,13 +97,16 @@ public final class WorldLifeCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!sender.hasPermission("rpg.admin")) {
-            return List.of();
+            return args.length == 1 && "vilas".startsWith(args[0].toLowerCase(Locale.ROOT)) ? List.of("vilas")
+                    : List.of();
         }
         List<String> options = switch (args.length) {
-            case 1 -> List.of("evento", "estacao");
+            case 1 -> List.of("evento", "estacao", "vila", "vilas");
             case 2 -> args[0].equalsIgnoreCase("evento")
                     ? List.of("meteoro", "tesouro", "mercador", "horda", "boss")
+                    : args[0].equalsIgnoreCase("vila") ? List.of("crescer", "guerra", "libertar")
                     : List.of("primavera", "verao", "outono", "inverno");
+            case 3 -> args[0].equalsIgnoreCase("vila") ? wild.names() : List.of();
             default -> List.of();
         };
         String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);

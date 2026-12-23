@@ -19,7 +19,8 @@ public class WorldLifeConfigTest {
             assertNotNull(in);
             YamlConfiguration cfg = YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
             assertTrue(cfg.getBoolean("world-life.enabled"));
-            for (String section : new String[] {"reforestation", "pvp-toggle", "seasons", "events", "abandonment"}) {
+            for (String section : new String[] {"reforestation", "pvp-toggle", "seasons", "events", "abandonment",
+                "wild-villages"}) {
                 assertTrue("missing world-life." + section, cfg.isConfigurationSection("world-life." + section));
             }
             for (String type : new String[] {"meteor", "treasure", "horde", "boss"}) {
