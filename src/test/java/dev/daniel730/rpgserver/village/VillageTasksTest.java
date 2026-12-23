@@ -16,13 +16,16 @@ import static org.mockito.Mockito.mock;
 
 public class VillageTasksTest {
 
+    // Fields, because Location only keeps a weak reference to its world: a collected mock counts as unloaded.
+    private final World world = mock(World.class);
+    private final World otherWorld = mock(World.class);
+
     @Test
     public void listsUrgentKindsFirstAndThenTheClosest() {
-        World world = mock(World.class);
         VillageTask crate = task(VillageTask.Kind.CRATE, "caixa", null);
         VillageTask far = task(VillageTask.Kind.STOPPED, "longe", new Location(world, 90, 64, 0));
         VillageTask near = task(VillageTask.Kind.STOPPED, "perto", new Location(world, 5, 64, 0));
-        VillageTask elsewhere = task(VillageTask.Kind.STOPPED, "outro mundo", new Location(mock(World.class), 0, 64, 0));
+        VillageTask elsewhere = task(VillageTask.Kind.STOPPED, "outro mundo", new Location(otherWorld, 0, 64, 0));
         VillageTask broken = task(VillageTask.Kind.BROKEN, "quebrada", new Location(world, 500, 64, 0));
 
         assertEquals(List.of(broken, near, far, elsewhere, crate), Stream.of(crate, elsewhere, far, near, broken)
