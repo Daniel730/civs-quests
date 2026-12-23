@@ -170,6 +170,29 @@ public class ObraDoorAndNpcPoiTest {
         assertFalse(plaza.containsKey(new Pos(0, 69, 2)));
     }
 
+    @Test
+    public void clearDoorstepOpensBlockedHillsideAndFillsDrop() {
+        ObraTerrain hill = flat(10, 68);
+        // Step 0 buried by dirt up to y=68, step 1 rises to y=69
+        hill.set(0, 0, 68, 68, false);
+        hill.set(1, 0, 69, 69, false);
+        Map<Pos, String> cut = ObraPather.clearDoorstep(hill, new Entrance(new Point(0, 0), 64, 1, 0));
+        assertEquals("dirt_path", cut.get(new Pos(0, 64, 0)));
+        assertEquals(ObraGrid.AIR, cut.get(new Pos(0, 65, 0)));
+        assertEquals(ObraGrid.AIR, cut.get(new Pos(0, 68, 0)));
+        // Step 1 sloped to groundY+1 = 65 with clear headroom above
+        assertEquals("dirt_path", cut.get(new Pos(1, 65, 0)));
+        assertEquals(ObraGrid.AIR, cut.get(new Pos(1, 66, 0)));
+        assertEquals(ObraGrid.AIR, cut.get(new Pos(1, 69, 0)));
+
+        ObraTerrain drop = flat(10, 62);
+        Map<Pos, String> fill = ObraPather.clearDoorstep(drop, new Entrance(new Point(0, 0), 65, 0, 1));
+        assertEquals("dirt", fill.get(new Pos(0, 63, 0)));
+        assertEquals("dirt", fill.get(new Pos(0, 64, 0)));
+        assertEquals("dirt_path", fill.get(new Pos(0, 65, 0)));
+        assertEquals(ObraGrid.AIR, fill.get(new Pos(0, 66, 0)));
+    }
+
     private static Integer highestBaseAt(ObraModel model, int x, int z) {
         Integer best = null;
         for (Map.Entry<Pos, String> e : model.blocks().entrySet()) {

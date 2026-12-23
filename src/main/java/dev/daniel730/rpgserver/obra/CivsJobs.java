@@ -225,6 +225,9 @@ final class CivsJobs {
         String stage;
         /** Instance/backup key for the 6-phase terrace terraforming applied before moving buildings. */
         String terraceSite;
+        /** Functional district terraces applied by this batch, and the previous ones for undo. */
+        final List<String> plannedDistricts = new ArrayList<>();
+        final List<String> previousDistricts = new ArrayList<>();
         final List<Next> todo = new ArrayList<>();
         /** Great works and walls, in the order they are taken down. */
         final List<Trip> trips = new ArrayList<>();
@@ -286,6 +289,8 @@ final class CivsJobs {
                         s.getLong("when"));
                 batch.stage = s.getString("stage");
                 batch.terraceSite = s.getString("terrace-site");
+                batch.plannedDistricts.addAll(s.getStringList("planned-districts"));
+                batch.previousDistricts.addAll(s.getStringList("previous-districts"));
                 s.getStringList("todo").forEach(t -> batch.todo.add(Next.parse(t)));
                 s.getMapList("trips").forEach(m -> batch.trips.add(Trip.read(m)));
                 batch.lots.addAll(s.getStringList("lots"));
@@ -394,6 +399,8 @@ final class CivsJobs {
             s.set("when", batch.when);
             s.set("stage", batch.stage);
             s.set("terrace-site", batch.terraceSite);
+            s.set("planned-districts", batch.plannedDistricts.isEmpty() ? null : List.copyOf(batch.plannedDistricts));
+            s.set("previous-districts", batch.previousDistricts.isEmpty() ? null : List.copyOf(batch.previousDistricts));
             s.set("todo", batch.todo.stream().map(Next::text).toList());
             s.set("trips", batch.trips.isEmpty() ? null : batch.trips.stream().map(Trip::map).toList());
             s.set("lots", List.copyOf(batch.lots));

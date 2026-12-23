@@ -318,4 +318,145 @@ public class ObraMasterPlanTest {
                         p.x() >= npcBox.minX() && p.x() <= npcBox.maxX()
                                 && p.z() >= npcBox.minZ() && p.z() <= npcBox.maxZ()));
     }
+
+    @Test(timeout = 5000)
+    public void yieldingColumnsDoNotBlockDistrictTerracesOrFallback() {
+        int radius = 36;
+        ObraTerrain terrain = new ObraTerrain(-radius, -radius, radius * 2 + 1);
+        java.util.Set<Long> yielding = new java.util.HashSet<>();
+        for (int x = -radius; x <= radius; x++) {
+            for (int z = -radius; z <= radius; z++) {
+                boolean scrap = (Math.floorMod(x, 4) == 0 && Math.floorMod(z, 4) == 0)
+                        && Math.abs(x) <= 28 && Math.abs(z) <= 28;
+                terrain.set(x, z, 64, 64, scrap);
+                if (scrap) {
+                    yielding.add(ObraTerraform.columnKey(x, z));
+                }
+            }
+        }
+        List<Piece> pieces = List.of(
+                new Piece("farm1", 3, "campo", new Spot(-15, 65, -15, 0)),
+                new Piece("farm2", 3, "campo", new Spot(15, 65, 15, 0)),
+                new Piece("farm3", 3, "campo", new Spot(-15, 65, 15, 0)),
+                new Piece("farm4", 3, "campo", new Spot(15, 65, -15, 0))
+        );
+        ObraMasterPlan.Result res = ObraMasterPlan.build(terrain, 0, 0, radius, pieces, List.of(), List.of(),
+                Set.of(), yielding, Set.of());
+        assertFalse("yielding torches/paving remnants must not block district allocation",
+                res.districts().isEmpty());
+        assertTrue("all farms should receive spots without stalling: without=" + res.plan().without(),
+                res.plan().without().isEmpty());
+    }
+
+    @Test(timeout = 8000)
+    public void largeDistrictScalesBeyondTwoTiers() {
+        int radius = 32;
+        ObraTerrain terrain = new ObraTerrain(-radius, -radius, radius * 2 + 1);
+        for (int x = -radius; x <= radius; x++) {
+            for (int z = -radius; z <= radius; z++) {
+                int y = 64 + Math.max(0, (Math.abs(x) - 18) / 4);
+                terrain.set(x, z, y, y, false);
+            }
+        }
+        // Cross walls split the town into 4 clean ~29x29 pockets (each fits at most a 3x2 = 6-slot terrace of pitch=8).
+        terrain.take(-2, -radius, 2, radius);
+        terrain.take(-radius, -2, radius, 2);
+
+        List<Piece> farms = new ArrayList<>();
+        for (int i = 0; i < 14; i++) {
+            farms.add(new Piece("farm" + i, 3, "campo", new Spot(-20 + (i % 4) * 12, 65, -20 + (i / 4) * 12, 0)));
+        }
+        ObraMasterPlan.Result res = ObraMasterPlan.build(terrain, 0, 0, radius, farms, List.of(), List.of(),
+                Set.of(), Set.of(), Set.of());
+        long agriTerraces = res.terraces().stream().filter(t -> t.kind() == DistrictKind.AGRICOLA).count();
+        assertTrue("expected >= 3 agricultural tiers for 14 farms across pockets (old cap was 2), got "
+                + agriTerraces, agriTerraces >= 3);
+        int placedInAgri = res.districts().stream().filter(d -> d.kind() == DistrictKind.AGRICOLA)
+                .mapToInt(DistrictReport::buildings).sum();
+        assertEquals("all 14 farms must fit inside the scaled AGRICOLA district tiers", 14, placedInAgri);
+    }
+
+    @Test
+    public void terraceApronDoesNotBuryProtectedDoor() {
+        int radius = 32;
+        ObraTerrain terrain = new ObraTerrain(-radius, -radius, radius * 2 + 1);
+        for (int x = -radius; x <= radius; x++) {
+            for (int z = -radius; z <= radius; z++) {
+                // Rising slope so terrace targetY is higher than the low edge at z=10
+                int y = z >= 6 ? 62 : 70;
+                terrain.set(x, z, y, y, false);
+            }
+        }
+        // Place buildings so a terrace forms near the center with a fill apron around it
+        List<Piece> pieces = List.of(
+                new Piece("w1", 3, "oficinas", new Spot(0, 63, 0, 0)),
+                new Piece("w2", 3, "oficinas", new Spot(8, 63, 0, 0))
+        );
+        ObraMasterPlan.Result plain = ObraMasterPlan.build(terrain, 0, 0, radius, pieces, List.of(), List.of(),
+                Set.of(), Set.of(), Set.of());
+        // Find any column where plain terraform fills dirt above natural ground
+        Point fillCol = plain.terraformingModel().blocks().entrySet().stream()
+                .filter(e -> !ObraGrid.AIR.equals(e.getValue())
+                        && e.getKey().y() > terrain.surface(e.getKey().x(), e.getKey().z()))
+                .map(e -> new Point(e.getKey().x(), e.getKey().z()))
+                .findFirst().orElse(null);
+        assertNotNull("expected at least one fill column in slope test", fillCol);
+
+        ObraMasterPlan.Result protectedRes = ObraMasterPlan.build(terrain, 0, 0, radius, pieces, List.of(), List.of(),
+                Set.of(), Set.of(), Set.of(), List.of(), List.of(fillCol));
+        boolean filledDoor = protectedRes.terraformingModel().blocks().entrySet().stream()
+                .anyMatch(e -> e.getKey().x() == fillCol.x() && e.getKey().z() == fillCol.z()
+                        && !ObraGrid.AIR.equals(e.getValue())
+                        && e.getKey().y() > terrain.surface(fillCol.x(), fillCol.z()));
+        assertFalse("terrace apron must never fill dirt over protected door at " + fillCol, filledDoor);
+    }
+
+    @Test
+    public void suggestInDistrictPrioritizesFreeSlotsInsideSavedDistrict() {
+        ObraTerrain terrain = new ObraTerrain(-30, -30, 61);
+        for (int x = -30; x <= 30; x++) {
+            for (int z = -30; z <= 30; z++) {
+                terrain.set(x, z, 64, 64, false);
+            }
+        }
+        // Occupy the west half of the agricultural terrace
+        terrain.take(10, 10, 16, 20);
+        Terrace agri = new Terrace(1, DistrictKind.AGRICOLA, new Rect(10, 10, 26, 22), 64, 4, false, false);
+        ObraModel tiny = ObraGrid.model(List.of(Map.of(
+                new ObraGrid.Pos(-2, 0, -2), "oak_planks",
+                new ObraGrid.Pos(2, 0, 2), "oak_planks"
+        )));
+        ObraShape shape = ObraShape.of(tiny);
+        List<Spot> spots = ObraMasterPlan.suggestInDistrict(shape, terrain, List.of(agri), 0, 0, 30, 8, 3);
+        assertFalse("should find free slot inside saved AGRICOLA terrace", spots.isEmpty());
+        for (Spot s : spots) {
+            assertTrue("suggested spot must lie inside AGRICOLA terrace: " + s,
+                    s.x() >= agri.area().minX() && s.x() <= agri.area().maxX()
+                            && s.z() >= agri.area().minZ() && s.z() <= agri.area().maxZ());
+            assertEquals(65, s.y());
+            assertFalse("suggested spot must avoid occupied west half: " + s, s.x() <= 16);
+        }
+    }
+
+    @Test
+    public void obraStatePersistsAndReloadsTownDistricts() throws IOException {
+        File file = Files.createTempFile("obras-state-districts-", ".yml").toFile();
+        file.deleteOnExit();
+        ObraState state = new ObraState(file);
+        Terrace t1 = new Terrace(1, DistrictKind.AGRICOLA, new Rect(10, -20, 28, -4), 67, 4, true, false);
+        Terrace t2 = new Terrace(2, DistrictKind.COMERCIO, new Rect(-15, 5, 5, 19), 64, 4, false, true);
+        state.districts.put("Kingdomshow", List.of(t1, t2));
+        state.save();
+
+        ObraState reloaded = new ObraState(file);
+        List<Terrace> got = reloaded.districts.get("Kingdomshow");
+        assertNotNull(got);
+        assertEquals(2, got.size());
+        assertEquals(t1, got.get(0));
+        assertEquals(t2, got.get(1));
+
+        // Compact encode/decode used in CivsJobs batch undo snapshot
+        assertEquals(t1, ObraMasterPlan.decodeTerrace(ObraMasterPlan.encodeTerrace(t1)));
+        assertEquals(t2, ObraMasterPlan.decodeTerrace(ObraMasterPlan.encodeTerrace(t2)));
+    }
 }

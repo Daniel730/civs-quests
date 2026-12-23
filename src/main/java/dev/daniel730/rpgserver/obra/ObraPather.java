@@ -249,6 +249,47 @@ final class ObraPather {
     }
 
     /**
+     * Guarantees walkable headroom and level footing right outside a building entrance so nearby terrain,
+     * terrace aprons, or hillsides never bury the door. Pure and JUnit-safe.
+     */
+    static Map<Pos, String> clearDoorstep(ObraTerrain terrain, Entrance e) {
+        Map<Pos, String> blocks = new LinkedHashMap<>();
+        if (terrain == null || e == null || e.at() == null) {
+            return blocks;
+        }
+        int groundY = e.groundY();
+        int maxSteps = (e.dirX() != 0 || e.dirZ() != 0) ? 1 : 0;
+        for (int step = 0; step <= maxSteps; step++) {
+            int px = e.at().x() + e.dirX() * step;
+            int pz = e.at().z() + e.dirZ() * step;
+            if (!terrain.inside(px, pz) || terrain.taken(px, pz)) {
+                continue;
+            }
+            int surf = terrain.surface(px, pz);
+            if (step == 0) {
+                if (groundY > surf) {
+                    int bottom = Math.max(surf + 1, groundY - 4);
+                    for (int y = bottom; y < groundY; y++) {
+                        blocks.put(new Pos(px, y, pz), "dirt");
+                    }
+                }
+                blocks.put(new Pos(px, groundY, pz), terrain.water(px, pz) ? "oak_planks" : "dirt_path");
+                int clearTop = Math.max(groundY + 3, surf + 2);
+                for (int y = groundY + 1; y <= clearTop; y++) {
+                    blocks.put(new Pos(px, y, pz), ObraGrid.AIR);
+                }
+            } else if (surf > groundY + 1) {
+                blocks.put(new Pos(px, groundY + 1, pz), "dirt_path");
+                int clearTop = Math.max(groundY + 4, surf + 2);
+                for (int y = groundY + 2; y <= clearTop; y++) {
+                    blocks.put(new Pos(px, y, pz), ObraGrid.AIR);
+                }
+            }
+        }
+        return blocks;
+    }
+
+    /**
      * Generates a leveled 3x3 stone plaza centered on a village NPC POI at {@code groundY} with clear headroom
      * and two subtle diagonal lantern posts on free outer corners. Pure and JUnit-safe.
      */
@@ -728,20 +769,38 @@ final class ObraPather {
             }
             List<Point> targets = near.isEmpty() ? ends.stream().filter(r -> !r.equals(door)).toList() : near;
             Route route = findRoute(terrain, door, targets, maxDistance, Mode.GROUND, level, wantY, pinnedDoors);
+            Point started = door;
             if (route.isEmpty() && !terrain.open(door.x, door.z)) {
                 Point start = clear(terrain, door);
                 Integer startY = manhattan(start, door) <= 2 ? wantY : null;
                 route = findRoute(terrain, start, targets, maxDistance, Mode.GROUND, level, startY, pinnedDoors);
+                started = start;
             }
             if (route.isEmpty()) {
                 Point start = terrain.open(door.x, door.z) ? door : clear(terrain, door);
                 Integer startY = start.equals(door) || manhattan(start, door) <= 2 ? wantY : null;
                 route = findRoute(terrain, start, targets, maxDistance, Mode.MOUNTAIN_RAMP, level, startY, pinnedDoors);
+                started = start;
             }
             if (route.isEmpty()) {
                 unreached.add(door);
                 ends.add(door); // its neighbours may still get to it
                 continue;
+            }
+            if (!started.equals(door) && manhattan(door, started) <= 3
+                    && terrain.inside(door.x, door.z) && !terrain.taken(door.x, door.z)) {
+                int surf = terrain.surface(door.x, door.z);
+                if (doorY > surf) {
+                    int bottom = Math.max(surf + 1, doorY - 4);
+                    for (int fy = bottom; fy < doorY; fy++) {
+                        all.putIfAbsent(new Pos(door.x, fy, door.z), "dirt");
+                    }
+                }
+                all.putIfAbsent(new Pos(door.x, doorY, door.z), "dirt_path");
+                for (int cy = doorY + 1; cy <= Math.max(doorY + 3, surf + 2); cy++) {
+                    all.putIfAbsent(new Pos(door.x, cy, door.z), ObraGrid.AIR);
+                }
+                level.putIfAbsent(door, doorY);
             }
             int hw = gates.contains(door) ? 2 : 1;
             Map<Pos, String> road = new LinkedHashMap<>(paveRoute(route, terrain, doors.get(door), hw, level, false)
