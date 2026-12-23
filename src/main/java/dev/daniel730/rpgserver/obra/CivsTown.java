@@ -292,21 +292,23 @@ final class CivsTown {
             }
             Map<String, Found> found = found(player, town, world, terrain);
             Map<Job, ObraPlanner.Piece> pieces = pieces(player, town, world, terrain, found);
-            if (tidy) {
-                List<ObraModel> roadBefores = new ArrayList<>();
-                for (String road : builder.saved(ObraService.roadPrefix(name)).reversed()) {
-                    try {
-                        ObraModel copy = builder.before(road, 0);
-                        if (copy != null) {
-                            roadBefores.add(copy);
-                        }
-                    } catch (IOException e) {
-                        plugin.getLogger().warning("Caminho " + road + ": " + e.getMessage());
+            List<ObraModel> roadBefores = new ArrayList<>();
+            Set<Pos> raised = new HashSet<>();
+            for (String road : builder.saved(ObraService.roadPrefix(name)).reversed()) {
+                try {
+                    ObraModel copy = builder.before(road, 0);
+                    if (copy != null) {
+                        // the paving stays, but a bridge or a lamp of a road keeps no work away: all is drawn again
+                        ObraModel over = onTaken(copy, terrain);
+                        raised.addAll(over.blocks().keySet());
+                        roadBefores.add(tidy ? copy : over);
                     }
+                } catch (IOException e) {
+                    plugin.getLogger().warning("Caminho " + road + ": " + e.getMessage());
                 }
-                if (!roadBefores.isEmpty()) {
-                    obras.bare(terrain, world, roadBefores);
-                }
+            }
+            if (!roadBefores.isEmpty()) {
+                obras.bare(terrain, world, roadBefores);
             }
             Set<Location> marks = new HashSet<>();
             pieces.keySet().forEach(j -> marks.add(CivsDesigner.mark(j)));
@@ -318,7 +320,8 @@ final class CivsTown {
             Set<Long> loose = loose(world, terrain, cx, cz, town.radius());
             // What the mover takes away is free for the planner too. Before the reserves, which stay whole.
             Set<Pos> rubble = new HashSet<>();
-            Set<Long> scrap = designer.mover().clearScrap(world, terrain, cx, cz, town.radius(), rubble);
+            Set<Long> scrap = designer.mover().clearScrap(world, terrain, cx, cz, town.radius(), rubble,
+                    raised);
             designer.mover().agreed(name, rubble);
             List<Ring> rings = new ArrayList<>();
             List<Standing> standing = new ArrayList<>();
@@ -490,6 +493,17 @@ final class CivsTown {
             }
         }
         return false;
+    }
+
+    /** The part of a copy that lies in columns where nothing may be built. */
+    private static ObraModel onTaken(ObraModel copy, ObraTerrain terrain) {
+        Map<Pos, String> out = new LinkedHashMap<>();
+        copy.blocks().forEach((p, state) -> {
+            if (terrain.taken(p.x(), p.z())) {
+                out.put(p, state);
+            }
+        });
+        return ObraGrid.model(List.of(out));
     }
 
     /** Where the roads of a wall's gates come out inside the town. */

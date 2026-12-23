@@ -450,9 +450,26 @@ final class CivsMover {
 
     /** Clears non-protected player scrap/paving/rubble columns directly in {@code terrain} so that every plan and the mover agree. */
     Set<Long> clearScrap(World world, ObraTerrain terrain, int cx, int cz, int radius, Set<Pos> blocks) {
+        return clearScrap(world, terrain, cx, cz, radius, blocks, Set.of());
+    }
+
+    /** {@code roads}: blocks of the town's own roads, which are taken away before anything gets built. */
+    Set<Long> clearScrap(World world, ObraTerrain terrain, int cx, int cz, int radius, Set<Pos> blocks,
+                         Set<Pos> roads) {
         Set<Long> cleared = new HashSet<>();
         Material ring = plugin.getCivsHook().townRing();
-        ObraSiteJudge.BlockLookup lookup = lookup(world);
+        ObraSiteJudge.BlockLookup now = lookup(world);
+        ObraSiteJudge.BlockLookup lookup = new ObraSiteJudge.BlockLookup() {
+            @Override
+            public Material at(int x, int y, int z) {
+                return roads.contains(new Pos(x, y, z)) ? Material.AIR : now.at(x, y, z);
+            }
+
+            @Override
+            public boolean protectedAt(int x, int y, int z) {
+                return now.protectedAt(x, y, z);
+            }
+        };
         for (int x = cx - radius; x <= cx + radius; x++) {
             for (int z = cz - radius; z <= cz + radius; z++) {
                 long col = ObraTerraform.columnKey(x, z);
@@ -460,18 +477,22 @@ final class CivsMover {
                     continue;
                 }
                 int highest = world.getHighestBlockYAt(x, z);
-                int low = Math.max(world.getMinHeight() + 1, terrain.floor(x, z) - 2);
-                ObraSiteJudge.Report report = ObraSiteJudge.judge(new Rect(x, z, x, z), low, highest, lookup);
-                if (report.verdict() == ObraSiteJudge.Verdict.CLEAR_SCRAP && !report.scrap().isEmpty()) {
-                    Set<Pos> scrap = report.scrap();
-                    int cx0 = x;
-                    int cz0 = z;
-                    terrain.reread(x, z, y -> scrap.contains(new Pos(cx0, y, cz0))
-                            ? Material.AIR : world.getType(cx0, y, cz0), world.getMinHeight(), highest, ring);
-                    if (!terrain.taken(x, z)) {
-                        cleared.add(col);
-                        blocks.addAll(scrap);
+                int cx0 = x;
+                int cz0 = z;
+                Set<Pos> scrap = new HashSet<>();
+                while (terrain.taken(x, z)) { // a tall post shows more of itself every time
+                    int low = Math.max(world.getMinHeight() + 1, terrain.floor(x, z) - 2);
+                    ObraSiteJudge.Report report = ObraSiteJudge.judge(new Rect(x, z, x, z), low, highest, lookup);
+                    if (report.verdict() != ObraSiteJudge.Verdict.CLEAR_SCRAP || !scrap.addAll(report.scrap())) {
+                        break;
                     }
+                    terrain.reread(x, z, y -> scrap.contains(new Pos(cx0, y, cz0))
+                            || roads.contains(new Pos(cx0, y, cz0)) ? Material.AIR : world.getType(cx0, y, cz0),
+                            world.getMinHeight(), highest, ring);
+                }
+                if (!terrain.taken(x, z)) {
+                    cleared.add(col);
+                    blocks.addAll(scrap);
                 }
             }
         }
