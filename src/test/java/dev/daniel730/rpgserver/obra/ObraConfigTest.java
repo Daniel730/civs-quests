@@ -8,6 +8,8 @@ import org.junit.Test;
 
 import java.io.File;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -33,6 +35,9 @@ public class ObraConfigTest {
     private static final Set<String> SKINS = Set.of("alex", "ari", "efe", "kai", "makena", "noor", "steve", "sunny",
             "zuri");
 
+    private static final YamlConfiguration TEXTURES = YamlConfiguration
+            .loadConfiguration(new File("src/main/resources/skins.yml"));
+
     private final YamlConfiguration config = YamlConfiguration
             .loadConfiguration(new File("src/main/resources/obras.yml"));
     private final List<ObraDefinition> obras = ObraDefinition.parse(config.getConfigurationSection("obras"));
@@ -57,6 +62,18 @@ public class ObraConfigTest {
         String[] p = at.split(",");
         return new ObraGrid.Pos((int) Math.floor(Double.parseDouble(p[0])), (int) Math.floor(Double.parseDouble(p[1]))
                 + up, (int) Math.floor(Double.parseDouble(p[2])));
+    }
+
+    /** The game only shows textures kept and signed by Mojang. */
+    @Test
+    public void everySkinIsASignedMojangTexture() {
+        assertTrue(!TEXTURES.getKeys(false).isEmpty());
+        for (String skin : TEXTURES.getKeys(false)) {
+            String value = new String(Base64.getDecoder().decode(TEXTURES.getString(skin + ".value", "")),
+                    StandardCharsets.UTF_8);
+            assertTrue(skin, value.contains("://textures.minecraft.net/texture/"));
+            assertTrue(skin, Base64.getDecoder().decode(TEXTURES.getString(skin + ".signature", "")).length == 512);
+        }
     }
 
     @Test
@@ -157,7 +174,8 @@ public class ObraConfigTest {
         assertTrue(who, !who.isEmpty() && !npc.getString("says", "").isEmpty());
         ConfigurationSection look = npc.getConfigurationSection("look");
         if (look != null) {
-            assertTrue(who + " " + look.getString("skin"), SKINS.contains(look.getString("skin")));
+            String skin = look.getString("skin", "");
+            assertTrue(who + " " + skin, SKINS.contains(skin) || TEXTURES.isConfigurationSection(skin));
             outfit(who, look, "head", "body", "legs", "feet", "hand");
         }
     }

@@ -148,8 +148,9 @@ categories:
 # category: tipo de obra; vários modelos da mesma categoria aparecem juntos para escolher.
 # model: ficheiro .obra.gz virado para norte, com y 0 logo acima do chão. at (npcs, label, arena) usa essas coordenadas.
 # upgrades: níveis 2 e 3, uma etapa cada, na mesma ordem das últimas etapas do modelo. Não são precisos para o anel.
-# npcs: quem chega com cada nível. look veste alguém com corpo de jogador (skin: alex, ari, efe, kai, makena, noor,
-#   steve, sunny ou zuri; "#rrggbb" é couro tingido, o resto é um item). Sem look é um aldeão da profissão dada;
+# npcs: quem chega com cada nível. look dá corpo de jogador a alguém (skin: um nome de skins.yml, ou alex, ari,
+#   efe, kai, makena, noor, steve, sunny ou zuri; head, body, legs, feet e hand vestem: "#rrggbb" é couro tingido, o resto
+#   é um item). Sem look é um aldeão da profissão dada;
 #   profession: cat é um gato preto. Nas muralhas os lugares saem do próprio muro.
 # arena: chão do torneio, no modelo (só casas de treino).
 # tolerance: desnível máximo do terreno. beyond: quantos blocos pode sair do anel (obras grandes).
@@ -167,9 +168,9 @@ obras:
     model: ichiraku
     label: {text: "§4§l一楽", at: "6.5,7.2,1.95,180", scale: 7}
     npcs:
-      1: {name: "Teuchi", at: "6.5,0,5.5,180", says: "Um lámen quentinho antes da aventura?", look: {skin: steve, head: "#f4f1ea", body: "#f4f1ea", legs: "#e6e0d2", feet: "#5a4632", hand: BOWL}}
-      2: {name: "Ayame", at: "6.5,0,14.5,0", says: "Traga o que colheu e eu transformo em comida de verdade!", look: {skin: alex, head: "#fbfbfb", body: "#f7e9d0", legs: "#7a2f2f", feet: "#5a4632", hand: IRON_SHOVEL}}
-      3: {name: "Choji", at: "17,0,2.5,180", says: "Ninguém fica de barriga vazia nesta vila. Eu divido... quase tudo!", look: {skin: efe, body: "#a3262a", legs: "#3a3a44", feet: "#3a3a44", hand: COOKED_PORKCHOP}}
+      1: {name: "Teuchi", at: "6.5,0,5.5,180", says: "Um lámen quentinho antes da aventura?", look: {skin: teuchi, hand: BOWL}}
+      2: {name: "Ayame", at: "6.5,0,14.5,0", says: "Traga o que colheu e eu transformo em comida de verdade!", look: {skin: ayame, hand: IRON_SHOVEL}}
+      3: {name: "Choji", at: "17,0,2.5,180", says: "Ninguém fica de barriga vazia nesta vila. Eu divido... quase tudo!", look: {skin: choji, hand: COOKED_PORKCHOP}}
     stages:
       - {name: "Balcão e paredes", items: {LOGS: 48, WOOL: 12}, coins: 150, hunt: 0, skill-xp: {building: 200}}
       - {name: "Telhado e letreiro", items: {PLANKS: 96, FOOD: 24}, coins: 150, hunt: 0, skill-xp: {building: 250}}
@@ -185,8 +186,8 @@ obras:
     model: urahara
     label: {text: "§0浦原商店", at: "8.5,6.25,0.95,180", scale: 6.5}
     npcs:
-      1: {name: "Urahara", at: "8.5,0,5.5,180", says: "Ara, ara! Um humilde lojista às suas ordens.", look: {skin: sunny, head: "#4d7a45", body: "#24402c", legs: "#4d7a45", feet: "#8a5a2c", hand: STICK}}
-      2: {name: "Tessai", at: "5,0,16.5,180", says: "O gerente pediu estas três coisas para hoje. Pagamento na hora.", look: {skin: kai, body: "#e9e2cf", legs: "#2a2a3c", feet: "#1d1d26", hand: BARREL}}
+      1: {name: "Urahara", at: "8.5,0,5.5,180", says: "Ara, ara! Um humilde lojista às suas ordens.", look: {skin: urahara, hand: STICK}}
+      2: {name: "Tessai", at: "5,0,16.5,180", says: "O gerente pediu estas três coisas para hoje. Pagamento na hora.", look: {skin: tessai, hand: BARREL}}
       3: {name: "Yoruichi", profession: cat, at: "13.5,1.07,16.5,180", says: "Um gato ouve muita coisa. Quer saber quem está precisando de um mercador?"}
     stages:
       - {name: "Loja", items: {LOGS: 64, STONE: 128}, coins: 250, hunt: 0, skill-xp: {building: 250}}
@@ -203,9 +204,9 @@ obras:
     model: kame
     label: {text: "§4§lKAME HOUSE", at: "11.5,7.05,6.95,180", scale: 3.8}
     npcs:
-      1: {name: "Mestre Kame", at: "10.5,0,4.5,180", says: "Trabalhar bem, aprender bem, comer bem e descansar bem!", look: {skin: steve, head: TURTLE_HELMET, body: "#e8762c", legs: "#2f55a4", feet: "#c9a36a", hand: STICK}}
-      2: {name: "Kuririn", at: "-0.5,0,6.5,180", says: "O mestre só treina quem prova que aguenta. Tenho umas missões para você.", look: {skin: kai, body: "#f07818", legs: "#f07818", feet: "#2c4fa3"}}
-      3: {name: "Mr. Satan", at: "11.5,0,-2.5,180", says: "O campeão mundial sou eu! Mas deixo você tentar o torneio.", look: {skin: efe, body: "#5b3216", legs: "#ece8dd", feet: "#2e2018", hand: BLAZE_ROD}}
+      1: {name: "Mestre Kame", at: "10.5,0,4.5,180", says: "Trabalhar bem, aprender bem, comer bem e descansar bem!", look: {skin: mestre-kame, hand: STICK}}
+      2: {name: "Kuririn", at: "-0.5,0,6.5,180", says: "O mestre só treina quem prova que aguenta. Tenho umas missões para você.", look: {skin: kuririn}}
+      3: {name: "Mr. Satan", at: "11.5,0,-2.5,180", says: "O campeão mundial sou eu! Mas deixo você tentar o torneio.", look: {skin: mr-satan, hand: BLAZE_ROD}}
     arena: "9.5,-19,9.5,180"
     stages:
       - {name: "Ilha", items: {SAND: 128, LOGS: 32}, coins: 150, hunt: 20, skill-xp: {building: 250}}
@@ -224,9 +225,9 @@ obras:
     beyond: 8
     label: {text: "§4§lBARATIE", at: "14.5,6.1,4.95,180", scale: 5.6}
     npcs:
-      1: {name: "Sanji", at: "14.5,2,11.5,180", says: "Aqui ninguém passa fome. Sente-se que eu já trago.", look: {skin: sunny, body: "#17171c", legs: "#17171c", feet: "#17171c", hand: COOKED_COD}}
-      2: {name: "Zeff", at: "20.5,2,8,180", says: "Comida não se joga fora, pirralho! Traga a colheita e aprenda.", look: {skin: sunny, head: "#fbfbfb", body: "#f4f1ea", legs: "#2a2a34", feet: "#a3262a", hand: IRON_AXE}}
-      3: {name: "Brook", at: "20.5,2.5,2.8,180", says: "Yohohoho! Banquete sem música não é banquete. Arrepiou até a minha pele... mas eu não tenho pele!", look: {skin: zuri, head: SKELETON_SKULL, body: "#1d1b26", legs: "#d7a23c", feet: "#1d1b26", hand: MUSIC_DISC_CAT}}
+      1: {name: "Sanji", at: "14.5,2,11.5,180", says: "Aqui ninguém passa fome. Sente-se que eu já trago.", look: {skin: sanji, hand: COOKED_COD}}
+      2: {name: "Zeff", at: "20.5,2,8,180", says: "Comida não se joga fora, pirralho! Traga a colheita e aprenda.", look: {skin: zeff, hand: IRON_AXE}}
+      3: {name: "Brook", at: "20.5,2.5,2.8,180", says: "Yohohoho! Banquete sem música não é banquete. Arrepiou até a minha pele... mas eu não tenho pele!", look: {skin: brook, hand: MUSIC_DISC_CAT}}
     stages:
       - {name: "Casco e lago", items: {LOGS: 64, PLANKS: 128}, coins: 150, hunt: 0, skill-xp: {building: 250}}
       - {name: "Salão, mastro e vela", items: {PLANKS: 64, WOOL: 32, FOOD: 24}, coins: 200, hunt: 0, skill-xp: {building: 250}}
@@ -244,9 +245,9 @@ obras:
     beyond: 8
     label: {text: "§4§lMERCADO", at: "9.5,4.1,1.95,180", scale: 3.4}
     npcs:
-      1: {name: "Lawrence", at: "9.5,0,9.5,180", says: "Bom negócio é aquele em que os dois lados saem sorrindo. O que vai levar?", look: {skin: ari, body: "#6a5638", legs: "#39443a", feet: "#3b2a1a", hand: GOLD_INGOT}}
-      2: {name: "Beedle", at: "23.5,0,0.7,180", says: "Oooooh, um cliente! Hoje eu compro estas três coisas. Obrigaaado!", look: {skin: efe, head: "#6b8f4a", body: "#c98a3a", legs: "#3f5a7a", feet: "#5a4632", hand: BUNDLE}}
-      3: {name: "Holo", at: "17.5,0,10.5,180", says: "Traga maçãs e a Sábia Loba conta quem está precisando de um mercador.", look: {skin: alex, body: "#7a2f3a", legs: "#4a3040", feet: "#8a6a3c", hand: APPLE}}
+      1: {name: "Lawrence", at: "9.5,0,9.5,180", says: "Bom negócio é aquele em que os dois lados saem sorrindo. O que vai levar?", look: {skin: lawrence, hand: GOLD_INGOT}}
+      2: {name: "Beedle", at: "23.5,0,0.7,180", says: "Oooooh, um cliente! Hoje eu compro estas três coisas. Obrigaaado!", look: {skin: beedle, hand: BUNDLE}}
+      3: {name: "Holo", at: "17.5,0,10.5,180", says: "Traga maçãs e a Sábia Loba conta quem está precisando de um mercador.", look: {skin: holo, hand: APPLE}}
     stages:
       - {name: "Barracas e calçada", items: {STONE: 128, WOOL: 32}, coins: 250, hunt: 0, skill-xp: {building: 250}}
       - {name: "Salão do mercado", items: {LOGS: 64, PLANKS: 128, GLASS: 16}, coins: 350, hunt: 15, skill-xp: {building: 300}}
@@ -264,9 +265,9 @@ obras:
     beyond: 8
     label: {text: "§0道場", at: "14.5,4.1,-0.05,180", scale: 3.4}
     npcs:
-      1: {name: "Yamamoto", at: "14.5,1.07,19.5,180", says: "Mil anos de treino e ainda não parei. Escolha o seu e não reclame.", look: {skin: steve, head: "#f0cfae", body: "#f4f1ea", legs: "#15151a", feet: "#e9e2cf", hand: STICK}}
-      2: {name: "Rukia", at: "7.5,1,6.5,-90", says: "Idiota! Um Shinigami não fica à espera do perigo. Tenho missões para você.", look: {skin: noor, body: "#15151a", legs: "#15151a", feet: "#e9e2cf", hand: IRON_SWORD}}
-      3: {name: "Kenpachi", at: "18.5,0,6.5,90", says: "Finalmente alguém com cara de quem aguenta! Os Hollows estão lá embaixo. Divirta-me.", look: {skin: kai, body: "#f4f1ea", legs: "#15151a", feet: "#e9e2cf", hand: NETHERITE_SWORD}}
+      1: {name: "Yamamoto", at: "14.5,1.07,19.5,180", says: "Mil anos de treino e ainda não parei. Escolha o seu e não reclame.", look: {skin: yamamoto, hand: STICK}}
+      2: {name: "Rukia", at: "7.5,1,6.5,-90", says: "Idiota! Um Shinigami não fica à espera do perigo. Tenho missões para você.", look: {skin: rukia, hand: IRON_SWORD}}
+      3: {name: "Kenpachi", at: "18.5,0,6.5,90", says: "Finalmente alguém com cara de quem aguenta! Os Hollows estão lá embaixo. Divirta-me.", look: {skin: kenpachi, hand: NETHERITE_SWORD}}
     arena: "14.5,-19,13.5,180"
     stages:
       - {name: "Pátio e fundação", items: {STONE: 128, LOGS: 48}, coins: 150, hunt: 20, skill-xp: {building: 250}}
@@ -285,9 +286,9 @@ obras:
     tolerance: 14
     beyond: 20
     npcs:
-      1: {name: "Shikamaru", at: "17.5,1.07,26.5,180", says: "Que saco... mas para o reino crescer eu tenho um plano.", look: {skin: kai, body: "#5d7040", legs: "#26304a", feet: "#26304a", hand: PAPER}}
-      2: {name: "Winry", at: "6.5,0,5.5,0", says: "O que você fez com esse equipamento?! Me dá aqui que eu conserto.", look: {skin: sunny, head: "#2f7d5b", body: "#1f1f24", legs: "#4a4f5c", feet: "#6b4a2b", hand: MACE}}
-      3: {name: "Nami", at: "28,0.07,5.5,0", says: "Cada obra pronta traz dinheiro para a vila. E de dinheiro eu entendo!", look: {skin: alex, body: "#3aa7d6", legs: "#345aa8", feet: "#d98a35", hand: GOLD_INGOT}}
+      1: {name: "Shikamaru", at: "17.5,1.07,26.5,180", says: "Que saco... mas para o reino crescer eu tenho um plano.", look: {skin: shikamaru, hand: PAPER}}
+      2: {name: "Winry", at: "6.5,0,5.5,0", says: "O que você fez com esse equipamento?! Me dá aqui que eu conserto.", look: {skin: winry, hand: MACE}}
+      3: {name: "Nami", at: "28,0.07,5.5,0", says: "Cada obra pronta traz dinheiro para a vila. E de dinheiro eu entendo!", look: {skin: nami, hand: GOLD_INGOT}}
     stages:
       - {name: "Fundação e muralha", items: {STONE: 512, LOGS: 64}, coins: 500, hunt: 25, skill-xp: {building: 500}}
       - {name: "Torres e portão", items: {STONE: 512, IRON_INGOT: 32}, coins: 750, hunt: 40, skill-xp: {building: 600}}
@@ -309,9 +310,9 @@ obras:
     beyond: 20
     label: {text: "§0天守閣", at: "17.5,4.1,-0.05,180", scale: 3.4}
     npcs:
-      1: {name: "Kenshin", at: "17.5,5.07,26.5,180", says: "Oro! O castelo precisa de mãos, não de espadas.", look: {skin: alex, body: "#b5303a", legs: "#e9e2cf", feet: "#8a6a3c", hand: IRON_SWORD}}
-      2: {name: "Haganezuka", at: "5.5,0,10.5,-90", says: "Você quebrou a minha espada?! EU VOU... consertar. Por moedas.", look: {skin: steve, head: "#e2b08a", body: "#3a5a8a", legs: "#3a3a44", feet: "#8a5a2c", hand: MACE}}
-      3: {name: "Kakuzu", at: "29.5,0,10.5,90", says: "O dinheiro é a única coisa em que se pode confiar.", look: {skin: makena, head: "#2a2a34", body: "#1b1b20", legs: "#1b1b20", feet: "#3a3a44", hand: GOLD_INGOT}}
+      1: {name: "Kenshin", at: "17.5,5.07,26.5,180", says: "Oro! O castelo precisa de mãos, não de espadas.", look: {skin: kenshin, hand: IRON_SWORD}}
+      2: {name: "Haganezuka", at: "5.5,0,10.5,-90", says: "Você quebrou a minha espada?! EU VOU... consertar. Por moedas.", look: {skin: haganezuka, hand: MACE}}
+      3: {name: "Kakuzu", at: "29.5,0,10.5,90", says: "O dinheiro é a única coisa em que se pode confiar.", look: {skin: kakuzu, hand: GOLD_INGOT}}
     stages:
       - {name: "Muros de pedra e jardim", items: {STONE: 640, LOGS: 64}, coins: 500, hunt: 25, skill-xp: {building: 500}}
       - {name: "Portão e torreões", items: {LOGS: 96, STONE: 256, IRON_INGOT: 32}, coins: 750, hunt: 40, skill-xp: {building: 600}}
@@ -331,8 +332,8 @@ obras:
     wall: pedra
     radius: 58
     npcs:
-      1: {name: "Capitão Levi", says: "Três alvos por dia. Faça direito e volte inteiro.", look: {skin: kai, body: "#c8b391", legs: "#f1efe9", feet: "#4a2f1b", hand: IRON_SWORD}}
-      2: {name: "Guarda do portão", says: "Pode passar. Os monstros é que não passam!", look: {skin: ari, head: IRON_HELMET, body: "#3f6b4a", legs: "#d9d2c2", feet: "#4a2f1b", hand: CROSSBOW}}
+      1: {name: "Capitão Levi", says: "Três alvos por dia. Faça direito e volte inteiro.", look: {skin: levi, hand: IRON_SWORD}}
+      2: {name: "Guarda do portão", says: "Pode passar. Os monstros é que não passam!", look: {skin: guarda, hand: CROSSBOW}}
     stages:
       - {name: "Muro norte", items: {STONE: 512}, coins: 400, hunt: 40, skill-xp: {building: 500}}
       - {name: "Muro leste", items: {STONE: 512}, coins: 400, hunt: 40, skill-xp: {building: 500}}
@@ -351,8 +352,8 @@ obras:
     wall: seireitei
     radius: 58
     npcs:
-      1: {name: "Capitão Hitsugaya", says: "É capitão Hitsugaya! Três alvos por dia, sem desculpas.", look: {skin: sunny, head: "#eef3f7", body: "#f4f1ea", legs: "#15151a", feet: "#e9e2cf", hand: IRON_SWORD}}
-      2: {name: "Shinigami de guarda", says: "Nenhum Hollow entra no Seireitei no meu turno.", look: {skin: ari, body: "#15151a", legs: "#15151a", feet: "#e9e2cf", hand: IRON_SWORD}}
+      1: {name: "Capitão Hitsugaya", says: "É capitão Hitsugaya! Três alvos por dia, sem desculpas.", look: {skin: hitsugaya, hand: IRON_SWORD}}
+      2: {name: "Shinigami de guarda", says: "Nenhum Hollow entra no Seireitei no meu turno.", look: {skin: shinigami, hand: IRON_SWORD}}
     stages:
       - {name: "Norte: Portão da Serra Negra", items: {STONE: 448, PLANKS: 64}, coins: 400, hunt: 40, skill-xp: {building: 500}}
       - {name: "Leste: Portão da Corrente Azul", items: {STONE: 448, PLANKS: 64}, coins: 400, hunt: 40, skill-xp: {building: 500}}
@@ -371,7 +372,7 @@ obras:
     fixed-town: Kingdomshow
     model: monte-hokage
     npcs:
-      2: {name: "Iruka", at: "1966.5,120.07,-1995.5,180", says: "Toda vila tem uma história. Venha ver o que já escrevemos da nossa.", look: {skin: steve, body: "#5d7040", legs: "#23304f", feet: "#23304f", hand: BOOK}}
+      2: {name: "Iruka", at: "1966.5,120.07,-1995.5,180", says: "Toda vila tem uma história. Venha ver o que já escrevemos da nossa.", look: {skin: iruka, hand: BOOK}}
     stages:
       - {name: "Montanha e túnel", items: {STONE: 1024, DIRT: 128}, coins: 1000, hunt: 60, skill-xp: {building: 900}}
       - {name: "Hashirama e Tobirama", items: {STONE: 512, IRON_INGOT: 48}, coins: 1000, hunt: 40, skill-xp: {building: 700}}
@@ -391,7 +392,7 @@ obras:
     tolerance: 10
     beyond: 8
     npcs:
-      2: {name: "Dende", at: "5.5,1,16.5,-90", says: "As esferas se lembram de tudo o que esta vila fez. Quer ver?", look: {skin: kai, head: "#5fae3f", body: "#e9e2cf", legs: "#e9e2cf", feet: "#b5762c", hand: BOOK}}
+      2: {name: "Dende", at: "5.5,1,16.5,-90", says: "As esferas se lembram de tudo o que esta vila fez. Quer ver?", look: {skin: dende, hand: BOOK}}
     stages:
       - {name: "Praça dos sete pedestais", items: {STONE: 512, FLOWERS: 32}, coins: 500, hunt: 0, skill-xp: {building: 500}}
       - {name: "Cauda do dragão", items: {WOOL: 96, LOGS: 64, GREEN_DYE: 16}, coins: 1000, hunt: 40, skill-xp: {building: 700}}
@@ -410,8 +411,8 @@ obras:
     wall: pedra
     radius: 78
     npcs:
-      1: {name: "Comandante Erwin", says: "Para lá deste muro ainda é território deles. Entregue o seu coração!", look: {skin: sunny, body: "#c8b391", legs: "#f1efe9", feet: "#4a2f1b", hand: IRON_SWORD}}
-      2: {name: "Soldado da Tropa de Exploração", says: "Se um Titã aparecer, eu aviso. Correndo.", look: {skin: zuri, body: "#c8b391", legs: "#f1efe9", feet: "#4a2f1b", hand: IRON_SWORD}}
+      1: {name: "Comandante Erwin", says: "Para lá deste muro ainda é território deles. Entregue o seu coração!", look: {skin: erwin, hand: IRON_SWORD}}
+      2: {name: "Soldado da Tropa de Exploração", says: "Se um Titã aparecer, eu aviso. Correndo.", look: {skin: soldado, hand: IRON_SWORD}}
     stages:
       - {name: "Muro norte", items: {STONE: 768}, coins: 600, hunt: 60, skill-xp: {building: 700}}
       - {name: "Muro leste", items: {STONE: 768}, coins: 600, hunt: 60, skill-xp: {building: 700}}
@@ -430,8 +431,8 @@ obras:
     wall: seireitei
     radius: 78
     npcs:
-      1: {name: "Capitão Byakuya", says: "A sua pressão espiritual é... aceitável. Eis os alvos de hoje.", look: {skin: kai, body: "#f4f1ea", legs: "#15151a", feet: "#e9e2cf", hand: IRON_SWORD}}
-      2: {name: "Shinigami de guarda", says: "Senbonzakura? Não, senhor, é só o vento nas cerejeiras.", look: {skin: zuri, body: "#15151a", legs: "#15151a", feet: "#e9e2cf", hand: IRON_SWORD}}
+      1: {name: "Capitão Byakuya", says: "A sua pressão espiritual é... aceitável. Eis os alvos de hoje.", look: {skin: byakuya, hand: IRON_SWORD}}
+      2: {name: "Shinigami de guarda", says: "Senbonzakura? Não, senhor, é só o vento nas cerejeiras.", look: {skin: shinigami, hand: IRON_SWORD}}
     stages:
       - {name: "Norte: Portão da Serra Negra", items: {STONE: 640, PLANKS: 96}, coins: 600, hunt: 60, skill-xp: {building: 700}}
       - {name: "Leste: Portão da Corrente Azul", items: {STONE: 640, PLANKS: 96}, coins: 600, hunt: 60, skill-xp: {building: 700}}
@@ -460,18 +461,18 @@ small:
     items: {PLANKS: 64, STONE: 48, GLASS: 6}
     holds: {_door: 1, _bed: 1, crafting_table: 1, furnace: 1, chest: 1, bookshelf: 2}
     people:
-      - {name: "Tanjiro", says: "Dá para sentir pelo cheiro que você é boa pessoa!", look: {skin: efe, body: "#1f6b58", legs: "#26262c", feet: "#e9e2cf", hand: IRON_SWORD}}
-      - {name: "Nezuko", says: "Hmmm! Hm-hmm!", look: {skin: noor, body: "#f2a6b8", legs: "#5a3a34", feet: "#e9e2cf", hand: BAMBOO}}
-      - {name: "Luffy", says: "Eu vou ser o Rei dos Piratas! Mas antes, tem carne?", look: {skin: kai, head: "#e2c063", body: "#c22a2a", legs: "#3e68b5", feet: "#b08850", hand: COOKED_BEEF}}
-      - {name: "Zoro", says: "Eu não estou perdido. A vila é que mudou de lugar.", look: {skin: ari, body: "#2f7a43", legs: "#1d2420", feet: "#1d2420", hand: IRON_SWORD}}
-      - {name: "Saitama", says: "Mudei para cá por causa das promoções do mercado.", look: {skin: steve, head: "#f0cfae", body: "#f1cb2f", legs: "#f1cb2f", feet: "#c22a2a"}}
-      - {name: "Gon", says: "Meu pai também era aventureiro. Você já o viu por aí?", look: {skin: kai, body: "#3f9a4c", legs: "#3f9a4c", feet: "#2f6b38", hand: FISHING_ROD}}
-      - {name: "Killua", says: "Se trouxer doces, somos amigos para sempre.", look: {skin: sunny, body: "#e9eef5", legs: "#6a6fa8", feet: "#4b3b7a", hand: COOKIE}}
-      - {name: "Anya", says: "Anya gosta de amendoim. Anya gosta de você!", look: {skin: alex, body: "#1f1f26", legs: "#1f1f26", feet: "#f4f1ea", hand: BEETROOT_SEEDS}}
-      - {name: "Frieren", says: "Fico só um pouquinho. Uns cinquenta anos, talvez.", look: {skin: sunny, body: "#f4f1ea", legs: "#2a2a34", feet: "#6b4a2b", hand: BLAZE_ROD}}
-      - {name: "Senku", says: "Dez bilhões por cento de certeza de que esta vila vai longe!", look: {skin: ari, body: "#d8c79b", legs: "#d8c79b", feet: "#8a6a3c", hand: GLASS_BOTTLE}}
-      - {name: "Kiki", says: "Se precisar de uma entrega, minha vassoura está sempre pronta!", look: {skin: noor, head: "#d0202c", body: "#2a2140", legs: "#2a2140", feet: "#b23a3a", hand: HAY_BLOCK}}
-      - {name: "L", says: "Há 7% de chance de você gostar de bolo tanto quanto eu.", look: {skin: kai, body: "#f4f1ea", legs: "#4a6fae", hand: CAKE}}
+      - {name: "Tanjiro", says: "Dá para sentir pelo cheiro que você é boa pessoa!", look: {skin: tanjiro, hand: IRON_SWORD}}
+      - {name: "Nezuko", says: "Hmmm! Hm-hmm!", look: {skin: nezuko, hand: BAMBOO}}
+      - {name: "Luffy", says: "Eu vou ser o Rei dos Piratas! Mas antes, tem carne?", look: {skin: luffy, hand: COOKED_BEEF}}
+      - {name: "Zoro", says: "Eu não estou perdido. A vila é que mudou de lugar.", look: {skin: zoro, hand: IRON_SWORD}}
+      - {name: "Saitama", says: "Mudei para cá por causa das promoções do mercado.", look: {skin: saitama}}
+      - {name: "Gon", says: "Meu pai também era aventureiro. Você já o viu por aí?", look: {skin: gon, hand: FISHING_ROD}}
+      - {name: "Killua", says: "Se trouxer doces, somos amigos para sempre.", look: {skin: killua, hand: COOKIE}}
+      - {name: "Anya", says: "Anya gosta de amendoim. Anya gosta de você!", look: {skin: anya, hand: BEETROOT_SEEDS}}
+      - {name: "Frieren", says: "Fico só um pouquinho. Uns cinquenta anos, talvez.", look: {skin: frieren, hand: BLAZE_ROD}}
+      - {name: "Senku", says: "Dez bilhões por cento de certeza de que esta vila vai longe!", look: {skin: senku, hand: GLASS_BOTTLE}}
+      - {name: "Kiki", says: "Se precisar de uma entrega, minha vassoura está sempre pronta!", look: {skin: kiki, hand: HAY_BLOCK}}
+      - {name: "L", says: "Há 7% de chance de você gostar de bolo tanto quanto eu.", look: {skin: l, hand: CAKE}}
   horta:
     name: "Horta"
     icon: WHEAT
@@ -484,12 +485,12 @@ small:
     mark: composter
     items: {LOGS: 24, WHEAT_SEEDS: 16, CARROT: 8, POTATO: 8}
     people:
-      - {name: "Samwise", says: "Ba-ta-tas! Para cozinhar, amassar ou pôr num ensopado.", look: {skin: efe, body: "#7a5a2e", legs: "#4f6b3a", hand: WOODEN_HOE}}
-      - {name: "Sasha", says: "Eu juro que não comi nenhuma. Está bem, só uma.", look: {skin: steve, body: "#c8b391", legs: "#f1efe9", feet: "#4a2f1b", hand: BAKED_POTATO}}
-      - {name: "Thorfinn", says: "Não tenho inimigos. Só terra para plantar.", look: {skin: sunny, body: "#8a7a5c", legs: "#5a4632", feet: "#3b2a1a", hand: IRON_HOE}}
-      - {name: "Professora Sprout", says: "Tape os ouvidos se vir alguma mandrágora!", look: {skin: noor, head: "#8a6a3c", body: "#6b7a3a", legs: "#6b7a3a", feet: "#5a4632", hand: FLOWER_POT}}
-      - {name: "Linus", says: "A natureza dá tudo a quem sabe esperar.", look: {skin: makena, body: "#d9a441", legs: "#8a5a2c", hand: SWEET_BERRIES}}
-      - {name: "Vó Pinako", says: "Leve tudo, criança, está magra demais!", look: {skin: zuri, body: "#5a6b8a", legs: "#3a3a44", feet: "#5a4632", hand: BREAD}}
+      - {name: "Samwise", says: "Ba-ta-tas! Para cozinhar, amassar ou pôr num ensopado.", look: {skin: samwise, hand: WOODEN_HOE}}
+      - {name: "Sasha", says: "Eu juro que não comi nenhuma. Está bem, só uma.", look: {skin: sasha, hand: BAKED_POTATO}}
+      - {name: "Thorfinn", says: "Não tenho inimigos. Só terra para plantar.", look: {skin: thorfinn, hand: IRON_HOE}}
+      - {name: "Professora Sprout", says: "Tape os ouvidos se vir alguma mandrágora!", look: {skin: sprout, hand: FLOWER_POT}}
+      - {name: "Linus", says: "A natureza dá tudo a quem sabe esperar.", look: {skin: linus, hand: SWEET_BERRIES}}
+      - {name: "Vó Pinako", says: "Leve tudo, criança, está magra demais!", look: {skin: pinako, hand: BREAD}}
   praca:
     name: "Praça"
     icon: BELL

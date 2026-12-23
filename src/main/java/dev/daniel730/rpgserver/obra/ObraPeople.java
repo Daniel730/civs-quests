@@ -1,5 +1,6 @@
 package dev.daniel730.rpgserver.obra;
 
+import com.destroystokyo.paper.profile.ProfileProperty;
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.obra.ObraDefinition.Outfit;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
@@ -12,6 +13,8 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.World;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Cat;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
@@ -28,12 +31,15 @@ import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /** Whoever works in the towns' buildings, one body for each and always in place, and the signs of the buildings. */
@@ -52,7 +58,7 @@ final class ObraPeople {
         }
 
         private int look() {
-            return java.util.Objects.hash(name, job, profession, outfit);
+            return Objects.hash(name, job, profession, outfit);
         }
     }
 
@@ -65,6 +71,7 @@ final class ObraPeople {
     private final NamespacedKey tagKey;
     private final NamespacedKey lookKey;
     private final NamespacedKey labelKey;
+    private final YamlConfiguration skins;
     private Map<String, Person> known = Map.of();
     private final Map<String, LivingEntity> bodies = new HashMap<>();
 
@@ -73,6 +80,8 @@ final class ObraPeople {
         this.tagKey = new NamespacedKey(plugin, "obra_npc");
         this.lookKey = new NamespacedKey(plugin, "obra_npc_look");
         this.labelKey = new NamespacedKey(plugin, "obra_label");
+        this.skins = YamlConfiguration.loadConfiguration(new InputStreamReader(Objects.requireNonNull(
+                ObraPeople.class.getResourceAsStream("/skins.yml")), StandardCharsets.UTF_8));
     }
 
     /** Tag of one of our people, or null. */
@@ -155,8 +164,7 @@ final class ObraPeople {
         Outfit o = person.outfit();
         return person.at().getWorld().spawn(person.at(), Mannequin.class, m -> {
             m.setImmovable(true);
-            m.setProfile(ResolvableProfile.resolvableProfile().skinPatch(ResolvableProfile.SkinPatch.skinPatch()
-                    .body(Key.key("minecraft", "entity/player/wide/" + o.skin())).build()).build());
+            m.setProfile(profile(o.skin()));
             m.setDescription(Component.text("§7" + person.job()));
             EntityEquipment worn = m.getEquipment();
             worn.setHelmet(piece(o.head(), Material.LEATHER_HELMET));
@@ -166,6 +174,17 @@ final class ObraPeople {
             worn.setItemInMainHand(piece(o.hand(), Material.STICK));
             settle(m, person);
         });
+    }
+
+    /** A skin of skins.yml, or else one of the game's own. */
+    private ResolvableProfile profile(String skin) {
+        ConfigurationSection texture = skins.getConfigurationSection(skin);
+        if (texture != null) {
+            return ResolvableProfile.resolvableProfile().addProperty(new ProfileProperty("textures",
+                    texture.getString("value", ""), texture.getString("signature"))).build();
+        }
+        return ResolvableProfile.resolvableProfile().skinPatch(ResolvableProfile.SkinPatch.skinPatch()
+                .body(Key.key("minecraft", "entity/player/wide/" + skin)).build()).build();
     }
 
     /** "#rrggbb" is dyed leather and anything else an item; empty is nothing. */
