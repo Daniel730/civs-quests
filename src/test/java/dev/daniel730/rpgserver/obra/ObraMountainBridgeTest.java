@@ -93,4 +93,29 @@ public class ObraMountainBridgeTest {
                 .anyMatch(p -> p.x() >= -1 && p.x() <= 1 && p.y() <= 69);
         assertFalse("Overpass must never touch occupied building below y=70", touchedBuilding);
     }
+
+    @Test(timeout = 2000)
+    public void heightsTerminatesOnRisingSlopeAndOneSidedDrop() {
+        // Case 1: flat path approaching a steep rising slope (high[i] - surf >= 3 while surf >= leftBank - 2).
+        ObraTerrain slope = flat(10, 70);
+        int[] ys = {70, 70, 70, 74, 77, 80};
+        List<Point> slopePath = new ArrayList<>();
+        for (int i = 0; i < ys.length; i++) {
+            slope.set(i, 0, ys[i], ys[i], false);
+            slopePath.add(new Point(i, 0));
+        }
+        ObraModel slopeModel = ObraPather.pave(slopePath, slope, ObraPather.Style.VILLAGE, 1);
+        assertFalse("Expected non-empty model on steep rising slope", slopeModel.blocks().isEmpty());
+
+        // Case 2: one-sided drop from y=76 down to y=64 staying low until the end (no right bank).
+        ObraTerrain drop = flat(10, 64);
+        int[] dropYs = {76, 76, 64, 64, 64, 64};
+        List<Point> dropPath = new ArrayList<>();
+        for (int i = 0; i < dropYs.length; i++) {
+            drop.set(i, 0, dropYs[i], dropYs[i], false);
+            dropPath.add(new Point(i, 0));
+        }
+        ObraModel dropModel = ObraPather.pave(dropPath, drop, ObraPather.Style.STONE, 1);
+        assertFalse("Expected non-empty model on one-sided drop", dropModel.blocks().isEmpty());
+    }
 }
