@@ -62,6 +62,7 @@ import dev.daniel730.rpgserver.obra.ObraService;
 import dev.daniel730.rpgserver.storage.StorageCommand;
 import dev.daniel730.rpgserver.storage.VillageCrafting;
 import dev.daniel730.rpgserver.storage.VillageStorageService;
+import dev.daniel730.rpgserver.storage.WithdrawMenu;
 import dev.daniel730.rpgserver.tracker.TrackerCommand;
 import dev.daniel730.rpgserver.tracker.WaypointTrackerService;
 import dev.daniel730.rpgserver.util.MessageUtil;
@@ -269,6 +270,12 @@ public final class RpgServerPlugin extends JavaPlugin {
             StorageCommand storageCommand = new StorageCommand(villageStorageService);
             getCommand("baus").setExecutor(storageCommand);
             getCommand("baus").setTabCompleter(storageCommand);
+        }
+        if (getCommand("pegar") != null) {
+            WithdrawMenu withdrawMenu = new WithdrawMenu(this, villageStorageService);
+            getServer().getPluginManager().registerEvents(withdrawMenu, this);
+            getCommand("pegar").setExecutor(withdrawMenu);
+            getCommand("pegar").setTabCompleter(withdrawMenu);
         }
         villageStorageService.recover();
         villageStorageService.start();
