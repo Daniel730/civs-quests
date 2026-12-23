@@ -1129,21 +1129,32 @@ final class CivsTown {
                 doors.keySet().retainAll(ours);
             }
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-                List<Point> unreached = new ArrayList<>();
-                ObraModel roads = ObraPather.network(terrain, roots, gates, doors, town.radius() * 3, all, unreached);
-                Set<Long> fixed = new HashSet<>();
-                roads.blocks().keySet().forEach(p -> fixed.add(ObraTerraform.columnKey(p.x(), p.z())));
-                Map<Pos, String> lifted = ObraPaving.blocks(old, fixed, all);
-                old.forEach(p -> fixed.add(ObraTerraform.columnKey(p.x(), p.z())));
-                doors.keySet().forEach(p -> fixed.addAll(around(p)));
-                Map<Long, Integer> worn = ObraNature.heights(terrain, built, fixed, cx, cz, town.radius());
-                Bukkit.getScheduler().runTask(plugin, () -> {
-                    Map<Pos, String> blocks = new LinkedHashMap<>(ObraNature.model(terrain, worn,
-                            world::getType).blocks());
-                    blocks.putAll(lifted);
-                    blocks.putAll(roads.blocks());
-                    build(batch, world, ObraGrid.model(List.of(blocks)), moved.size());
-                });
+                try {
+                    List<Point> unreached = new ArrayList<>();
+                    ObraModel roads = ObraPather.network(terrain, roots, gates, doors, town.radius() * 3, all, unreached);
+                    Set<Long> fixed = new HashSet<>();
+                    roads.blocks().keySet().forEach(p -> fixed.add(ObraTerraform.columnKey(p.x(), p.z())));
+                    Map<Pos, String> lifted = ObraPaving.blocks(old, fixed, all);
+                    old.forEach(p -> fixed.add(ObraTerraform.columnKey(p.x(), p.z())));
+                    doors.keySet().forEach(p -> fixed.addAll(around(p)));
+                    Map<Long, Integer> worn = ObraNature.heights(terrain, built, fixed, cx, cz, town.radius());
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        try {
+                            Map<Pos, String> blocks = new LinkedHashMap<>(ObraNature.model(terrain, worn,
+                                    world::getType).blocks());
+                            blocks.putAll(lifted);
+                            blocks.putAll(roads.blocks());
+                            build(batch, world, ObraGrid.model(List.of(blocks)), moved.size());
+                        } catch (RuntimeException e) {
+                            plugin.getLogger().log(java.util.logging.Level.WARNING, "Caminhos de " + batch.town, e);
+                            finish(batch, "§c⚒ Não deu para traçar os caminhos agora.");
+                        }
+                    });
+                } catch (RuntimeException e) {
+                    plugin.getLogger().log(java.util.logging.Level.WARNING, "Caminhos de " + batch.town, e);
+                    Bukkit.getScheduler().runTask(plugin, () ->
+                            finish(batch, "§c⚒ Não deu para traçar os caminhos agora."));
+                }
             });
         });
     }

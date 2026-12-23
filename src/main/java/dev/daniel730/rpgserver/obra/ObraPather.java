@@ -348,7 +348,7 @@ final class ObraPather {
                 shape = a[0] * b[1] - a[1] * b[0] > 0 ? "inner_right" : "inner_left";
             }
             road.put(at, STEPS.get(styles.getOrDefault(p, Style.VILLAGE)) + "[facing=" + sides[up.get(0)] + ",half=bottom,shape=" + shape + ",waterlogged=false]");
-            if (road.get(new Pos(p.x, y, p.z)).equals("dirt_path")) {
+            if ("dirt_path".equals(road.get(new Pos(p.x, y, p.z)))) {
                 road.put(new Pos(p.x, y, p.z), "coarse_dirt"); // it would turn into dirt under them
             }
         });
@@ -573,22 +573,27 @@ final class ObraPather {
         int i = 0;
         while (i < n) {
             int surf = terrain.surface(center.get(i).x, center.get(i).z);
-            if (!terrain.water(center.get(i).x, center.get(i).z) && high[i] - surf >= 3 && i > 0) {
+            int leftBank = i > 0 ? terrain.surface(center.get(i - 1).x, center.get(i - 1).z) : surf;
+            if (i > 0 && !terrain.water(center.get(i).x, center.get(i).z)
+                    && high[i] - surf >= 3 && surf < leftBank - 2) {
                 int start = i;
-                int leftBank = terrain.surface(center.get(i - 1).x, center.get(i - 1).z);
                 while (i < n && !terrain.water(center.get(i).x, center.get(i).z)
                         && terrain.surface(center.get(i).x, center.get(i).z) < leftBank - 2) {
                     i++;
                 }
-                int rightBank = i < n ? terrain.surface(center.get(i).x, center.get(i).z) : leftBank;
-                int deckY = Math.abs(leftBank - rightBank) <= 2 ? Math.max(leftBank, rightBank)
-                        : Math.min(leftBank, rightBank);
-                out[start - 1] = leftBank;
-                if (i < n) {
-                    out[i] = rightBank;
-                }
-                for (int k = start; k < i; k++) {
-                    out[k] = deckY;
+                if (i < n && !terrain.water(center.get(i).x, center.get(i).z)) {
+                    int rightBank = terrain.surface(center.get(i).x, center.get(i).z);
+                    int diff = Math.abs(leftBank - rightBank);
+                    int deckY = diff <= 1 ? Math.max(leftBank, rightBank)
+                            : diff == 2 ? (leftBank + rightBank) / 2
+                            : Math.min(leftBank, rightBank);
+                    out[start - 1] = leftBank;
+                    if (Math.abs(rightBank - deckY) <= 1) {
+                        out[i] = rightBank;
+                    }
+                    for (int k = start; k < i; k++) {
+                        out[k] = deckY;
+                    }
                 }
             } else {
                 i++;
