@@ -34,7 +34,10 @@ public record ObraDefinition(String id, String name, String category, int ring, 
         }
     }
 
-    /** Clothes of somebody with a player's shape: "#rrggbb" is dyed leather, anything else an item. */
+    /**
+     * Skin (from skins.yml or the game's own) and clothes of somebody with a player's shape:
+     * "#rrggbb" is dyed leather, anything else an item.
+     */
     public record Outfit(String skin, String head, String body, String legs, String feet, String hand) {
         static Outfit parse(ConfigurationSection c) {
             return c == null ? null : new Outfit(c.getString("skin", "steve"), c.getString("head", ""),
