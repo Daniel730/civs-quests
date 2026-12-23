@@ -134,13 +134,79 @@ final class CivsJobs {
         }
     }
 
+    /** A great work that is taken down and raised again, somewhere else or, a wall, in the same place without holes. */
+    static final class Trip {
+        final String work;
+        final ObraShape.Spot from;
+        /** Null for walls. */
+        ObraShape.Spot to;
+        final int done;             // stages it had
+        final String gates;         // walls only: the gates it gets
+        String oldGates;
+        final List<String> oldPosts = new ArrayList<>();
+        /** What people kept or built in it is in a file, waiting for it to stand again. */
+        boolean packed;
+
+        Trip(String work, ObraShape.Spot from, ObraShape.Spot to, int done, String gates) {
+            this.work = work;
+            this.from = from;
+            this.to = to;
+            this.done = done;
+            this.gates = gates;
+        }
+
+        private static String text(ObraShape.Spot at) {
+            return at == null ? null : String.join(";", "" + at.x(), "" + at.y(), "" + at.z(), "" + at.turns());
+        }
+
+        private static ObraShape.Spot spot(Object text) {
+            if (text == null) {
+                return null;
+            }
+            String[] p = text.toString().split(";");
+            return new ObraShape.Spot(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]),
+                    Integer.parseInt(p[3]));
+        }
+
+        private Map<String, Object> map() {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("work", work);
+            m.put("from", text(from));
+            m.put("to", text(to));
+            m.put("done", done);
+            m.put("gates", gates);
+            m.put("old-gates", oldGates);
+            m.put("old-posts", List.copyOf(oldPosts));
+            m.put("packed", packed);
+            m.values().removeIf(java.util.Objects::isNull);
+            return m;
+        }
+
+        private static Trip read(Map<?, ?> m) {
+            Trip trip = new Trip((String) m.get("work"), spot(m.get("from")), spot(m.get("to")),
+                    ((Number) m.get("done")).intValue(), (String) m.get("gates"));
+            trip.oldGates = (String) m.get("old-gates");
+            if (m.get("old-posts") instanceof List<?> posts) {
+                posts.forEach(p -> trip.oldPosts.add(p.toString()));
+            }
+            trip.packed = Boolean.TRUE.equals(m.get("packed"));
+            return trip;
+        }
+    }
+
     /** Moves made together, which are undone together, and the roads taken away and made for them. */
     static final class Batch {
         /** What it is doing, in this order; null when it is over. */
         static final String CLEARING = "tirar-caminhos";
+        static final String TAKING = "desmontar";
         static final String MOVING = "mudar";
+        static final String RAISING = "remontar";
         static final String PAVING = "caminhos";
+        /** The same the other way round. */
         static final String UNDOING = "desfazer";
+        static final String LOWERING = "desfazer-desmontar";
+        static final String RETURNING = "desfazer-mudar";
+        static final String RESTORING = "desfazer-remontar";
 
         final String id;
         final String town;
@@ -148,6 +214,8 @@ final class CivsJobs {
         final long when;
         String stage;
         final List<Next> todo = new ArrayList<>();
+        /** Great works and walls, in the order they are taken down. */
+        final List<Trip> trips = new ArrayList<>();
         /** Kinds of great building that got room in it. */
         final List<String> lots = new ArrayList<>();
         final List<String> oldRoads = new ArrayList<>();
@@ -158,6 +226,10 @@ final class CivsJobs {
             this.town = town;
             this.player = player;
             this.when = when;
+        }
+
+        boolean undoing() {
+            return stage != null && stage.startsWith(UNDOING);
         }
     }
 
@@ -200,6 +272,7 @@ final class CivsJobs {
                         s.getLong("when"));
                 batch.stage = s.getString("stage");
                 s.getStringList("todo").forEach(t -> batch.todo.add(Next.parse(t)));
+                s.getMapList("trips").forEach(m -> batch.trips.add(Trip.read(m)));
                 batch.lots.addAll(s.getStringList("lots"));
                 batch.oldRoads.addAll(s.getStringList("old-roads"));
                 batch.newRoads.addAll(s.getStringList("new-roads"));
@@ -303,6 +376,7 @@ final class CivsJobs {
             s.set("when", batch.when);
             s.set("stage", batch.stage);
             s.set("todo", batch.todo.stream().map(Next::text).toList());
+            s.set("trips", batch.trips.isEmpty() ? null : batch.trips.stream().map(Trip::map).toList());
             s.set("lots", List.copyOf(batch.lots));
             s.set("old-roads", List.copyOf(batch.oldRoads));
             s.set("new-roads", List.copyOf(batch.newRoads));

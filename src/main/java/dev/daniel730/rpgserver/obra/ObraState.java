@@ -34,6 +34,10 @@ final class ObraState {
         UUID terraformBy;     // player who requested terraforming, to receive excavated blocks
         int done;             // finished stages
         boolean building;     // stage {@code done} is paid and being placed
+        /** Set while the master takes it down to raise it again, here or elsewhere: the batch that does it. */
+        String away;
+        /** Walls only: gates in the places chosen for this terrain, "north:12:2;..."; null for the old middle ones. */
+        String gates;
         String repainting;    // palette the blocks had, while they are being swapped for the new one
         final Map<String, Integer> paid = new LinkedHashMap<>();
         final Map<String, Double> helpers = new LinkedHashMap<>();
@@ -47,12 +51,12 @@ final class ObraState {
 
         /** Nothing delivered yet, so place, look and blocks can still change. */
         boolean untouched() {
-            return done == 0 && !building && paid.isEmpty();
+            return done == 0 && !building && paid.isEmpty() && away == null;
         }
 
         /** Its blocks are being placed or swapped right now. */
         boolean busy() {
-            return building || repainting != null;
+            return building || repainting != null || away != null;
         }
 
         /** Name of its files and tags. */
@@ -152,6 +156,8 @@ final class ObraState {
         w.done = s.getInt("done");
         w.building = s.getBoolean("building");
         w.repainting = s.getString("repainting");
+        w.away = s.getString("away");
+        w.gates = s.getString("gates");
         values(s, "paid").forEach((k, v) -> w.paid.put(k, v.intValue()));
         w.helpers.putAll(values(s, "helpers"));
         w.posts.addAll(s.getStringList("posts"));
@@ -245,6 +251,8 @@ final class ObraState {
             y.set(path + "done", w.done);
             y.set(path + "building", w.building);
             y.set(path + "repainting", w.repainting);
+            y.set(path + "away", w.away);
+            y.set(path + "gates", w.gates);
             w.paid.forEach((k, v) -> y.set(path + "paid/" + k, v));
             w.helpers.forEach((k, v) -> y.set(path + "helpers/" + k, v));
             y.set(path + "posts", w.posts.isEmpty() ? null : List.copyOf(w.posts));

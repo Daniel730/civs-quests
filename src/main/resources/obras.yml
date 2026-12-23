@@ -15,7 +15,6 @@ towns:
     master: "2050.5,66,-2005.5,90"
     keep: ["2038,0,-1931,2042,71,-1922"]
     gates:
-      1: {west: {shift: 1}}
       2: {south: {shift: 2, half-width: 5}, west: {shift: 1}}
 
 blocks-per-tick: 25

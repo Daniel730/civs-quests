@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
 
 /**
  * Moves the finished buildings of a town: one where its owner points, or all of them after a plan that also leaves
@@ -43,12 +44,77 @@ final class CivsTown {
 
     /** A plan that nobody accepted yet. */
     record Proposal(TownSnapshot town, World world, boolean tidy, ObraPlanner.Plan plan,
-                    Map<String, ObraLots.Design> designs) {
+                    Map<String, ObraLots.Design> designs, List<Fence> walls) {
+        /** Where a great work that stands goes, by its id. */
+        Map<String, Spot> works() {
+            Map<String, Spot> out = new LinkedHashMap<>();
+            plan.lots().forEach((kind, spot) -> {
+                if (kind.startsWith(ObraPlanner.Lot.STANDING)) {
+                    out.put(kind.substring(ObraPlanner.Lot.STANDING.length()), spot);
+                }
+            });
+            return out;
+        }
+
+        /** Kinds of great work that got room, or did not. */
+        List<String> kinds(boolean placed) {
+            return designs.keySet().stream().filter(k -> !k.startsWith(ObraPlanner.Lot.STANDING)
+                    && plan.lots().containsKey(k) == placed).toList();
+        }
+
+        /** Works that stand on the way of a wall and have nowhere to go. */
+        List<String> stuck() {
+            return designs.keySet().stream().filter(k -> k.startsWith(ObraPlanner.Lot.STANDING)
+                    && !plan.lots().containsKey(k)).map(k -> k.substring(1)).toList();
+        }
+
+        /** Walls that are raised again. */
+        List<Fence> again() {
+            return walls.stream().filter(Fence::again).toList();
+        }
+
+        boolean empty() {
+            return moving() == 0 && plan.lots().isEmpty() && again().isEmpty();
+        }
+
         /** Buildings that end up somewhere else. */
         int moving() {
             return (int) plan.steps().stream().map(s -> s.piece().id()).distinct().count();
         }
     }
+
+    /**
+     * A wall around the town as it is best drawn now. {@code again}: the one that stands has holes or gates that
+     * lead nowhere, so it is raised again like that.
+     */
+    record Fence(ObraState.Work work, int radius, String gates, Set<Long> columns, Set<Long> yielding,
+                 boolean again) {
+        /** {@code great}: a great work, for which the wall gives up a tower. */
+        boolean touches(Rect r, boolean great) {
+            for (int x = r.minX(); x <= r.maxX(); x++) {
+                for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                    long c = ObraTerraform.columnKey(x, z);
+                    if (columns.contains(c) && !(great && yielding.contains(c))) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+    }
+
+    /** What a wall is drawn from, read on the main thread. */
+    private record Ring(ObraState.Work work, ObraDefinition obra, int radius, Map<String, ObraWalls.Gate> fixed,
+                        Set<Long> standing) {
+    }
+
+    private record Standing(ObraState.Work work, ObraLots.Design design, Rect rect) {
+    }
+
+    /** Columns that a wall may lack before it is worth raising it again. */
+    private static final int HOLES = 60;
+    /** Works this close to the line of a wall may be on its way. */
+    private static final int NEAR = ObraGates.ROAD + 2;
 
     private final RpgServerPlugin plugin;
     private final CivsDesigner designer;
@@ -56,16 +122,18 @@ final class CivsTown {
     private final ObraBuilder builder;
     private final CivsJobs state;
     private final ObraPlacement placement;
+    private final ObraRefit refit;
     private final Map<UUID, Set<Location>> outlines = new HashMap<>();
 
     CivsTown(RpgServerPlugin plugin, CivsDesigner designer, ObraService obras, ObraBuilder builder, CivsJobs state,
-             ObraPlacement placement) {
+             ObraPlacement placement, ObraRefit refit) {
         this.plugin = plugin;
         this.designer = designer;
         this.obras = obras;
         this.builder = builder;
         this.state = state;
         this.placement = placement;
+        this.refit = refit;
     }
 
     /** Buildings of the same trade are neighbours. */
@@ -211,22 +279,87 @@ final class CivsTown {
             pieces.keySet().forEach(j -> marks.add(CivsDesigner.mark(j)));
             plugin.getCivsHook().regionRectsExcept(world, marks)
                     .forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
-            obras.reserve(world, terrain);
+            Set<Long> loose = loose(world, terrain, cx, cz, town.radius());
+            List<Ring> rings = new ArrayList<>();
+            List<Standing> standing = new ArrayList<>();
+            try {
+                read(town, world, terrain, rings, standing);
+            } catch (IOException e) {
+                plugin.getLogger().warning("Muralhas de " + name + ": " + e.getMessage());
+            }
+            Set<ObraState.Work> apart = new HashSet<>();
+            rings.forEach(r -> apart.add(r.work));
+            standing.forEach(s -> apart.add(s.work));
+            obras.reserve(world, terrain, apart);
             designer.reserve(world, terrain, pieces.keySet());
+            loose.removeIf(c -> terrain.taken(ObraTerraform.columnX(c), ObraTerraform.columnZ(c)));
+            loose.forEach(c -> terrain.take(ObraTerraform.columnX(c), ObraTerraform.columnZ(c),
+                    ObraTerraform.columnX(c), ObraTerraform.columnZ(c)));
             Map<String, List<ObraLots.Design>> kinds = new LinkedHashMap<>();
             obras.unplacedKinds(name).forEach(k -> kinds.put(k, obras.designs(name, k)));
             kinds.values().removeIf(List::isEmpty);
-            ObraPlanner planner = new ObraPlanner(terrain, cx, cz, town.radius(), List.copyOf(pieces.values()));
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-                Proposal proposal = draw(planner, town, world, tidy, kinds);
+                List<ObraPlanner.Piece> all = List.copyOf(pieces.values());
+                List<Fence> walls = rings.stream().map(r -> fence(r, terrain, all, standing)).toList();
+                Set<String> evicted = new HashSet<>();
+                for (Fence wall : walls) {
+                    all.stream().filter(p -> wall.touches(p.rect(p.at()).grow(p.radius() > 1 ? 1 : 0), false))
+                            .forEach(p -> evicted.add(p.id()));
+                }
+                for (Standing s : standing) {
+                    if (walls.stream().anyMatch(w -> w.touches(s.rect, true))) {
+                        kinds.put(ObraPlanner.Lot.STANDING + s.work.id, List.of(s.design));
+                    } else {
+                        Rect r = s.rect.grow(1);
+                        terrain.take(r.minX(), r.minZ(), r.maxX(), r.maxZ());
+                    }
+                }
+                walls.forEach(w -> w.columns.forEach(c -> terrain.take(ObraTerraform.columnX(c),
+                        ObraTerraform.columnZ(c), ObraTerraform.columnX(c), ObraTerraform.columnZ(c))));
+                Set<Long> yielding = new HashSet<>(loose);
+                Set<Long> fence = new HashSet<>();
+                for (Fence wall : walls) {
+                    yielding.addAll(wall.yielding);
+                    fence.addAll(wall.columns);
+                    fence.removeAll(wall.yielding);
+                }
+                Proposal proposal = draw(new ObraPlanner(terrain, cx, cz, town.radius(), all).evict(evicted)
+                        .yielding(yielding, fence), town, world, tidy, kinds, walls);
                 Bukkit.getScheduler().runTask(plugin, () -> then.accept(proposal));
             });
         });
     }
 
+    /** Columns with nothing but a small thing left on the ground; they are free in the terrain from now on. */
+    private Set<Long> loose(World world, ObraTerrain terrain, int cx, int cz, int radius) {
+        Set<Long> out = new HashSet<>();
+        Material ring = plugin.getCivsHook().townRing();
+        for (int x = cx - radius; x <= cx + radius; x++) {
+            for (int z = cz - radius; z <= cz + radius; z++) {
+                if (!terrain.taken(x, z) || !world.isChunkLoaded(x >> 4, z >> 4)) {
+                    continue;
+                }
+                int at = x;
+                int row = z;
+                boolean[] any = {false};
+                IntFunction<Material> column = y -> {
+                    Material m = world.getType(at, y, row);
+                    any[0] |= ObraItems.loose(m);
+                    return ObraItems.loose(m) ? Material.AIR : m;
+                };
+                int highest = world.getHighestBlockYAt(x, z);
+                if (!ObraTerrain.look(column, world.getMinHeight(), highest, ring).built() && any[0]) {
+                    terrain.reread(x, z, column, world.getMinHeight(), highest, ring);
+                    out.add(ObraTerraform.columnKey(x, z));
+                }
+            }
+        }
+        return out;
+    }
+
     /** Room for the largest design of each kind; the ones that do not fit try again with the next design. */
     private static Proposal draw(ObraPlanner planner, TownSnapshot town, World world, boolean tidy,
-                                 Map<String, List<ObraLots.Design>> kinds) {
+                                 Map<String, List<ObraLots.Design>> kinds, List<Fence> walls) {
         Map<String, ObraLots.Design> designs = new LinkedHashMap<>();
         kinds.forEach((kind, all) -> designs.put(kind, all.get(0)));
         Proposal best = null;
@@ -236,8 +369,8 @@ final class CivsTown {
                 return new ObraPlanner.Lot(e.getKey(), s.maxX() - s.minX() + 1, s.maxZ() - s.minZ() + 1,
                         e.getValue().reach());
             }).toList(), tidy);
-            if (best == null || plan.lots().size() > best.plan.lots().size()) {
-                best = new Proposal(town, world, tidy, plan, Map.copyOf(designs));
+            if (best == null || worth(plan) > worth(best.plan)) {
+                best = new Proposal(town, world, tidy, plan, new LinkedHashMap<>(designs), walls);
             }
             boolean another = false;
             for (Map.Entry<String, List<ObraLots.Design>> kind : kinds.entrySet()) {
@@ -251,6 +384,84 @@ final class CivsTown {
                 return best;
             }
         }
+    }
+
+    /** What stands and has to go somewhere counts more than room for what may come. */
+    private static int worth(ObraPlanner.Plan plan) {
+        return plan.lots().keySet().stream().mapToInt(k -> k.startsWith(ObraPlanner.Lot.STANDING) ? 100 : 1).sum();
+    }
+
+    /** The town's walls and the great works close to them, whose ground shows bare in the terrain from now on. */
+    private void read(TownSnapshot town, World world, ObraTerrain terrain, List<Ring> rings, List<Standing> standing)
+            throws IOException {
+        if (!obras.enabled() || !world.equals(obras.world())) {
+            return;
+        }
+        for (ObraState.Work work : obras.walls(town.name())) {
+            ObraDefinition obra = obras.obra(work.id);
+            int radius = obras.wallRadius(obra);
+            if (radius + ObraWalls.reach(0) > town.radius() + AROUND + 4) {
+                continue; // too far out to be read
+            }
+            Set<Long> now = new HashSet<>();
+            ObraModel model = work.done == 0 ? null : builder.instance(work.key());
+            if (model != null) {
+                now.addAll(columns(model));
+            }
+            rings.add(new Ring(work, obra, radius, obras.fixedGates(town.name(), obra), now));
+        }
+        for (ObraState.Work work : rings.isEmpty() ? List.<ObraState.Work>of() : obras.movable(town.name())) {
+            Rect rect = obras.rect(work);
+            if (rings.stream().anyMatch(r -> close(r, rect))) {
+                ObraDefinition obra = obras.obra(work.id);
+                standing.add(new Standing(work, new ObraLots.Design(work.id, ObraShape.of(builder.model(obra.model())),
+                        0, obra.tolerance()), rect));
+            }
+        }
+        List<ObraState.Work> gone = new ArrayList<>(rings.stream().map(Ring::work).toList());
+        standing.forEach(s -> gone.add(s.work));
+        obras.bare(terrain, gone);
+    }
+
+    private static boolean close(Ring ring, Rect r) {
+        for (int x = r.minX(); x <= r.maxX(); x++) {
+            for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                int dx = x - ring.work.x;
+                int dz = z - ring.work.z;
+                double far = ObraWalls.ROUND.equals(ring.work.shape) ? Math.hypot(dx, dz)
+                        : Math.max(Math.abs(dx), Math.abs(dz));
+                if (Math.abs(far - ring.radius) <= NEAR) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static Set<Long> columns(ObraModel model) {
+        Set<Long> out = new HashSet<>();
+        model.blocks().forEach((p, s) -> {
+            if (!s.equals(ObraGrid.AIR)) {
+                out.add(ObraTerraform.columnKey(p.x(), p.z()));
+            }
+        });
+        return out;
+    }
+
+    private static Fence fence(Ring ring, ObraTerrain terrain, List<ObraPlanner.Piece> pieces,
+                               List<Standing> standing) {
+        List<Rect> movable = new ArrayList<>(pieces.stream().map(p -> p.rect(p.at())).toList());
+        standing.forEach(s -> movable.add(s.rect));
+        Map<String, ObraWalls.Gate> gates = ring.work.gates != null && ring.work.done > 0 // its gates stay where they are
+                ? new HashMap<>(ObraGates.parse(ring.work.gates)) : ObraGates.choose(terrain, ring.work.x, ring.work.z, ring.radius,
+                ObraWalls.ROUND.equals(ring.work.shape), ring.fixed, movable);
+        ObraWalls.Wall wall = ObraWalls.generate(terrain, ring.work.x, ring.work.z, ring.radius, ring.work.shape,
+                ring.obra.wallStyle(), gates);
+        Set<Long> columns = columns(wall.model());
+        Set<Long> towers = wall.yielding();
+        long holes = columns.stream().filter(c -> !ring.standing.contains(c) && !towers.contains(c)).count();
+        return new Fence(ring.work, ring.radius, ObraGates.text(gates), columns, towers,
+                ring.work.done > 0 && holes > HOLES);
     }
 
     /** The buildings that may move, with their ground cleared in the terrain. */
@@ -282,6 +493,7 @@ final class CivsTown {
         proposal.plan.steps().forEach(s -> last.put(s.piece().id(), s));
         last.values().forEach(s -> outline(player, proposal.world, s.piece().rect(s.to()),
                 Material.LIME_CONCRETE.createBlockData(), shown));
+        proposal.again().forEach(w -> posts(player, proposal.world, w, shown));
         proposal.plan.lots().forEach((kind, spot) -> outline(player, proposal.world,
                 proposal.designs.get(kind).shape().rect(spot), Material.GOLD_BLOCK.createBlockData(), shown));
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -289,6 +501,17 @@ final class CivsTown {
                 hide(player);
             }
         }, SHOWN);
+    }
+
+    /** Marks the roads of the gates that a wall will have. */
+    private static void posts(Player player, World world, Fence wall, Set<Location> shown) {
+        ObraGates.parse(wall.gates).forEach((side, gate) -> {
+            int[] step = ObraGrid.STEP[ObraGrid.side(side)];
+            int x = wall.work.x + step[0] * wall.radius() + (step[0] != 0 ? 0 : gate.shift());
+            int z = wall.work.z + step[1] * wall.radius() + (step[0] != 0 ? gate.shift() : 0);
+            outline(player, world, ObraGates.strip(x - step[0] * 10, z - step[1] * 10, step[0], step[1], 20),
+                    Material.LIGHT_BLUE_CONCRETE.createBlockData(), shown);
+        });
     }
 
     private static void outline(Player player, World world, Rect r, BlockData data, Set<Location> shown) {
@@ -327,17 +550,28 @@ final class CivsTown {
         Batch batch = batch(town, player);
         proposal.plan.steps().forEach(s -> batch.todo.add(new Next(s.piece().id(), s.to().x(), s.to().z(),
                 s.to().turns())));
-        proposal.plan.lots().forEach((kind, spot) -> {
+        proposal.kinds(true).forEach(kind -> {
+            Spot spot = proposal.plan.lots().get(kind);
             ObraLots.Design design = proposal.designs.get(kind);
             obras.keepLot(town, new ObraLots.Lot(kind, design.obra(), spot, design.shape().rect(spot), true));
             batch.lots.add(kind);
         });
-        if (proposal.tidy) {
+        proposal.kinds(false).forEach(kind -> obras.dropLot(town, kind)); // it was measured in the old town
+        proposal.again().forEach(w -> batch.trips.add(trip(w.work, null, w.gates)));
+        proposal.works().forEach((id, spot) -> batch.trips.add(trip(obras.work(town, obras.obra(id)), spot, null)));
+        if (proposal.tidy || !batch.trips.isEmpty()) {
             batch.oldRoads.addAll(builder.saved(ObraService.roadPrefix(town)));
         }
         batch.stage = Batch.CLEARING;
         designer.save();
         go(batch);
+    }
+
+    private static CivsJobs.Trip trip(ObraState.Work work, Spot to, String gates) {
+        CivsJobs.Trip trip = new CivsJobs.Trip(work.id, ObraService.spot(work), to, work.done, gates);
+        trip.oldGates = work.gates;
+        trip.oldPosts.addAll(work.posts);
+        return trip;
     }
 
     private Batch batch(String town, Player player) {
@@ -353,6 +587,7 @@ final class CivsTown {
         state.batches.remove(batch.id);
         designer.mover().drop(state.moves.stream().filter(m -> batch.id.equals(m.batch)).toList());
         batch.oldRoads.forEach(builder::dropInstance);
+        refit.drop(batch);
     }
 
     // ---- carrying it out ----------------------------------------------------
@@ -378,11 +613,65 @@ final class CivsTown {
         designer.save();
         switch (batch.stage) {
             case Batch.CLEARING -> clearRoads(batch, world);
+            case Batch.TAKING -> {
+                if (!batch.trips.isEmpty()) {
+                    tell(batch, "§6⚒ Desmontando " + names(batch) + " para montar no lugar certo...");
+                }
+                refit.take(batch, false, () -> stage(batch, Batch.MOVING));
+            }
             case Batch.MOVING -> next(batch, new ArrayList<>(), batch.todo.size());
+            case Batch.RAISING -> {
+                clear(batch, world);
+                if (!batch.trips.isEmpty()) {
+                    tell(batch, "§6⚒ Montando " + names(batch) + " de novo...");
+                }
+                refit.raise(batch, false, () -> stage(batch, Batch.PAVING));
+            }
             case Batch.PAVING -> pave(batch, world);
             case Batch.UNDOING -> undoRoads(batch, world);
+            case Batch.LOWERING -> refit.take(batch, true, () -> stage(batch, Batch.RETURNING));
+            case Batch.RETURNING -> back(batch, world, new ArrayList<>());
+            case Batch.RESTORING -> refit.raise(batch, true, () -> repave(batch, world, List.copyOf(batch.oldRoads)));
             default -> finish(batch, "§c⚒ O mestre se perdeu no meio do plano.");
         }
+    }
+
+    private void stage(Batch batch, String stage) {
+        batch.stage = stage;
+        go(batch);
+    }
+
+    /** A great work whose new place is still occupied, because a building could not leave it, returns to the old one. */
+    private void clear(Batch batch, World world) {
+        for (CivsJobs.Trip trip : batch.trips) {
+            ObraDefinition obra = obras.obra(trip.work);
+            if (trip.to == null || trip.to.equals(trip.from) || obra == null) {
+                continue;
+            }
+            try {
+                Rect r = ObraShape.of(builder.model(obra.model())).rect(trip.to);
+                if (state.jobs.values().stream().anyMatch(j -> j.world.equals(world.getName())
+                        && ObraPlanner.touch(r, rect(j)))) {
+                    trip.to = trip.from;
+                    ObraState.Work work = obras.work(batch.town, obra);
+                    work.x = trip.to.x();
+                    work.y = trip.to.y();
+                    work.z = trip.to.z();
+                    work.turns = trip.to.turns();
+                    obras.save();
+                    tell(batch, "§e⚒ " + obra.name() + " volta para onde estava: o lugar novo não ficou livre.");
+                }
+            } catch (IOException e) {
+                plugin.getLogger().warning("Obra " + trip.work + ": " + e.getMessage());
+            }
+        }
+        designer.save();
+    }
+
+    /** "Castelo japonês e Muralha Seireitei". */
+    private String names(Batch batch) {
+        return String.join(" e ", batch.trips.stream().map(t -> obras.obra(t.work)).filter(o -> o != null)
+                .map(ObraDefinition::name).toList());
     }
 
     private World world(Batch batch) {
@@ -409,8 +698,7 @@ final class CivsTown {
             if (!batch.oldRoads.isEmpty()) {
                 obras.lastRoad(batch.town, null);
             }
-            batch.stage = Batch.MOVING;
-            go(batch);
+            stage(batch, Batch.TAKING);
         });
     }
 
@@ -471,8 +759,7 @@ final class CivsTown {
             if (!stayed.isEmpty()) {
                 tell(batch, "§eFicaram onde estavam: §f" + String.join("§7; §f", stayed) + "§e.");
             }
-            batch.stage = Batch.PAVING;
-            go(batch);
+            stage(batch, Batch.RAISING);
             return;
         }
         Next next = batch.todo.get(0);
@@ -504,7 +791,8 @@ final class CivsTown {
         Set<String> moved = new HashSet<>();
         state.moves.stream().filter(m -> batch.id.equals(m.batch)).forEach(m -> moved.add(m.job));
         if (town == null || moved.isEmpty() && batch.oldRoads.isEmpty()) {
-            finish(batch, moved.isEmpty() ? "§e⚒ Nada mudou de lugar." : done(batch, moved.size()));
+            finish(batch, moved.isEmpty() && batch.trips.isEmpty() ? "§e⚒ Nada mudou de lugar."
+                    : done(batch, moved.size()));
             return;
         }
         int cx = town.center().getBlockX();
@@ -563,18 +851,23 @@ final class CivsTown {
         finish(batch, done(batch, moved));
     }
 
-    private static String done(Batch batch, int moved) {
+    private String done(Batch batch, int moved) {
+        if (!batch.trips.isEmpty()) {
+            return "§a⚒ Pronto! " + names(batch) + (moved == 0 ? "" : " e mais " + moved + (moved == 1
+                    ? " construção" : " construções")) + " no lugar certo em " + batch.town + ".";
+        }
         return "§a⚒ Pronto! " + (moved == 1 ? "A construção está no lugar novo" : moved + " construções de "
                 + batch.town + " estão no lugar novo") + ", com tudo o que havia dentro.";
     }
 
     private void finish(Batch batch, String message) {
-        boolean undone = Batch.UNDOING.equals(batch.stage);
+        boolean undone = batch.undoing();
         batch.stage = null;
         batch.todo.clear();
-        boolean moved = state.moves.stream().anyMatch(m -> batch.id.equals(m.batch));
+        boolean moved = !batch.trips.isEmpty() || state.moves.stream().anyMatch(m -> batch.id.equals(m.batch));
         if (undone || !moved && batch.oldRoads.isEmpty()) {
             state.batches.remove(batch.id);
+            refit.drop(batch);
         }
         designer.save();
         tell(batch, message);
@@ -625,7 +918,7 @@ final class CivsTown {
         unpave(batch.newRoads.reversed(), world, () -> {
             batch.newRoads.forEach(builder::dropInstance);
             batch.newRoads.clear();
-            back(batch, world, new ArrayList<>());
+            stage(batch, Batch.LOWERING);
         });
     }
 
@@ -637,7 +930,7 @@ final class CivsTown {
                 tell(batch, "§eNão voltaram: §f" + String.join("§7; §f", stayed) + "§e.");
             }
             batch.lots.forEach(kind -> obras.dropLot(batch.town, kind));
-            repave(batch, world, List.copyOf(batch.oldRoads));
+            stage(batch, Batch.RESTORING);
             return;
         }
         if (job == null) {

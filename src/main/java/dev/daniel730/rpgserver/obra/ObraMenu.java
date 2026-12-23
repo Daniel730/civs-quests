@@ -252,8 +252,9 @@ final class ObraMenu {
     void openTidy(Player player, String town) {
         Holder holder = create("Reorganizar " + town, 27);
         CivsTown planner = designer.planner();
-        button(holder, 11, item(Material.IRON_SHOVEL, "§eSó abrir espaço", List.of(
-                "§7Muda de lugar só o que atrapalha", "§7as obras grandes que faltam.", "§8Clique para ver o plano")),
+        button(holder, 11, item(Material.IRON_SHOVEL, "§eAbrir espaço e fechar a muralha", List.of(
+                "§7Muda de lugar só o que está em cima do", "§7muro ou atrapalha as obras grandes,",
+                "§7e refaz a muralha com portões no chão.", "§8Clique para ver o plano")),
                 shift -> propose(player, town, false));
         button(holder, 13, item(Material.FILLED_MAP, "§aArrumar a vila toda", List.of(
                 "§7Construções em ruas, vizinhas por tipo,", "§7terreno nivelado e caminhos novos,",
@@ -287,18 +288,24 @@ final class ObraMenu {
         Holder holder = create("Plano para " + town, 27);
         List<String> lore = new ArrayList<>(List.of("§f" + p.moving() + "§7 construções mudam de lugar,",
                 "§7com baús, camas e moradores."));
-        p.plan().lots().forEach((kind, at) -> lore.add("§a✔ §7Lugar para §f" + service.kind(kind).one() + "§7 em "
+        p.again().forEach(w -> lore.add("§a✔ §f" + service.obra(w.work().id).name()
+                + "§7 fechada, com portões no chão"));
+        p.works().forEach((id, at) -> lore.add("§a✔ §f" + service.obra(id).name() + "§7 sai do muro e vai para "
                 + at.x() + ", " + at.z()));
-        p.designs().keySet().stream().filter(k -> !p.plan().lots().containsKey(k)).forEach(k ->
+        p.stuck().forEach(id -> lore.add("§c✖ §7Não há outro lugar para §f" + service.obra(id).name()));
+        p.kinds(true).forEach(kind -> lore.add("§a✔ §7Lugar para §f" + service.kind(kind).one() + "§7 em "
+                + p.plan().lots().get(kind).x() + ", " + p.plan().lots().get(kind).z()));
+        p.kinds(false).forEach(k ->
                 lore.add("§c✖ §7Não coube " + service.kind(k).one()));
         holder.inventory.setItem(4, item(Material.FILLED_MAP, "§ePlano do mestre", lore));
         button(holder, 11, item(Material.SPYGLASS, "§bVer no chão", List.of("§aVerde§7: lugar novo das construções",
-                "§6Ouro§7: lugar das obras grandes", "§7Só você vê. Volte com §f/obra reorganizar plano")), shift -> {
+                "§6Ouro§7: lugar das obras grandes", "§bAzul§7: portões da muralha",
+                "§7Só você vê. Volte com §f/obra reorganizar plano")), shift -> {
                     player.closeInventory();
                     plans.put(player.getUniqueId(), p);
                     planner.show(player, p);
                 });
-        if (p.moving() > 0 || !p.plan().lots().isEmpty()) {
+        if (!p.empty()) {
             button(holder, 13, item(Material.LIME_CONCRETE, "§a§lComeçar", List.of("§7Leva alguns minutos.",
                     "§7Dá para desfazer tudo depois.")), shift -> {
                         player.closeInventory();

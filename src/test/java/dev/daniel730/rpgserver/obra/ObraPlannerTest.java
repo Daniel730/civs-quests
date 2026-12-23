@@ -124,4 +124,45 @@ public class ObraPlannerTest {
         assertTrue(land.road(far.x(), far.z()));
         roads.blocks().keySet().forEach(p -> assertFalse(land.taken(p.x(), p.z())));
     }
+
+    @Test
+    public void whatStandsOnAWallMoves() {
+        List<Piece> pieces = scattered();
+        String on = pieces.get(0).id();
+        ObraTerrain land = flat();
+        land.take(-30, -RADIUS, -30, RADIUS); // the wall goes through it
+        Plan plan = new ObraPlanner(land, 0, 0, RADIUS, pieces).evict(java.util.Set.of(on)).plan(List.of(), false);
+        assertTrue(plan.steps().stream().anyMatch(s -> s.piece().id().equals(on)));
+        assertTrue(plan.without().isEmpty());
+        follow(pieces, plan);
+    }
+
+    @Test
+    public void aStandingWorkGetsRoomBeforeANewOneAndAwayFromTheWall() {
+        List<Piece> pieces = scattered();
+        ObraTerrain land = flat();
+        java.util.Set<Long> wall = new java.util.HashSet<>();
+        for (int i = -RADIUS; i <= RADIUS; i++) {
+            land.take(RADIUS - 3, i, RADIUS, i);
+            for (int x = RADIUS - 3; x <= RADIUS; x++) {
+                wall.add(ObraTerraform.columnKey(x, i));
+            }
+        }
+        Lot castle = new Lot(Lot.STANDING + "castelo", 35, 35, 0);
+        Lot shop = new Lot("loja", 37, 37, 0);
+        Plan plan = new ObraPlanner(land, 0, 0, RADIUS, pieces).yielding(java.util.Set.of(), wall)
+                .plan(List.of(shop, castle), false);
+        assertTrue(plan.lots().containsKey(castle.category()));
+        assertTrue(castle.rect(plan.lots().get(castle.category())).maxX() < RADIUS - 4);
+        assertFree(follow(pieces, plan), castle, plan);
+    }
+
+    @Test
+    public void nobodyWaitsWhereAWorkGoes() {
+        List<Piece> pieces = scattered();
+        Lot castle = new Lot(Lot.STANDING + "castelo", 35, 35, 0);
+        Plan plan = new ObraPlanner(flat(), 0, 0, RADIUS, pieces).plan(List.of(castle), false);
+        Rect room = castle.rect(plan.lots().get(castle.category()));
+        plan.steps().forEach(s -> assertFalse(ObraPlanner.touch(room, s.piece().rect(s.to()))));
+    }
 }

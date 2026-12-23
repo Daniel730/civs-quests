@@ -37,6 +37,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -436,6 +437,9 @@ public final class ObraService {
         List<ObraPather.Point> out = new ArrayList<>();
         for (Work work : state.works(town)) {
             ObraDefinition obra = obra(work.id);
+            if (obra != null && obra.wall() && work.done > 0) {
+                posts(work, ObraWalls.ROAD).forEach(l -> out.add(new ObraPather.Point(l.getBlockX(), l.getBlockZ())));
+            }
             if (obra != null && work.placed && work.done > 0 && !obra.wall() && obra.fixedTown() == null) {
                 try {
                     Rect r = ObraShape.of(builder.model(obra.model())).rect(spot(work));
@@ -709,7 +713,7 @@ public final class ObraService {
         }
     }
 
-    private void save() {
+    void save() {
         try {
             state.save();
         } catch (IOException e) {
@@ -814,6 +818,7 @@ public final class ObraService {
     private void raise(Work work, ObraDefinition obra, String shape, TownSnapshot town) {
         designs(work.town, obra).forEach(o -> work(work.town, o).placed = false);
         work.shape = shape;
+        work.gates = null;
         work.x = town.center().getBlockX();
         work.z = town.center().getBlockZ();
         work.placed = true;
@@ -850,15 +855,15 @@ public final class ObraService {
         return true;
     }
 
-    private int wallRadius(ObraDefinition obra) {
+    int wallRadius(ObraDefinition obra) {
         return config.getInt("obras." + obra.id() + ".radius", 58);
     }
 
-    private static Spot spot(Work work) {
+    static Spot spot(Work work) {
         return new Spot(work.x, work.y, work.z, work.turns);
     }
 
-    private String paint(String palette, String blockState) {
+    String paint(String palette, String blockState) {
         return palettes.getOrDefault(palette, palettes.get(Palette.DEFAULT)).apply(blockState);
     }
 
@@ -868,13 +873,16 @@ public final class ObraService {
     }
 
     private void survey(TownSnapshot town, int radius, Work except, Integer referenceY, Consumer<ObraTerrain> then) {
+        ObraDefinition drawn = except == null ? null : obra(except.id);
+        boolean wall = drawn != null && drawn.wall(); // it may pass right next to a work
         int cx = town.center().getBlockX();
         int cz = town.center().getBlockZ();
         ObraTerrain.scan(plugin, world(), cx, cz, radius, referenceY, terrain -> {
             if (terrain != null) {
                 plugin.getCivsHook().regionRects(world()).forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
                 try {
-                    takeWorks(town.name(), except, terrain);
+                    takeWorks(town.name(), except == null ? Set.of() : Set.of(except), terrain,
+                            wall ? 0 : 1);
                     designer.reserve(world(), terrain);
                 } catch (IOException e) {
                     plugin.getLogger().warning("Obras de " + town.name() + ": " + e.getMessage());
@@ -884,38 +892,104 @@ public final class ObraService {
         });
     }
 
+    /** Walls that the town began or chose, and that can be drawn again now. */
+    List<Work> walls(String town) {
+        return state.works(town).stream().filter(w -> obra(w.id) != null && obra(w.id).wall() && w.placed
+                && w.shape != null && mayTravel(w)).toList();
+    }
+
+    /** Great works with a place of their own that could go somewhere else. */
+    List<Work> movable(String town) {
+        return state.works(town).stream().filter(w -> obra(w.id) != null && !obra(w.id).wall() && w.placed
+                && obra(w.id).fixedTown() == null && mayTravel(w)).toList();
+    }
+
+    /** Nothing goes on there, and it is known what was under it. */
+    private boolean mayTravel(Work work) {
+        try {
+            boolean known = work.done == 0 || builder.instance(work.key()) != null;
+            for (int stage = 0; stage < work.done; stage++) {
+                known &= builder.hasBackup(work.key(), stage);
+            }
+            return known && !work.busy() && !running.contains(work.key());
+        } catch (IOException e) {
+            plugin.getLogger().warning("Obra " + work.key() + ": " + e.getMessage());
+            return false;
+        }
+    }
+
+    Rect rect(Work work) throws IOException {
+        return ObraShape.of(builder.model(obra(work.id).model())).rect(spot(work));
+    }
+
+    /** Shows in the terrain the ground that will be there once these works are gone. */
+    void bare(ObraTerrain terrain, Collection<Work> works) throws IOException {
+        Map<Long, Map<Integer, Material>> under = new HashMap<>();
+        Map<Long, Integer> highest = new HashMap<>();
+        for (Work work : works) {
+            for (int stage = work.done - 1; stage >= 0; stage--) { // the first one saw the ground as it was
+                ObraModel before = builder.before(work.key(), stage);
+                if (before == null) {
+                    continue;
+                }
+                Map<Integer, Material> kinds = new HashMap<>();
+                before.stages().get(0).forEach(e -> {
+                    long column = ObraTerraform.columnKey(e.x(), e.z());
+                    under.computeIfAbsent(column, k -> new HashMap<>()).put(e.y(), kinds.computeIfAbsent(e.state(),
+                            k -> Material.matchMaterial(ObraGrid.name(before.palette().get(k)))));
+                    highest.merge(column, e.y(), Math::max);
+                });
+            }
+        }
+        World world = world();
+        Material ring = plugin.getCivsHook().townRing();
+        under.forEach((column, known) -> {
+            int x = ObraTerraform.columnX(column);
+            int z = ObraTerraform.columnZ(column);
+            terrain.reread(x, z, y -> known.containsKey(y) ? known.get(y) : world.getType(x, y, z),
+                    world.getMinHeight(), Math.max(highest.get(column), world.getHighestBlockYAt(x, z)), ring);
+        });
+    }
+
     /** Marks what the towns built or reserved here, so that other buildings stay away. */
     void reserve(World world, ObraTerrain terrain) {
+        reserve(world, terrain, Set.of());
+    }
+
+    void reserve(World world, ObraTerrain terrain, Set<Work> except) {
         if (!enabled() || !world.equals(world())) {
             return;
         }
         for (TownSnapshot town : towns()) {
             try {
-                takeWorks(town.name(), null, terrain);
+                takeWorks(town.name(), except, terrain, 1);
             } catch (IOException e) {
                 plugin.getLogger().warning("Obras de " + town.name() + ": " + e.getMessage());
             }
         }
     }
 
-    private void takeWorks(String town, Work except, ObraTerrain terrain) throws IOException {
+    /** {@code margin}: columns around a work that stay free too. */
+    private void takeWorks(String town, Set<Work> except, ObraTerrain terrain, int margin) throws IOException {
         for (ObraDefinition obra : obras(town)) {
             Work other = state.work(town, obra.id());
-            if (other == except && other != null) {
+            if (other != null && except.contains(other)) {
                 continue;
             }
             if (obra.fixedTown() != null) { // its place is reserved even before it is built
                 takeColumns(builder.model(obra.model()), terrain);
             } else if (other != null && other.placed && !obra.wall()) {
-                Rect r = ObraShape.of(builder.model(obra.model())).rect(spot(other)).grow(1);
+                Rect r = ObraShape.of(builder.model(obra.model())).rect(spot(other)).grow(margin);
                 terrain.take(r.minX(), r.minZ(), r.maxX(), r.maxZ());
+            } else if (other != null && other.away != null) { // it comes back
+                ObraWalls.reserve(terrain, other.x, other.z, wallRadius(obra), other.shape);
             } else if (other != null && !other.untouched() && builder.instance(other.key()) != null) {
                 takeColumns(builder.instance(other.key()), terrain);
             }
         }
     }
 
-    private static void takeColumns(ObraModel model, ObraTerrain terrain) {
+    static void takeColumns(ObraModel model, ObraTerrain terrain) {
         Set<Long> columns = new HashSet<>();
         model.stages().forEach(stage -> stage.forEach(e -> {
             if (columns.add(ObraBuilder.key(e.x(), 0, e.z()))) {
@@ -1134,7 +1208,7 @@ public final class ObraService {
         return Math.max(1, config.getInt("blocks-per-tick", 25));
     }
 
-    private Location evacuationPoint(String town) {
+    Location evacuationPoint(String town) {
         Location master = master(town);
         return master != null ? master : world().getSpawnLocation();
     }
@@ -1164,24 +1238,34 @@ public final class ObraService {
         }
     }
 
-    private void drawWall(Work work, ObraDefinition obra, TownSnapshot town, Consumer<ObraModel> then) {
+    /** Gates that the owner of the server fixed by hand for this wall, which nothing else changes. */
+    Map<String, ObraWalls.Gate> fixedGates(String town, ObraDefinition obra) {
+        Map<String, ObraWalls.Gate> gates = new HashMap<>();
+        ConfigurationSection g = config.getConfigurationSection("towns." + town + ".gates." + obra.ring());
+        if (g != null) {
+            g.getKeys(false).forEach(side -> gates.put(side, new ObraWalls.Gate(g.getInt(side + ".shift"),
+                    g.getInt(side + ".half-width", 2))));
+        }
+        return gates;
+    }
+
+    void drawWall(Work work, ObraDefinition obra, TownSnapshot town, Consumer<ObraModel> then) {
         int r = wallRadius(obra);
         List<int[]> keep = new ArrayList<>();
         for (String box : config.getStringList("towns." + town.name() + ".keep")) {
             keep.add(Arrays.stream(box.split(",")).mapToInt(n -> Integer.parseInt(n.trim())).toArray());
         }
-        Map<String, ObraWalls.Gate> gates = new HashMap<>();
-        ConfigurationSection g = config.getConfigurationSection("towns." + town.name() + ".gates." + obra.ring());
-        if (g != null) {
-            g.getKeys(false).forEach(side -> gates.put(side, new ObraWalls.Gate(g.getInt(side + ".shift"),
-                    g.getInt(side + ".half-width", 2))));
-        }
+        Map<String, ObraWalls.Gate> fixed = fixedGates(town.name(), obra);
         survey(town, ObraWalls.reach(r), work, terrain -> {
             if (terrain == null) {
                 then.accept(null);
                 return;
             }
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                Map<String, ObraWalls.Gate> gates = new HashMap<>(work.gates != null ? ObraGates.parse(work.gates)
+                        : ObraGates.choose(terrain, work.x, work.z, r, ObraWalls.ROUND.equals(work.shape), fixed,
+                                List.of()));
+                gates.putAll(fixed);
                 ObraWalls.Wall drawn = ObraWalls.generate(terrain, work.x, work.z, r, work.shape, obra.wallStyle(),
                         gates);
                 ObraModel wall = drawn.model();
@@ -1191,6 +1275,7 @@ public final class ObraService {
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     work.posts.clear();
                     work.posts.addAll(drawn.posts());
+                    work.gates = ObraGates.text(gates);
                     then.accept(around);
                 });
             });
@@ -1617,7 +1702,7 @@ public final class ObraService {
     }
 
     /** The building as it stands in the world, or null when it was not settled yet. */
-    private ObraModel standing(Work work, ObraDefinition obra) throws IOException {
+    ObraModel standing(Work work, ObraDefinition obra) throws IOException {
         ObraModel raw = unpainted(work, obra);
         return raw == null ? null : raw.painted(s -> paint(work.palette, s));
     }
@@ -1626,7 +1711,7 @@ public final class ObraService {
         return obra.fixedTown() != null ? builder.model(obra.model()) : builder.instance(work.key());
     }
 
-    private List<ObraModel> looks(Work work, ObraDefinition obra) throws IOException {
+    List<ObraModel> looks(Work work, ObraDefinition obra) throws IOException {
         ObraModel raw = unpainted(work, obra);
         return palettes.keySet().stream().map(p -> raw.painted(s -> paint(p, s))).toList();
     }
@@ -1643,7 +1728,7 @@ public final class ObraService {
         }
     }
 
-    private void indexBuiltBlocks() {
+    void indexBuiltBlocks() {
         builtBlocks.clear();
         for (Work work : state.all()) {
             ObraDefinition obra = obra(work.id);
@@ -1661,7 +1746,7 @@ public final class ObraService {
         }
     }
 
-    private void index(ObraModel model, int stage) {
+    void index(ObraModel model, int stage) {
         List<Material> materials = ObraBuilder.states(model).stream().map(BlockData::getMaterial).toList();
         for (ObraModel.Entry e : model.stages().get(stage)) {
             Material material = materials.get(e.state());

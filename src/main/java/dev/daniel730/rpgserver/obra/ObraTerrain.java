@@ -89,9 +89,9 @@ final class ObraTerrain {
                     continue;
                 }
                 int highest = chunk.getHighestBlockYAt(i, j);
+                int column = i;
+                int row = j;
                 if (refY != null) {
-                    int column = i;
-                    int row = j;
                     Cave cave = cave(h -> kind(chunk.getBlockType(column, h, row)), bottom, highest, refY);
                     if (cave != null) {
                         set(x, z, cave.floor(), cave.surface(), cave.built());
@@ -101,31 +101,40 @@ final class ObraTerrain {
                         continue;
                     }
                 }
-                int y = highest;
-                boolean built = false;
-                int water = Integer.MIN_VALUE;
-                while (y > bottom) {
-                    Material m = chunk.getBlockType(i, y, j);
-                    if (m == Material.WATER || m == Material.KELP_PLANT || m == Material.KELP
-                            || m == Material.SEAGRASS || m == Material.TALL_SEAGRASS || Tag.ICE.isTagged(m)) {
-                        water = Math.max(water, y);
-                    } else if (m == ring && y >= SKY && chunk.getBlockType(i, y - 1, j).isAir()) {
-                        y--; // nobody builds up there, and nothing here reaches it
-                        continue;
-                    } else if (!ObraItems.natural(m)) {
-                        built = true;
-                        if (m.isOccluding()) {
-                            break;
-                        }
-                    } else if (ground(m)) {
-                        break;
-                    }
-                    y--;
-                }
-                set(x, z, y, Math.max(y, water), built);
-                setRoad(x, z, !built && y > bottom && isRoadBlock(chunk.getBlockType(i, y, j)));
+                Seen seen = look(h -> chunk.getBlockType(column, h, row), bottom, highest, ring);
+                set(x, z, seen.floor, seen.surface, seen.built);
+                setRoad(x, z, !seen.built && seen.floor > bottom && isRoadBlock(chunk.getBlockType(i, seen.floor, j)));
             }
         }
+    }
+
+    /** A column seen from the sky. */
+    record Seen(int floor, int surface, boolean built) {
+    }
+
+    static Seen look(IntFunction<Material> column, int bottom, int highest, Material ring) {
+        int y = highest;
+        boolean built = false;
+        int water = Integer.MIN_VALUE;
+        while (y > bottom) {
+            Material m = column.apply(y);
+            if (m == Material.WATER || m == Material.KELP_PLANT || m == Material.KELP
+                    || m == Material.SEAGRASS || m == Material.TALL_SEAGRASS || Tag.ICE.isTagged(m)) {
+                water = Math.max(water, y);
+            } else if (m == ring && y >= SKY && column.apply(y - 1).isAir()) {
+                y--; // nobody builds up there, and nothing here reaches it
+                continue;
+            } else if (!ObraItems.natural(m)) {
+                built = true;
+                if (m.isOccluding()) {
+                    break;
+                }
+            } else if (ground(m)) {
+                break;
+            }
+            y--;
+        }
+        return new Seen(y, Math.max(y, water), built);
     }
 
     /** What a block means to somebody looking for room inside a mountain. */
@@ -304,6 +313,15 @@ final class ObraTerrain {
             }
         }
         takenSum = null;
+    }
+
+    /** Reads a column again, as {@code column} says it will be. */
+    void reread(int x, int z, IntFunction<Material> column, int bottom, int highest, Material ring) {
+        if (inside(x, z)) {
+            Seen seen = look(column, bottom, highest, ring);
+            set(x, z, seen.floor, seen.surface, seen.built);
+            takenSum = null;
+        }
     }
 
     /** Keeps the rectangle out of the suggestions, though it may still be built on. */

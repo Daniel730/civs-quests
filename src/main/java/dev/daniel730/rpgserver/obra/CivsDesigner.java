@@ -89,7 +89,7 @@ public final class CivsDesigner {
         this.plugin = plugin;
         this.placement = placement;
         this.obras = obras;
-        this.builder = new ObraBuilder(plugin);
+        this.builder = obras.builder(); // one cache of the drawings for both
         this.menu = new CivsDesignMenu(plugin, this);
         this.lastKey = new NamespacedKey(plugin, "construcao_visual");
         this.terraformKey = new NamespacedKey(plugin, "obra_terraform");
@@ -107,7 +107,8 @@ public final class CivsDesigner {
         if (state == null) {
             state = new CivsJobs(new File(plugin.getDataFolder(), "construcoes-state.yml"));
             mover = new CivsMover(plugin, this, builder, state);
-            planner = new CivsTown(plugin, this, obras, builder, state, placement);
+            planner = new CivsTown(plugin, this, obras, builder, state, placement,
+                    new ObraRefit(plugin, this, obras, builder));
         }
         drafts.clear();
         enabled = config.getBoolean("enabled", false) && !looks.isEmpty();
