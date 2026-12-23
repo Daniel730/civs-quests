@@ -4,7 +4,9 @@ import dev.daniel730.rpgserver.RpgServerPlugin;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.AbstractVillager;
 import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Entity;
@@ -16,11 +18,16 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,23 +36,55 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The swap-hands key (F) puts the held weapon away and draws it again. The hand becomes really empty:
- * the player is moved to a free hotbar slot, or, with a full hotbar, the weapon goes to a free slot of
- * the backpack. The weapon never leaves the inventory, so nothing can be lost or copied. A fight draws
- * it by itself, and sneaking keeps the normal swap with the other hand.
+ * The swap-hands key (F) puts the held weapon on the player's back and draws it again. A fight draws it by
+ * itself.
+ *
+ * <p>The weapon on the back is outside the inventory and is kept in the player's own data. The game writes
+ * that data and the inventory in the same file, so a crash can neither lose the weapon nor copy it.</p>
  */
 public final class WeaponSheathService implements Listener {
 
-    private record Sheathed(int slot, Material type) { }
-
     private final RpgServerPlugin plugin;
-    private final Map<UUID, Sheathed> sheathed = new HashMap<>();
+    private final NamespacedKey weaponKey;
+    private final NamespacedKey slotKey;
+    private final Map<UUID, WeaponBack> backs = new HashMap<>();
     private final Set<UUID> hinted = new HashSet<>();
+    private MountPacket mount;
 
     public WeaponSheathService(RpgServerPlugin plugin) {
         this.plugin = plugin;
+        this.weaponKey = new NamespacedKey(plugin, "sheathed_weapon");
+        this.slotKey = new NamespacedKey(plugin, "sheathed_slot");
     }
 
+    public void start() {
+        try {
+            mount = new MountPacket();
+            plugin.getServer().getScheduler().runTaskTimer(plugin, this::drawBacks, 1L, 1L);
+        } catch (ReflectiveOperationException e) {
+            plugin.getLogger().warning("Arma nas costas sem desenho: " + e);
+        }
+        plugin.getServer().getOnlinePlayers().forEach(this::load);
+    }
+
+    private void drawBacks(BukkitTask task) {
+        try {
+            for (WeaponBack back : backs.values()) {
+                back.update();
+            }
+        } catch (ReflectiveOperationException e) {
+            task.cancel();
+            backs.values().forEach(WeaponBack::remove);
+            plugin.getLogger().warning("Arma nas costas sem desenho: " + e);
+        }
+    }
+
+    public void stop() {
+        backs.values().forEach(WeaponBack::remove);
+        backs.clear();
+    }
+
+    /** Turning the feature off stops new weapons from going to the back, but those there can still be drawn. */
     private boolean enabled() {
         return plugin.getConfig().getBoolean("weapon-sheath.enabled", true);
     }
@@ -53,62 +92,106 @@ public final class WeaponSheathService implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSwap(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
-        if (!enabled() || player.isSneaking()) {
-            return;
-        }
-        PlayerInventory inventory = player.getInventory();
-        Material held = inventory.getItemInMainHand().getType();
-        if (WeaponSlots.isWeapon(held)) {
+        if (enabled() && WeaponSlots.isWeapon(player.getInventory().getItemInMainHand().getType())) {
             event.setCancelled(true);
-            sheathe(player, held);
-        } else if (held.isAir() && (sheathed.containsKey(player.getUniqueId())
-                || inventory.getItemInOffHand().isEmpty()) && draw(player)) {
+            sheathe(player);
+        } else if (backs.containsKey(player.getUniqueId()) && !player.isSneaking()) {
             event.setCancelled(true);
+            draw(player);
         }
     }
 
-    private void sheathe(Player player, Material weapon) {
+    /** With a weapon already on the back, the two change places. */
+    private void sheathe(Player player) {
+        PlayerInventory inventory = player.getInventory();
+        ItemStack weapon = inventory.getItemInMainHand().clone();
+        WeaponBack before = backs.get(player.getUniqueId());
+        inventory.setItemInMainHand(before == null ? null : before.weapon());
+        store(player, weapon, inventory.getHeldItemSlot());
+        player.getWorld().playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_LEATHER, 0.7f, 0.9f);
+        if (hinted.add(player.getUniqueId())) {
+            tell(player, Component.text("Arma nas costas. ", NamedTextColor.GRAY).append(key())
+                    .append(Component.text(" para sacar.", NamedTextColor.GRAY)));
+        }
+    }
+
+    private void draw(Player player) {
         PlayerInventory inventory = player.getInventory();
         Material[] storage = types(inventory);
         int held = inventory.getHeldItemSlot();
-        int slot = held;
-        int free = WeaponSlots.freeHotbar(storage, held);
-        if (free != WeaponSlots.NONE) {
-            inventory.setHeldItemSlot(free);
-        } else {
-            slot = WeaponSlots.freeBackpack(storage);
-            if (slot == WeaponSlots.NONE) {
-                tell(player, Component.text("Mochila cheia: não há onde guardar a arma.", NamedTextColor.RED));
+        int home = player.getPersistentDataContainer().getOrDefault(slotKey, PersistentDataType.INTEGER, held);
+        int slot = WeaponSlots.drawInto(storage, home, held);
+        if (slot == WeaponSlots.NONE) {
+            int free = WeaponSlots.freeBackpack(storage);
+            if (free == WeaponSlots.NONE) {
+                tell(player, Component.text("Mochila cheia: libere um espaço para sacar a arma.", NamedTextColor.RED));
                 return;
             }
-            move(inventory, held, slot);
+            inventory.setItem(free, inventory.getItem(held));
+            slot = held;
         }
-        sheathed.put(player.getUniqueId(), new Sheathed(slot, weapon));
-        hinted.add(player.getUniqueId());
-        player.getWorld().playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_LEATHER, 0.7f, 0.9f);
-        tell(player, Component.text("Arma guardada. ", NamedTextColor.GRAY).append(key())
-                .append(Component.text(" para sacar.", NamedTextColor.GRAY)));
-    }
-
-    /** Expects an empty hand. False when there is no weapon to draw. */
-    private boolean draw(Player player) {
-        PlayerInventory inventory = player.getInventory();
-        Sheathed last = sheathed.remove(player.getUniqueId());
-        int slot = WeaponSlots.find(types(inventory), last == null ? 0 : last.slot,
-                last == null ? null : last.type);
-        if (slot == WeaponSlots.NONE) {
-            return false;
-        }
-        if (slot < WeaponSlots.HOTBAR) {
-            inventory.setHeldItemSlot(slot);
-        } else {
-            move(inventory, slot, inventory.getHeldItemSlot());
-        }
+        inventory.setItem(slot, clear(player));
+        inventory.setHeldItemSlot(slot);
         player.getWorld().playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_IRON, 0.7f, 1.3f);
-        return true;
     }
 
-    /** A weapon that was put away comes back when the player hits a monster or something hits the player. */
+    private void store(Player player, ItemStack weapon, int slot) {
+        PersistentDataContainer data = player.getPersistentDataContainer();
+        data.set(weaponKey, PersistentDataType.BYTE_ARRAY, weapon.serializeAsBytes());
+        data.set(slotKey, PersistentDataType.INTEGER, slot);
+        show(player, weapon);
+    }
+
+    private void show(Player player, ItemStack weapon) {
+        WeaponBack old = backs.put(player.getUniqueId(), new WeaponBack(plugin, mount, player, weapon));
+        if (old != null) {
+            old.remove();
+        }
+    }
+
+    /** Takes the weapon off the back and returns it. */
+    private ItemStack clear(Player player) {
+        WeaponBack back = backs.remove(player.getUniqueId());
+        back.remove();
+        player.getPersistentDataContainer().remove(weaponKey);
+        player.getPersistentDataContainer().remove(slotKey);
+        return back.weapon();
+    }
+
+    private void load(Player player) {
+        byte[] saved = player.getPersistentDataContainer().get(weaponKey, PersistentDataType.BYTE_ARRAY);
+        if (saved != null) {
+            show(player, ItemStack.deserializeBytes(saved));
+        }
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        load(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        WeaponBack back = backs.remove(event.getPlayer().getUniqueId());
+        if (back != null) {
+            back.remove();
+        }
+        hinted.remove(event.getPlayer().getUniqueId());
+    }
+
+    /** The weapon falls with the rest of the inventory. Last of all, because the arena clears the drops late. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDeath(PlayerDeathEvent event) {
+        if (event.getKeepInventory() || !backs.containsKey(event.getPlayer().getUniqueId())) {
+            return;
+        }
+        ItemStack weapon = clear(event.getPlayer());
+        if (!weapon.containsEnchantment(Enchantment.VANISHING_CURSE)) {
+            event.getDrops().add(weapon);
+        }
+    }
+
+    /** The weapon comes back when the player hits a monster or something hits the player. */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onFight(EntityDamageByEntityEvent event) {
         if (event.getEntity() instanceof Player victim && attacker(event.getDamager()) instanceof LivingEntity by
@@ -127,11 +210,11 @@ public final class WeaponSheathService implements Listener {
 
     /** One tick later, so that the hand does not change in the middle of the hit. */
     private void drawSoon(Player player) {
-        if (!enabled() || !sheathed.containsKey(player.getUniqueId())) {
+        if (!backs.containsKey(player.getUniqueId())) {
             return;
         }
         plugin.getServer().getScheduler().runTask(plugin, () -> {
-            if (player.isOnline() && !player.isDead() && sheathed.containsKey(player.getUniqueId())
+            if (player.isOnline() && !player.isDead() && backs.containsKey(player.getUniqueId())
                     && player.getInventory().getItemInMainHand().isEmpty()) {
                 draw(player);
             }
@@ -147,14 +230,8 @@ public final class WeaponSheathService implements Listener {
                 && (npc instanceof AbstractVillager || npc instanceof Mannequin)
                 && hinted.add(player.getUniqueId())) {
             tell(player, Component.text("Só conversando? ", NamedTextColor.GRAY).append(key())
-                    .append(Component.text(" guarda a arma.", NamedTextColor.GRAY)));
+                    .append(Component.text(" põe a arma nas costas.", NamedTextColor.GRAY)));
         }
-    }
-
-    @EventHandler
-    public void onQuit(PlayerQuitEvent event) {
-        sheathed.remove(event.getPlayer().getUniqueId());
-        hinted.remove(event.getPlayer().getUniqueId());
     }
 
     private void tell(Player player, Component text) {
@@ -164,12 +241,6 @@ public final class WeaponSheathService implements Listener {
     /** Shows the key each player really uses. */
     private static Component key() {
         return Component.keybind("key.swapOffhand", NamedTextColor.YELLOW);
-    }
-
-    private static void move(PlayerInventory inventory, int from, int to) {
-        ItemStack item = inventory.getItem(from);
-        inventory.setItem(from, null);
-        inventory.setItem(to, item);
     }
 
     private static Material[] types(PlayerInventory inventory) {
