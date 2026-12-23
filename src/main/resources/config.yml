@@ -48,6 +48,13 @@ light-mode:
 seat-animations:
   enabled: true
 
+# Diário de QA: anota o que cada jogador tenta fazer e o que o servidor responde, em plugins/RPGServer/qa/.
+# Nunca grava senhas nem mensagens privadas. Sem este bloco fica ligado.
+qa-journal:
+  enabled: true
+  keep-days: 45
+  max-mb-per-day: 20
+
 world-life:
   enabled: true
   reforestation:
