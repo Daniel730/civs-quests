@@ -26,6 +26,8 @@ HELP = re.compile(r"\b(?:como (?:faz|fa[çc]o|que|eu)|n[ãa]o (?:consigo|funcion
 # ---------- reading ----------
 
 def when(text):
+    # Java writes nanoseconds, and Python before 3.11 only reads three or six digits.
+    text = re.sub(r"\.(\d+)", lambda m: "." + m[1][:6].ljust(6, "0"), text)
     t = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
     return t if t.tzinfo else t.astimezone()
 
@@ -39,6 +41,9 @@ def journal(server, since):
                 try:
                     e = json.loads(line)
                     e["t"] = when(e["t"])
+                    for key in ("title", "item", "hand"):
+                        if key in e:
+                            e[key] = re.sub("§.", "", e[key])
                     yield e
                 except (ValueError, KeyError):
                     continue  # a line cut by a crash

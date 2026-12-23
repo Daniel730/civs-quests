@@ -43,6 +43,10 @@ class Signs(unittest.TestCase):
 
 
 class Reading(unittest.TestCase):
+    def test_time_with_any_number_of_digits(self):
+        for digits in ("", ".5", ".123", ".123456", ".123456789"):
+            self.assertEqual(START, qa.when(f"2026-12-23T20:00:00{digits}Z").replace(microsecond=0))
+
     def test_log_hides_passwords_and_addresses(self):
         self.assertEqual("/login [oculto]", qa.log_event("INFO", "bruna issued server command: /login abc")["text"])
         self.assertEqual("/msg [oculto]", qa.log_event("INFO", "bruna issued server command: /msg dan oi")["text"])
@@ -62,7 +66,7 @@ class Reading(unittest.TestCase):
                 f.write(f"[{late:%H:%M:%S}] [Server thread/INFO]: bruna issued server command: /spec\n")
                 f.write(f"[{late:%H:%M:%S}] [Server thread/ERROR]: Broke 12\n")
             with open(f"{server}/plugins/RPGServer/qa/2026-12-23.jsonl", "w") as f:
-                f.write(json.dumps({"t": "2026-12-23T20:00:20Z", "p": "bruna", "k": "cmd", "text": "/spec"}) + "\n{\"t\":")
+                f.write(json.dumps({"t": "2026-12-23T20:00:20.123456789Z", "p": "bruna", "k": "cmd", "text": "/spec"}) + "\n{\"t\":")
             events = qa.load(server, START, START + dt.timedelta(hours=1))
             self.assertEqual(["/obra", "/spec", "Broke 12"], [e["text"] for e in events])
             self.assertIn("erro no log 1x: Broke #", qa.report(events))
