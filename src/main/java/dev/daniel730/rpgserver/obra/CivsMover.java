@@ -411,10 +411,28 @@ final class CivsMover {
             }
             busy.add(job.id);
             go(job, new Move(batch, job.id, job.place(), move.from), builder.instance(move.from.site() + LEVELLED),
-                    model, Set.of(), done);
+                    model, underneath(job, move), done);
         } catch (IOException e) {
             leave(job, e.getMessage(), done);
         }
+    }
+
+    /** Old posts and stones under the floor of the place it left, which it stood on before, make way for it again. */
+    private Set<Pos> underneath(Job job, Move move) {
+        World world = Bukkit.getWorld(job.world);
+        ObraModel old = designer.model(job);
+        ObraTurn turn = ObraTurn.of(move.to, move.from);
+        int floor = floor(job, old) + move.from.y() - move.to.y();
+        ObraSiteJudge.BlockLookup seen = lookup(world);
+        Set<Pos> out = new HashSet<>();
+        for (Pos p : going(job, old)) {
+            Pos to = turn.map(p);
+            if (to.y() < floor && !builder.free(world.getBlockAt(to.x(), to.y(), to.z())) && ObraSiteJudge.judge(
+                    new Rect(to.x(), to.z(), to.x(), to.z()), to.y(), to.y(), seen).canBuild()) {
+                out.add(to);
+            }
+        }
+        return out;
     }
 
     private void leave(Job job, String why, Consumer<String> done) {
