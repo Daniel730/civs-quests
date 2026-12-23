@@ -78,6 +78,7 @@ final class ObraPather {
     static final int MAX_WATER_SPAN = 12;
     static final int MAX_BRIDGE_SPAN = 10;
     private static final int MAX_OVERPASS_RUN = 18;
+    private static final int MAX_OVERPASS_HEIGHT = 6;
     private static final double BRIDGE_STEP = 16.0;
     private static final double BRIDGE_ENTRY = 6.0;
     private static final double OVERPASS_STEP = 18.0;
@@ -114,6 +115,11 @@ final class ObraPather {
      */
     static Route findRoute(ObraTerrain terrain, Point start, Collection<Point> goals, int maxDistance,
                            boolean allowOverpass) {
+        return findRoute(terrain, start, goals, maxDistance, allowOverpass, null);
+    }
+
+    static Route findRoute(ObraTerrain terrain, Point start, Collection<Point> goals, int maxDistance,
+                           boolean allowOverpass, Map<Point, Integer> existingLevel) {
         if (terrain == null || start == null || goals == null || goals.isEmpty() || !terrain.inside(start.x, start.z)) {
             return Route.EMPTY;
         }
@@ -151,7 +157,7 @@ final class ObraPather {
                     && current.airRun == 0
                     && current.overpassRun == 0
                     && Math.abs(curY - curSurf) <= 1;
-            if (landed && (nearAnyGoalAtHeight(curPt, curY, goals, terrain)
+            if (landed && (nearAnyGoalAtHeight(curPt, curY, goals, terrain, existingLevel)
                     || (!startedOnRoad && distFromStart >= 6 && terrain.road(cur.x, cur.z)))) {
                 end = cur;
                 break;
@@ -196,11 +202,15 @@ final class ObraPather {
                         continue;
                     }
                     int nextPathY = Math.max(nextY + 2, curY);
-                    if (Math.abs(nextPathY - curY) > 1) {
+                    if (Math.abs(nextPathY - curY) > 1 || nextPathY - nextY > MAX_OVERPASS_HEIGHT) {
+                        continue;
+                    }
+                    double sep = roadSeparationPenalty(nextPt, nextPathY, existingLevel);
+                    if (Double.isInfinite(sep)) {
                         continue;
                     }
                     enqueue(open, bestG, parent, closed, cur, new State(nx, nz, nextPathY), d,
-                            0, 0, nextOverpassRun, current.g + baseStep + OVERPASS_STEP, nextPt, goals);
+                            0, 0, nextOverpassRun, current.g + baseStep + OVERPASS_STEP + sep, nextPt, goals);
                 } else if (isWater) {
                     if (current.airRun > 0 || current.overpassRun > 0) {
                         continue;
@@ -213,24 +223,32 @@ final class ObraPather {
                         continue;
                     }
                     int nextPathY = Math.min(curY + 1, Math.max(curY, nextY));
+                    double sep = roadSeparationPenalty(nextPt, nextPathY, existingLevel);
+                    if (Double.isInfinite(sep)) {
+                        continue;
+                    }
                     enqueue(open, bestG, parent, closed, cur, new State(nx, nz, nextPathY), d,
-                            nextWaterRun, 0, 0, current.g + baseStep + 8.0, nextPt, goals);
+                            nextWaterRun, 0, 0, current.g + baseStep + 8.0 + sep, nextPt, goals);
                 } else {
                     if (allowOverpass && current.overpassRun > 0) {
                         for (int dy = -1; dy <= 1; dy++) {
                             int candY = curY + dy;
-                            if (candY < nextY || candY - nextY > 10) {
+                            if (candY < nextY || candY - nextY > MAX_OVERPASS_HEIGHT) {
+                                continue;
+                            }
+                            double sep = roadSeparationPenalty(nextPt, candY, existingLevel);
+                            if (Double.isInfinite(sep)) {
                                 continue;
                             }
                             if (candY <= nextY + 1) {
-                                double extra = candY == nextY ? 0.0 : 7.0;
+                                double extra = (candY == nextY ? 0.0 : 7.0) + sep;
                                 enqueue(open, bestG, parent, closed, cur, new State(nx, nz, candY), d,
                                         0, 0, 0, current.g + baseStep + extra, nextPt, goals);
                             } else {
                                 int nextOverpassRun = current.overpassRun + 1;
                                 if (nextOverpassRun <= MAX_OVERPASS_RUN) {
                                     enqueue(open, bestG, parent, closed, cur, new State(nx, nz, candY), d,
-                                            0, 0, nextOverpassRun, current.g + baseStep + OVERPASS_STEP * 0.75,
+                                            0, 0, nextOverpassRun, current.g + baseStep + OVERPASS_STEP * 0.75 + sep,
                                             nextPt, goals);
                                 }
                             }
@@ -239,11 +257,19 @@ final class ObraPather {
                     }
                     if (current.airRun > 0) {
                         if (Math.abs(nextY - curY) <= 1) {
-                            enqueue(open, bestG, parent, closed, cur, new State(nx, nz, nextY), d,
-                                    0, 0, 0, current.g + baseStep + (nextY == curY ? 0.0 : 2.5), nextPt, goals);
+                            double sep = roadSeparationPenalty(nextPt, nextY, existingLevel);
+                            if (!Double.isInfinite(sep)) {
+                                enqueue(open, bestG, parent, closed, cur, new State(nx, nz, nextY), d,
+                                        0, 0, 0, current.g + baseStep + (nextY == curY ? 0.0 : 2.5) + sep,
+                                        nextPt, goals);
+                            }
                         } else if (nextY < curY - 1 && current.airRun + 1 <= MAX_BRIDGE_SPAN) {
-                            enqueue(open, bestG, parent, closed, cur, new State(nx, nz, curY), d,
-                                    0, current.airRun + 1, 0, current.g + baseStep + BRIDGE_STEP, nextPt, goals);
+                            double sep = roadSeparationPenalty(nextPt, curY, existingLevel);
+                            if (!Double.isInfinite(sep)) {
+                                enqueue(open, bestG, parent, closed, cur, new State(nx, nz, curY), d,
+                                        0, current.airRun + 1, 0, current.g + baseStep + BRIDGE_STEP + sep,
+                                        nextPt, goals);
+                            }
                         }
                         continue;
                     }
@@ -251,22 +277,31 @@ final class ObraPather {
                     int stepY = Math.max(curY - 1, Math.min(curY + 1, nextY));
                     int cutFill = Math.abs(nextY - stepY);
                     if (cutFill <= 2 && (!terrain.road(nx, nz) || cutFill <= 1)) {
-                        double extra = (stepY != curY ? 2.5 : 0.0)
-                                + (cutFill == 1 ? 7.0 : cutFill == 2 ? 18.0 : 0.0);
-                        enqueue(open, bestG, parent, closed, cur, new State(nx, nz, stepY), d,
-                                0, 0, 0, current.g + baseStep + extra, nextPt, goals);
+                        double sep = roadSeparationPenalty(nextPt, stepY, existingLevel);
+                        if (!Double.isInfinite(sep)) {
+                            double extra = (stepY != curY ? 2.5 : 0.0)
+                                    + (cutFill == 1 ? 7.0 : cutFill == 2 ? 18.0 : 0.0) + sep;
+                            enqueue(open, bestG, parent, closed, cur, new State(nx, nz, stepY), d,
+                                    0, 0, 0, current.g + baseStep + extra, nextPt, goals);
+                        }
                     }
                     // Ravine bridge entry when facing a sheer drop >= 3 blocks.
                     if (!allowOverpass && nextY < curY - 2) {
-                        enqueue(open, bestG, parent, closed, cur, new State(nx, nz, curY), d,
-                                0, 1, 0, current.g + baseStep + BRIDGE_STEP + BRIDGE_ENTRY, nextPt, goals);
+                        double sep = roadSeparationPenalty(nextPt, curY, existingLevel);
+                        if (!Double.isInfinite(sep)) {
+                            enqueue(open, bestG, parent, closed, cur, new State(nx, nz, curY), d,
+                                    0, 1, 0, current.g + baseStep + BRIDGE_STEP + BRIDGE_ENTRY + sep, nextPt, goals);
+                        }
                     }
                     // Upward overpass ramp entry when skybridges are allowed.
                     if (allowOverpass) {
                         int candY = curY + 1;
-                        if (candY >= nextY + 1 && candY - nextY <= 10) {
-                            enqueue(open, bestG, parent, closed, cur, new State(nx, nz, candY), d,
-                                    0, 0, 1, current.g + baseStep + OVERPASS_STEP * 0.75, nextPt, goals);
+                        if (candY >= nextY + 1 && candY - nextY <= MAX_OVERPASS_HEIGHT) {
+                            double sep = roadSeparationPenalty(nextPt, candY, existingLevel);
+                            if (!Double.isInfinite(sep)) {
+                                enqueue(open, bestG, parent, closed, cur, new State(nx, nz, candY), d,
+                                        0, 0, 1, current.g + baseStep + OVERPASS_STEP * 0.75 + sep, nextPt, goals);
+                            }
                         }
                     }
                 }
@@ -351,9 +386,9 @@ final class ObraPather {
             }
             List<Point> targets = near.isEmpty() ? ends.stream().filter(r -> !r.equals(door)).toList() : near;
             boolean overpass = false;
-            Route route = findRoute(terrain, door, targets, maxDistance, false);
+            Route route = findRoute(terrain, door, targets, maxDistance, false, level);
             if (route.isEmpty()) {
-                route = findRoute(terrain, door, targets, maxDistance, true);
+                route = findRoute(terrain, door, targets, maxDistance, true, level);
                 overpass = !route.isEmpty();
             }
             if (route.isEmpty()) {
@@ -603,12 +638,12 @@ final class ObraPather {
                 if (!bridge && !middle && (ground > y + BANK || ground < y - BANK)) {
                     return; // the side of a hill stays
                 }
-                if (!bridge && !middle && existingLevel != null) {
-                    for (int[] d : DIRS) {
-                        Integer adjY = existingLevel.get(new Point(x + d[0], z + d[1]));
-                        if (adjY != null && Math.abs(adjY - y) >= 2) {
-                            return; // don't create a sheer side step against an existing road
-                        }
+            }
+            if (!middle && existingLevel != null) {
+                for (int[] d : DIRS) {
+                    Integer adjY = existingLevel.get(new Point(x + d[0], z + d[1]));
+                    if (adjY != null && Math.abs(adjY - y) >= 2) {
+                        return; // don't create a sheer side step against an existing road (including bridge shoulders)
                     }
                 }
             }
@@ -790,9 +825,30 @@ final class ObraPather {
         return false;
     }
 
-    private static boolean nearAnyGoalAtHeight(Point p, int y, Collection<Point> goals, ObraTerrain terrain) {
+    private static double roadSeparationPenalty(Point pt, int y, Map<Point, Integer> existingLevel) {
+        if (existingLevel == null || existingLevel.isEmpty()) {
+            return 0.0;
+        }
+        Integer same = existingLevel.get(pt);
+        if (same != null && Math.abs(y - same) > 1) {
+            return Double.POSITIVE_INFINITY;
+        }
+        for (int[] d : DIRS) {
+            Integer adj = existingLevel.get(new Point(pt.x + d[0], pt.z + d[1]));
+            if (adj != null && Math.abs(y - adj) >= 2) {
+                return 40.0;
+            }
+        }
+        return 0.0;
+    }
+
+    private static boolean nearAnyGoalAtHeight(Point p, int y, Collection<Point> goals, ObraTerrain terrain,
+                                                 Map<Point, Integer> existingLevel) {
         for (Point g : goals) {
-            if (manhattan(p, g) <= 2 && (!terrain.inside(g.x, g.z) || Math.abs(y - terrain.surface(g.x, g.z)) <= 2)) {
+            boolean roadGoal = existingLevel != null && existingLevel.containsKey(g);
+            int maxDist = roadGoal ? 1 : 2;
+            int maxDy = roadGoal ? 1 : 2;
+            if (manhattan(p, g) <= maxDist && (!terrain.inside(g.x, g.z) || Math.abs(y - terrain.surface(g.x, g.z)) <= maxDy)) {
                 return true;
             }
         }

@@ -48,9 +48,13 @@ final class CivsArchitect {
                 spec.missing(c.grid.blocks, c.centerY));
     }
 
-    /** Anything with a door, or with walls enough to need one. */
+    /** Anything with a door, walls enough to need one, or a known housing blueprint without block reqs. */
     static boolean isHouse(CivsSpec spec) {
-        return spec.radius() >= 3 && (spec.asks("oak_door") || spec.asks("iron_door") || spec.amount("oak_planks") >= 60);
+        String key = spec.key();
+        return spec.radius() >= 3 && (spec.asks("oak_door") || spec.asks("iron_door")
+                || spec.amount("oak_planks") >= 60
+                || "shelter".equals(key) || "shack".equals(key) || "npc_hovel".equals(key)
+                || key.endsWith("_house") || key.equals("house"));
     }
 
     /** Same middle for every drawing, so that Civs' box and the building always match. */
