@@ -30,6 +30,13 @@ class Signs(unittest.TestCase):
                 ev(1, "told", via="chat", text="Você não tem moedas para isso")]
         self.assertIn('depois de clicar em "Forja"', texts(stay)[0])
 
+    def test_good_news_is_not_a_refusal_but_a_building_that_stayed_is(self):
+        said = ["Não tens novos e-mails.", "[RPG] ✦ Perk desbloqueado: Cidadela",
+                "Ficaram onde estavam: Moinho (já há algo construído no lugar novo)."]
+        found = texts([ev(n, "told", via="chat", text=t) for n, t in enumerate(said)])
+        self.assertEqual(1, sum("recusa" in t for t in found))
+        self.assertTrue(any("Moinho" in t for t in found))
+
     def test_menu_closed_without_a_click(self):
         opened = ev(0, "menu", title="Vila")
         self.assertEqual(1, len(texts([opened, ev(4, "menu-close", why="PLAYER")])))

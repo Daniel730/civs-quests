@@ -18,7 +18,9 @@ SECRET = re.compile(r"^(/(?:\S*:)?(?:login|l|log|register|reg|unregister|unreg|c
 IP = re.compile(r"/?\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
 DENIED = re.compile(r"não (?:pode|podes|consegue|tem|tens|há|foi|é poss[ií]vel|cabe|existe)|sem permiss|permission|"
                     r"unknown|desconhecid|inválid|invalid|falta|precisa|insuficient|can'?t|cannot|not allowed|"
-                    r"erro\b|error|falhou|failed|negad|bloquead|proteg|cheio|not found|não encontr", re.I)
+                    r"erro\b|error|falhou|failed|negad|(?<!des)bloquead|proteg|cheio|not found|não encontr|"
+                    r"ficaram onde estavam", re.I)
+ROUTINE = re.compile(r"^Não tens novos e-mails", re.I)
 HELP = re.compile(r"\b(?:como (?:faz|fa[çc]o|que|eu)|n[ãa]o (?:consigo|funciona|d[áa]|tenho|sei|entendi|aparece|vai|abre)|"
                   r"bug\w*|travou|lag\w*|cad[êe]|onde (?:fica|est|t[áa])|sumiu|perdi|quebr\w+|deu erro|u[ée]+|help|ajuda)\b", re.I)
 
@@ -165,7 +167,8 @@ def signs(stay, following=None):
                 after = [x for x in stay[n + 1:n + 40] if (x["t"] - e["t"]).total_seconds() <= 3]
                 if not any(x["k"] in ("told", "menu", "teleport", "quit") for x in after):
                     out.append((e["t"], f"nenhuma resposta visível a `{e['text']}`"))
-        elif e["k"] == "told" and e.get("via") != "bar" and DENIED.search(e["text"]):
+        elif e["k"] == "told" and e.get("via") != "bar" and DENIED.search(e["text"]) \
+                and not ROUTINE.search(e["text"]):
             out.append((e["t"], f"recebeu uma recusa: \"{one_line(e['text'])}\"" + cause(stay, n)))
         elif e["k"] == "chat" and HELP.search(e["text"]):
             out.append((e["t"], f"disse no chat: \"{one_line(e['text'])}\""))
