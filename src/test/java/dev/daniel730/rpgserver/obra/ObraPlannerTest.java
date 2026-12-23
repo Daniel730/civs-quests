@@ -10,9 +10,11 @@ import dev.daniel730.rpgserver.obra.ObraShape.Spot;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -198,5 +200,49 @@ public class ObraPlannerTest {
         Map<Piece, Spot> now = follow(pieces, plan);
         assertEquals(4, plan.steps().stream().map(s -> s.piece().id()).distinct().count());
         now.forEach((p, at) -> assertTrue(p.rect(at).minX() > 10 || p.rect(at).maxX() < 10));
+    }
+
+    /** Everything taken but a square around the middle. */
+    private static ObraTerrain square(int half) {
+        ObraTerrain t = flat();
+        t.take(-60, -60, 60, -half - 1);
+        t.take(-60, half + 1, 60, 60);
+        t.take(-60, -half, -half - 1, half);
+        t.take(half + 1, -half, 60, half);
+        return t;
+    }
+
+    @Test
+    public void noBigWorkGoesOverAHouseThatHasNowhereToGo() {
+        Piece house = new Piece("casa", 4, "casas", new Spot(0, 64, 0, 0));
+        Lot shop = new Lot("loja", 17, 17, 0);
+        Plan full = new ObraPlanner(square(10), 0, 0, RADIUS, List.of(house)).plan(List.of(shop), false);
+        assertTrue(full.lots().isEmpty());
+        assertEquals(List.of("loja"), full.without());
+        Plan wide = new ObraPlanner(square(20), 0, 0, RADIUS, List.of(house)).plan(List.of(shop), false);
+        assertEquals(1, wide.lots().size());
+        assertFree(follow(List.of(house), wide), shop, wide);
+    }
+
+    @Test
+    public void aWorkWithItsPlaceKeepsIt() {
+        Lot shop = new Lot("loja", 17, 17, 0);
+        Piece house = new Piece("casa", 4, "casas", new Spot(20, 64, 20, 0));
+        Spot there = new Spot(21, 64, 19, 1);
+        Plan plan = new ObraPlanner(flat(), 0, 0, RADIUS, List.of(house)).settled(Map.of("loja", there))
+                .plan(List.of(shop), false);
+        assertEquals(there, plan.lots().get("loja"));
+        assertFree(follow(List.of(house), plan), shop, plan);
+    }
+
+    @Test
+    public void streetsTellWhichGateIsCutOff() {
+        ObraAvenues.Gate east = new ObraAvenues.Gate(new Point(38, 0), -1, 0);
+        ObraAvenues.Gate west = new ObraAvenues.Gate(new Point(-38, 0), 1, 0);
+        ObraTerrain t = flat();
+        t.take(20, -60, 24, 60);
+        Set<ObraAvenues.Gate> lost = new HashSet<>();
+        ObraAvenues.plan(t, List.of(east, west), new Point(0, 0), List.of(), lost);
+        assertEquals(Set.of(east), lost);
     }
 }

@@ -160,7 +160,17 @@ final class ObraItems {
 
     /** Small things that people leave on the ground; a great work that needs the place gives them back. */
     static boolean loose(Material m) {
-        return m == Material.CRAFTING_TABLE || m == Material.TORCH || m == Material.SCAFFOLDING;
+        return m == Material.CRAFTING_TABLE || m == Material.TORCH || m == Material.SCAFFOLDING
+                || light(m);
+    }
+
+    /** Full blocks that people sink into the ground for light: on its own in the open, one is not a building. */
+    static boolean light(Material m) {
+        return switch (m) {
+            case GLOWSTONE, SEA_LANTERN, SHROOMLIGHT, REDSTONE_LAMP, JACK_O_LANTERN, OCHRE_FROGLIGHT,
+                 VERDANT_FROGLIGHT, PEARLESCENT_FROGLIGHT -> true;
+            default -> false;
+        };
     }
 
     /** Wood that no tree of this world is made of: somebody put it there. */

@@ -159,7 +159,9 @@ public class ObraDoorAndNpcPoiTest {
         assertEquals(ObraGrid.AIR, plaza.get(new Pos(0, 70, 0)));
         assertEquals(ObraGrid.AIR, plaza.get(new Pos(0, 71, 0)));
         // Free diagonal corner (-2,-2) gets lantern post
-        assertEquals("polished_andesite_wall", plaza.get(new Pos(-2, 69, -2)));
+        plaza.values().stream().filter(b -> !b.equals(ObraGrid.AIR)).forEach(b -> org.junit.Assert.assertNotNull(
+                b + " is no block", org.bukkit.Material.matchMaterial(ObraGrid.name(b))));
+        assertEquals("andesite_wall", plaza.get(new Pos(-2, 69, -2)));
         assertTrue(String.valueOf(plaza.get(new Pos(-2, 70, -2))).startsWith("lantern"));
         // Taken diagonal corner (2,2) stays untouched
         assertFalse(plaza.containsKey(new Pos(2, 69, 2)));

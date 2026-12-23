@@ -33,6 +33,7 @@ final class ObraPlanner {
     private static final int BLOCK = ACROSS + 2 * HALF + 2;   // two rows back to back share one free column
     private static final int[] TRIES = {8, 4, 4};             // places compared for each big work, largest first
     private static final double HOMELESS = 60;
+    private static final double NEVER = 1e6;   // a great work on top of a building that has nowhere to go
     private static final double CUT_OFF = 25;  // nobody walks up there from the middle of the town
     private static final double OPENING = 2;   // its road goes through a railing
     private static final int MOST_YIELDING = 60; // more than two towers and what lies around
@@ -82,6 +83,11 @@ final class ObraPlanner {
         /** Starts the name of the lots for works that already stand and need another place. */
         static final String STANDING = "=";
 
+        static Lot of(String category, ObraLots.Design design) {
+            ObraShape s = design.shape();
+            return new Lot(category, s.maxX() - s.minX() + 1, s.maxZ() - s.minZ() + 1, design.reach());
+        }
+
         boolean standing() {
             return category.startsWith(STANDING);
         }
@@ -102,6 +108,10 @@ final class ObraPlanner {
 
     /** {@code steps} in the order they can be made: every place is free when its turn comes. */
     record Plan(Map<String, Spot> lots, List<Step> steps, List<String> without) {
+        /** Where a building is after all the steps. */
+        Spot end(Piece piece) {
+            return steps.stream().filter(s -> s.piece == piece).map(Step::to).reduce((a, b) -> b).orElse(piece.at);
+        }
     }
 
     private record Cell(Spot spot, int spread) {
@@ -117,6 +127,8 @@ final class ObraPlanner {
     private final Set<Long> closed;          // the same through the railings
     private List<Rect> kept = new ArrayList<>();
     private Set<String> evicted = Set.of();
+    private Set<String> under = Set.of();      // buildings where a great work goes; they need a home most
+    private Map<String, Spot> settled = Map.of();
     private Set<Long> yielding = Set.of();
     private Set<Long> fence = Set.of();
     private Set<Long> streetColumns = Set.of();
@@ -136,6 +148,12 @@ final class ObraPlanner {
         this.height = land.fit(cx - 8, cz - 8, cx + 8, cz + 8).level() + 1;
         this.walked = walk(false);
         this.closed = walk(true);
+    }
+
+    /** The great works have their places already; the rest still finds its own. */
+    ObraPlanner settled(Map<String, Spot> places) {
+        settled = Map.copyOf(places);
+        return this;
     }
 
     /** These buildings stand where they must not, such as on the way of a wall, and always move. */
@@ -268,7 +286,11 @@ final class ObraPlanner {
     Plan plan(List<Lot> lots, boolean tidy) {
         List<Lot> largest = lots.stream().sorted(Comparator.comparing((Lot l) -> !l.standing())
                 .thenComparingInt(l -> -l.width * l.depth)).toList();
-        Draft best = draft(largest, 0, new LinkedHashMap<>(), 0, tidy);
+        Draft first = draft(largest, 0, new LinkedHashMap<>(), 0, tidy);
+        List<Lot> bySize = lots.stream().sorted(Comparator.comparingInt(l -> -l.width * l.depth)).toList();
+        Draft second = first.lots.size() == lots.size() || bySize.equals(largest) ? first
+                : draft(bySize, 0, new LinkedHashMap<>(), 0, tidy);
+        Draft best = second.cost < first.cost ? second : first;
         List<String> without = new ArrayList<>(best.without);
         List<Rect> works = lots.stream().filter(l -> best.lots.containsKey(l.category))
                 .map(l -> l.rect(best.lots.get(l.category)).grow(1)).toList();
@@ -300,7 +322,7 @@ final class ObraPlanner {
             }
         }
         kept = before;
-        if (best != null) {
+        if (best != null && best.cost < NEVER) {
             return best;
         }
         Draft one = draft(lots, next + 1, places, cost + (lot.standing() ? 10 : 2) * HOMELESS, tidy);
@@ -320,6 +342,9 @@ final class ObraPlanner {
                 kept.add(p.rect(p.at).grow(1));
             }
         }
+        under = new HashSet<>();
+        going.stream().filter(p -> before.stream().anyMatch(r -> touch(r.grow(1 - STREET), p.rect(p.at))))
+                .forEach(p -> under.add(p.id));
         Map<Piece, Spot> to = tidy ? rows(going) : closest(going);
         guests(going, to);
         List<String> without = new ArrayList<>();
@@ -328,7 +353,7 @@ final class ObraPlanner {
             Spot spot = to.get(p);
             if (spot == null) {
                 without.add(p.id);
-                total += HOMELESS;
+                total += under.contains(p.id) ? NEVER : HOMELESS;
             } else {
                 total += (reached(p.rect(spot), spot.turns(), spot.y() - 1, closed) ? 0 : CUT_OFF / 2)
                         + (inside.contains(spot) ? 0 : earth(p.rect(spot), spot.y() - 1) * 3)
@@ -370,8 +395,15 @@ final class ObraPlanner {
     }
 
     private List<Candidate> room(Lot lot, int count) {
+        if (settled.containsKey(lot.category)) {
+            return List.of(new Candidate(settled.get(lot.category), 0));
+        }
+        List<Candidate> rough = lot.standing() ? List.of() : room(lot, count, 2);
+        return rough.isEmpty() ? room(lot, count, 1) : rough; // what stands already gets every chance
+    }
+
+    private List<Candidate> room(Lot lot, int count, int step) {
         List<Candidate> found = new ArrayList<>();
-        int step = lot.standing() ? 1 : 2; // what stands already gets every chance
         for (int x = cx - radius; x <= cx + radius; x += step) {
             for (int z = cz - radius; z <= cz + radius; z += step) {
                 Candidate bestAt = null;
@@ -379,12 +411,11 @@ final class ObraPlanner {
                     Rect r = lot.rect(new Spot(x, 0, z, turns)).grow(lot.standing() ? 0 : 1);
                     int out = Math.max(Math.max(cx - r.minX(), r.maxX() - cx), Math.max(cz - r.minZ(), r.maxZ() - cz))
                             - radius;
-                    if (out > lot.out || kept.stream().anyMatch(k -> touch(k, r))
-                            || blocked(lot, r)) {
+                    if (out > lot.out || kept.stream().anyMatch(k -> touch(k, r)) || blocked(lot, r)) {
                         continue;
                     }
                     ObraTerrain.Fit fit = land.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
-                    if (fit.spread() > ObraTerraform.MAX_SPREAD) {
+                    if (fit.spread() > ObraTerraform.MAX_SPREAD) { 
                         continue;
                     }
                     long moved = pieces.stream().filter(p -> touch(r, p.rect(p.at))).count();
@@ -444,7 +475,8 @@ final class ObraPlanner {
 
     private Map<Piece, Spot> closest(List<Piece> going) {
         Map<Piece, Spot> out = new LinkedHashMap<>();
-        for (Piece p : going.stream().sorted(Comparator.comparingInt(q -> -q.radius)).toList()) {
+        for (Piece p : going.stream().sorted(Comparator.comparing((Piece q) -> !under.contains(q.id))
+                .thenComparingInt(q -> -q.radius)).toList()) {
             out.put(p, near(p));
         }
         return out;
