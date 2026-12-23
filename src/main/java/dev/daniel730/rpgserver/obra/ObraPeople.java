@@ -74,6 +74,8 @@ final class ObraPeople {
     private final YamlConfiguration skins;
     private Map<String, Person> known = Map.of();
     private final Map<String, LivingEntity> bodies = new HashMap<>();
+    /** Whoever {@link ObraLife} is moving now, so they may be away from their place. */
+    private final Set<String> free = new HashSet<>();
 
     ObraPeople(RpgServerPlugin plugin) {
         this.plugin = plugin;
@@ -103,6 +105,14 @@ final class ObraPeople {
         return body != null && body.isValid() ? body : null;
     }
 
+    void free(String tag, boolean on) {
+        if (on) {
+            free.add(tag);
+        } else {
+            free.remove(tag);
+        }
+    }
+
     /** Spawns who is missing and removes extras, the outdated and whoever ended up somewhere else. */
     void ensure(World world, Collection<Person> everybody) {
         Map<String, Person> expected = new LinkedHashMap<>();
@@ -117,7 +127,7 @@ final class ObraPeople {
             Person person = expected.get(tag);
             Integer look = entity.getPersistentDataContainer().get(lookKey, PersistentDataType.INTEGER);
             if (person == null || look == null || look != person.look() || bodies.containsKey(tag)
-                    || person.at().distanceSquared(entity.getLocation()) > 0.3) {
+                    || !free.contains(tag) && person.at().distanceSquared(entity.getLocation()) > 0.3) {
                 entity.remove();
             } else {
                 bodies.put(tag, (LivingEntity) entity);
@@ -215,7 +225,7 @@ final class ObraPeople {
     void turn(Collection<? extends Player> players) {
         bodies.forEach((tag, body) -> {
             Person person = known.get(tag);
-            if (person == null || !body.isValid()) {
+            if (person == null || !body.isValid() || free.contains(tag)) {
                 return;
             }
             Player near = null;
