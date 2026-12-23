@@ -345,7 +345,10 @@ final class CivsMover {
                 ObraSiteJudge.Report report = ObraSiteJudge.judge(rect, minY, maxY, new ObraSiteJudge.BlockLookup() {
                     @Override
                     public Material at(int x, int y, int z) {
-                        return known.contains(new Pos(x, y, z)) ? Material.AIR : seen.at(x, y, z);
+                        Material m = known.contains(new Pos(x, y, z)) ? Material.AIR : seen.at(x, y, z);
+                        boolean buried = terrain.inside(x, z) && !terrain.taken(x, z) && y < terrain.surface(x, z)
+                                && !ObraSiteJudge.isValuable(m);
+                        return buried ? Material.AIR : m; // ruins under the grass are in nobody's way
                     }
 
                     @Override
