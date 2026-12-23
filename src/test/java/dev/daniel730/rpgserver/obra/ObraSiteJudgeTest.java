@@ -153,4 +153,41 @@ public class ObraSiteJudgeTest {
         assertEquals(Verdict.PROTECTED, report.verdict());
         assertFalse(report.canBuild());
     }
+
+    @Test
+    public void keepsAPenWithItsGateButClearsALineOfFences() {
+        WorldStub world = new WorldStub();
+        for (int i = 0; i <= 4; i++) {
+            world.set(i, 64, 0, Material.SPRUCE_FENCE);
+            world.set(i, 64, 4, Material.SPRUCE_FENCE);
+            world.set(0, 64, i, Material.SPRUCE_FENCE);
+            world.set(4, 64, i, Material.SPRUCE_FENCE);
+        }
+        assertEquals(Verdict.CLEAR_SCRAP, ObraSiteJudge.judge(new Rect(0, 0, 4, 4), 64, 72, world).verdict());
+
+        world.set(2, 64, 0, Material.SPRUCE_FENCE_GATE);
+        Report pen = ObraSiteJudge.judge(new Rect(0, 4, 0, 4), 64, 72, world);
+        assertEquals(Verdict.KEEP_BUILD, pen.verdict());
+        assertFalse(pen.canBuild());
+    }
+
+    @Test
+    public void aPathDoesNotBelongToTheHouseItLeadsTo() {
+        WorldStub world = new WorldStub();
+        for (int y = 64; y <= 68; y++) {
+            for (int i = 0; i <= 5; i++) {
+                world.set(10 + i, y, 0, Material.OAK_PLANKS);
+                world.set(10 + i, y, 5, y == 65 ? Material.GLASS_PANE : Material.OAK_PLANKS);
+            }
+        }
+        for (int x = 0; x <= 9; x++) {
+            world.set(x, 64, 0, Material.COBBLESTONE);
+        }
+        Report path = ObraSiteJudge.judge(new Rect(0, -2, 6, 2), 64, 72, world);
+        assertEquals(Verdict.CLEAR_SCRAP, path.verdict());
+        assertEquals(7, path.scrap().size());
+        world.set(12, 65, 1, Material.BARREL);
+        assertTrue(ObraSiteJudge.judge(new Rect(0, -2, 6, 2), 64, 72, world).canBuild());
+        assertFalse(ObraSiteJudge.judge(new Rect(8, -2, 12, 2), 64, 72, world).canBuild());
+    }
 }

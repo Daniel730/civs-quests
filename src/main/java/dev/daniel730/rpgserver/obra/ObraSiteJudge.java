@@ -22,6 +22,8 @@ final class ObraSiteJudge {
     static final int MAX_SCAN = 80;
     static final int MIN_REAL_STRUCTURAL = 24;
     static final int MIN_COZY_STRUCTURAL = 12;
+    /** Fences that, together with a gate, somebody put there to keep animals in. */
+    static final int MIN_PEN = 6;
 
     private static final int[][] SIX = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
@@ -160,6 +162,13 @@ final class ObraSiteJudge {
                 : new Report(Verdict.CLEAR_SCRAP, scrap, null);
     }
 
+    /** Paving on the bare ground with nothing on it. */
+    private static boolean laid(Pos p, BlockLookup world, boolean realServer) {
+        Material below = world.at(p.x(), p.y() - 1, p.z());
+        return ObraItems.paving(world.at(p.x(), p.y(), p.z())) && isAir(world.at(p.x(), p.y() + 1, p.z()))
+                && !isAir(below) && isNatural(below, realServer);
+    }
+
     private static Report inspectComponent(Pos start, Rect rect, int scanMinY, int scanMaxY,
                                            BlockLookup world, Set<Pos> visited, boolean realServer) {
         Deque<Pos> queue = new ArrayDeque<>();
@@ -178,6 +187,7 @@ final class ObraSiteJudge {
         int structuralBlocks = 0;
         boolean hasDetail = false;
         boolean hitScanCap = false;
+        boolean path = laid(start, world, realServer);
 
         while (!queue.isEmpty()) {
             Pos cur = queue.poll();
@@ -201,7 +211,7 @@ final class ObraSiteJudge {
             hasDetail |= detail;
             boolean loose = ObraItems.loose(m);
             boolean paving = ObraItems.paving(m);
-            if (!loose && (!paving || cur.y() >= start.y() + 2)) {
+            if (!loose && !paving) {
                 structuralBlocks++;
                 structuralMats.add(m);
             }
@@ -214,9 +224,6 @@ final class ObraSiteJudge {
                 int nx = cur.x() + d[0];
                 int ny = cur.y() + d[1];
                 int nz = cur.z() + d[2];
-                if (ny < scanMinY - 2 || ny > scanMaxY + 6) {
-                    continue;
-                }
                 Pos np = new Pos(nx, ny, nz);
                 if (component.contains(np)) {
                     continue;
@@ -224,6 +231,9 @@ final class ObraSiteJudge {
                 Material nm = world.at(nx, ny, nz);
                 if (isAir(nm) || isNatural(nm, realServer)) {
                     continue;
+                }
+                if (laid(np, world, realServer) != path || path && world.protectedAt(nx, ny, nz)) {
+                    continue; // a path is no part of the house that it leads to
                 }
                 if (world.protectedAt(nx, ny, nz)) {
                     return new Report(Verdict.PROTECTED, Set.of(),
@@ -239,6 +249,22 @@ final class ObraSiteJudge {
             }
         }
 
+        if (component.stream().anyMatch(p -> world.at(p.x(), p.y(), p.z()).name().endsWith("_FENCE_GATE"))
+                && component.stream().filter(p -> world.at(p.x(), p.y(), p.z()).name().endsWith("_FENCE"))
+                .count() >= MIN_PEN) {
+            return new Report(Verdict.KEEP_BUILD, Set.of(),
+                    "há um cercado de jogador em " + start.x() + ", " + start.y() + ", " + start.z());
+        }
+
+        // Paving laid on the ground is a path; two blocks above the lowest one it is a wall. Counted from the lowest
+        // block, so that the verdict is the same whichever column of it is looked at first.
+        for (Pos p : component) {
+            Material m = world.at(p.x(), p.y(), p.z());
+            if (p.y() >= minY + 2 && ObraItems.paving(m) && !ObraItems.loose(m)) {
+                structuralBlocks++;
+                structuralMats.add(m);
+            }
+        }
         int height = maxY - minY + 1;
         int spanX = maxX - minX + 1;
         int spanZ = maxZ - minZ + 1;
@@ -247,11 +273,11 @@ final class ObraSiteJudge {
                 .anyMatch(p -> p.y() >= baseMinY + 2 && ObraItems.slabOrStair(world.at(p.x(), p.y(), p.z())));
         boolean finishedDetail = hasDetail || hasElevatedRoof;
 
-        if ((hitScanCap && height >= 2 && structuralBlocks >= MIN_COZY_STRUCTURAL)
+        if (!path && ((hitScanCap && height >= 2 && structuralBlocks >= MIN_COZY_STRUCTURAL)
                 || (structuralBlocks >= MIN_REAL_STRUCTURAL && height >= 3
                 && (structuralMats.size() >= 2 || finishedDetail))
                 || (structuralBlocks >= MIN_COZY_STRUCTURAL && height >= 3
-                && spanX >= 3 && spanZ >= 3 && finishedDetail)) {
+                && spanX >= 3 && spanZ >= 3 && finishedDetail))) {
             return new Report(Verdict.KEEP_BUILD, Set.of(),
                     "há uma construção de jogador em " + start.x() + ", " + start.y() + ", " + start.z());
         }

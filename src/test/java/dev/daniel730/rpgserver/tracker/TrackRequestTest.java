@@ -9,7 +9,9 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -20,8 +22,12 @@ import static org.mockito.Mockito.when;
 
 public class TrackRequestTest {
 
+    /** A Location only holds its world weakly, so without this the mock may be gone before it is asked for. */
+    private static final List<World> WORLDS = new ArrayList<>();
+
     private static World world() {
         World world = mock(World.class);
+        WORLDS.add(world);
         when(world.getKey()).thenReturn(NamespacedKey.minecraft("overworld"));
         return world;
     }

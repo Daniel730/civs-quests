@@ -294,7 +294,7 @@ final class ObraPather {
                 }
             }
             blocks.put(new Pos(lx, groundY, lz), "stone_bricks");
-            blocks.put(new Pos(lx, groundY + 1, lz), "polished_andesite_wall");
+            blocks.put(new Pos(lx, groundY + 1, lz), "andesite_wall");
             blocks.put(new Pos(lx, groundY + 2, lz), "lantern[hanging=false,waterlogged=false]");
             blocks.put(new Pos(lx, groundY + 3, lz), ObraGrid.AIR);
         }
