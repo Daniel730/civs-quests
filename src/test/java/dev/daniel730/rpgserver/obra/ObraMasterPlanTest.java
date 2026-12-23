@@ -1,0 +1,150 @@
+package dev.daniel730.rpgserver.obra;
+
+import dev.daniel730.rpgserver.obra.ObraMasterPlan.DistrictKind;
+import dev.daniel730.rpgserver.obra.ObraMasterPlan.DistrictReport;
+import dev.daniel730.rpgserver.obra.ObraMasterPlan.Terrace;
+import dev.daniel730.rpgserver.obra.ObraPather.Point;
+import dev.daniel730.rpgserver.obra.ObraPlanner.Lot;
+import dev.daniel730.rpgserver.obra.ObraPlanner.Piece;
+import dev.daniel730.rpgserver.obra.ObraShape.Rect;
+import dev.daniel730.rpgserver.obra.ObraShape.Spot;
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+public class ObraMasterPlanTest {
+
+    @Test
+    public void groupsFarmsAndHousingIntoCorrectDistricts() {
+        assertEquals("campo", CivsTown.group("wheat_farm"));
+        assertEquals("campo", CivsTown.group("sheep_farm"));
+        assertEquals("campo", CivsTown.group("mill"));
+        assertEquals("campo", CivsTown.group("greenhouse"));
+        assertEquals("campo", CivsTown.group("apiary"));
+        assertEquals("campo", CivsTown.group("@horta"));
+
+        assertEquals("casas", CivsTown.group("shelter"));
+        assertEquals("casas", CivsTown.group("shack"));
+        assertEquals("casas", CivsTown.group("npc_hovel"));
+        assertEquals("casas", CivsTown.group("@casa"));
+
+        assertEquals("comercio", CivsTown.group("jade_shop"));
+        assertEquals("comercio", CivsTown.group("warehouse"));
+        assertEquals("luzes", CivsTown.group("@poste"));
+        assertEquals("oficinas", CivsTown.group("arrow_factory"));
+    }
+
+    @Test(timeout = 5000)
+    public void buildsSixPhaseTerracedMasterPlanWithClusteredFarmsAndScalableSpace() {
+        // 81x81 mountainous terrain: central plaza at y=64, ridge rising to y=86, ravine down to y=56.
+        int radius = 40;
+        ObraTerrain terrain = new ObraTerrain(-radius, -radius, radius * 2 + 1);
+        for (int x = -radius; x <= radius; x++) {
+            for (int z = -radius; z <= radius; z++) {
+                int y = 64;
+                if (z < -18) {
+                    y = Math.min(86, 64 + (-18 - z));
+                } else if (x > 26 && z > 10) {
+                    y = Math.max(56, 64 - (x - 26));
+                }
+                terrain.set(x, z, y, y, false);
+            }
+        }
+        int originalRidgeY = terrain.surface(0, -35);
+
+        List<Piece> pieces = new ArrayList<>(List.of(
+                // 6 agricultural buildings scattered originally across the map
+                new Piece("farm1", 3, "campo", new Spot(-30, 65, -20, 0)),
+                new Piece("farm2", 3, "campo", new Spot(25, 65, -15, 0)),
+                new Piece("farm3", 3, "campo", new Spot(-25, 65, 25, 0)),
+                new Piece("farm4", 3, "campo", new Spot(10, 65, 30, 0)),
+                new Piece("farm5", 3, "campo", new Spot(30, 65, 5, 0)),
+                new Piece("mill1", 3, "campo", new Spot(-15, 65, -5, 0)),
+                // 4 workshops
+                new Piece("work1", 3, "oficinas", new Spot(-10, 65, 10, 0)),
+                new Piece("work2", 3, "oficinas", new Spot(12, 65, -10, 0)),
+                new Piece("work3", 3, "oficinas", new Spot(-20, 65, 5, 0)),
+                new Piece("work4", 3, "oficinas", new Spot(18, 65, 20, 0)),
+                // 3 commerce
+                new Piece("shop1", 3, "comercio", new Spot(0, 65, 12, 0)),
+                new Piece("shop2", 3, "comercio", new Spot(8, 65, 8, 0)),
+                new Piece("shop3", 3, "comercio", new Spot(-8, 65, -8, 0)),
+                // 4 residential (including shelter)
+                new Piece("house1", 3, "casas", new Spot(20, 65, -25, 0)),
+                new Piece("house2", 3, "casas", new Spot(-18, 65, -22, 0)),
+                new Piece("house3", 3, "casas", new Spot(5, 65, 22, 0)),
+                new Piece("shelter1", 3, "casas", new Spot(-5, 65, 28, 0))
+        ));
+        List<Lot> bigLots = List.of(new Lot("castelo", 15, 15, 0));
+        List<ObraAvenues.Gate> gates = List.of(
+                new ObraAvenues.Gate(new Point(0, radius - 1), 0, -1),
+                new ObraAvenues.Gate(new Point(radius - 1, 0), -1, 0)
+        );
+
+        ObraMasterPlan.Result result = ObraMasterPlan.build(terrain, 0, 0, radius, pieces, bigLots, gates,
+                Set.of(), Set.of(), Set.of());
+
+        // 7) Original clean terrain must never be mutated.
+        assertEquals("cleanTerrain must remain unmodified", originalRidgeY, terrain.surface(0, -35));
+
+        // 1) Big work lot placed with its own terrace.
+        Spot castleSpot = result.plan().lots().get("castelo");
+        assertNotNull("Castle lot should be placed", castleSpot);
+        assertTrue(result.terraces().stream().anyMatch(t -> t.kind() == DistrictKind.OBRAS_MAIORES));
+
+        // Build final destination map for all pieces.
+        Map<String, Spot> finalSpots = new LinkedHashMap<>();
+        pieces.forEach(p -> finalSpots.put(p.id(), p.at()));
+        result.plan().steps().forEach(s -> finalSpots.put(s.piece().id(), s.to()));
+
+        // 2) All 6 agricultural buildings are assigned inside the AGRICOLA terrace.
+        DistrictReport agri = result.districts().stream()
+                .filter(d -> d.kind() == DistrictKind.AGRICOLA).findFirst().orElse(null);
+        assertNotNull("AGRICOLA district report should exist", agri);
+        Terrace agriTerrace = agri.terrace();
+        for (String farmId : List.of("farm1", "farm2", "farm3", "farm4", "farm5", "mill1")) {
+            Spot sp = finalSpots.get(farmId);
+            assertNotNull("Expected final spot for " + farmId, sp);
+            assertTrue(farmId + " at " + sp + " must lie inside AGRICOLA terrace " + agriTerrace.area(),
+                    sp.x() >= agriTerrace.area().minX() && sp.x() <= agriTerrace.area().maxX()
+                            && sp.z() >= agriTerrace.area().minZ() && sp.z() <= agriTerrace.area().maxZ());
+        }
+
+        // 3) Every district reports valid usable space and capacity; AGRICOLA reserves scalable free slots.
+        for (DistrictReport d : result.districts()) {
+            assertTrue(d.capacity() >= d.buildings());
+            assertTrue(d.freeSlots() >= 0);
+            assertTrue(d.usableArea() > 0);
+        }
+        assertTrue("AGRICOLA should reserve scalable free slots for future farms", agri.freeSlots() >= 1);
+
+        // 4) Roads non-empty.
+        assertFalse("Expected non-empty road network connecting terraces", result.roads().isEmpty());
+
+        // 5) Terraforming model non-empty.
+        assertFalse("Expected non-empty terraforming model", result.terraformingModel().blocks().isEmpty());
+
+        // 6) No two final building footprints overlap each other or the castle lot.
+        Rect castleRect = bigLots.getFirst().rect(castleSpot);
+        for (int i = 0; i < pieces.size(); i++) {
+            Piece a = pieces.get(i);
+            Rect ra = a.rect(finalSpots.get(a.id()));
+            assertFalse(a.id() + " overlaps castle lot", ObraPlanner.touch(ra, castleRect));
+            for (int j = i + 1; j < pieces.size(); j++) {
+                Piece b = pieces.get(j);
+                Rect rb = b.rect(finalSpots.get(b.id()));
+                assertFalse(a.id() + " overlaps " + b.id() + " (" + ra + " vs " + rb + ")",
+                        ObraPlanner.touch(ra, rb));
+            }
+        }
+    }
+}

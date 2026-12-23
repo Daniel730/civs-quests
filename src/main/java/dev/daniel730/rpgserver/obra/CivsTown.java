@@ -49,7 +49,7 @@ final class CivsTown {
     /** A plan that nobody accepted yet. */
     record Proposal(TownSnapshot town, World world, boolean tidy, ObraPlanner.Plan plan,
                     Map<String, ObraLots.Design> designs, List<Fence> walls, Map<String, Found> found,
-                    Set<Long> streets) {
+                    Set<Long> streets, ObraMasterPlan.Result master) {
         /** Where a great work that stands goes, by its id. */
         Map<String, Spot> works() {
             Map<String, Spot> out = new LinkedHashMap<>();
@@ -147,15 +147,17 @@ final class CivsTown {
 
     /** Buildings of the same trade are neighbours. */
     static String group(String type) {
-        if (type.equals("@casa")) {
-            return "casas";
-        }
-        if (type.equals("@horta") || type.contains("farm") || type.contains("ranch") || type.contains("lumberyard")
-                || type.equals("greenhouse")) {
+        if (type.equals("@horta") || type.equals("greenhouse") || type.equals("mill") || type.equals("apiary")
+                || type.equals("allay_gathering") || type.contains("farm") || type.contains("ranch")
+                || type.contains("lumberyard") || type.contains("pasture") || type.contains("barn")) {
             return "campo";
         }
-        if (type.contains("shop") || type.contains("market") || type.contains("warehouse")) {
+        if (type.contains("shop") || type.contains("market") || type.contains("warehouse") || type.contains("bank")) {
             return "comercio";
+        }
+        if (type.equals("@casa") || type.equals("shelter") || type.equals("shack") || type.equals("npc_hovel")
+                || type.contains("house") || type.contains("inn") || type.contains("tavern")) {
+            return "casas";
         }
         return type.startsWith("@") ? "luzes" : "oficinas";
     }
@@ -330,8 +332,8 @@ final class CivsTown {
                         ObraTerraform.columnZ(c), ObraTerraform.columnX(c), ObraTerraform.columnZ(c))));
                 List<Rect> soft = new ArrayList<>(all.stream().map(ObraPlanner.Piece::walls).toList());
                 going.stream().filter(s -> s.work.done == 0).forEach(s -> soft.add(s.rect));
-                Set<Long> streets = ObraAvenues.plan(terrain, walls.stream().flatMap(w -> gates(w, terrain).stream())
-                        .toList(), new Point(cx, cz), soft);
+                List<ObraAvenues.Gate> gateList = walls.stream().flatMap(w -> gates(w, terrain).stream()).toList();
+                Set<Long> streets = ObraAvenues.plan(terrain, gateList, new Point(cx, cz), soft);
                 for (Standing s : going) {
                     if (walls.stream().anyMatch(w -> w.touches(s.rect, true)) || on(streets, s.rect)) {
                         kinds.put(ObraPlanner.Lot.STANDING + s.work.id, List.of(s.design));
@@ -347,8 +349,9 @@ final class CivsTown {
                     fence.addAll(wall.columns);
                     fence.removeAll(wall.yielding);
                 }
-                Proposal proposal = draw(new ObraPlanner(terrain, cx, cz, town.radius(), all).evict(evicted)
-                        .yielding(yielding, fence).streets(streets), town, world, tidy, kinds, walls, found,
+                Proposal proposal = draw(terrain, cx, cz, all, evicted, yielding, fence, gateList,
+                        new ObraPlanner(terrain, cx, cz, town.radius(), all).evict(evicted)
+                                .yielding(yielding, fence).streets(streets), town, world, tidy, kinds, walls, found,
                         streets);
                 Bukkit.getScheduler().runTask(plugin, () -> then.accept(proposal));
             });
@@ -412,20 +415,28 @@ final class CivsTown {
     }
 
     /** Room for the largest design of each kind; the ones that do not fit try again with the next design. */
-    private static Proposal draw(ObraPlanner planner, TownSnapshot town, World world, boolean tidy,
-                                 Map<String, List<ObraLots.Design>> kinds, List<Fence> walls,
-                                 Map<String, Found> found, Set<Long> streets) {
+    private static Proposal draw(ObraTerrain terrain, int cx, int cz, List<ObraPlanner.Piece> all,
+                                 Set<String> evicted, Set<Long> yielding, Set<Long> fence,
+                                 List<ObraAvenues.Gate> gateList, ObraPlanner planner, TownSnapshot town,
+                                 World world, boolean tidy, Map<String, List<ObraLots.Design>> kinds,
+                                 List<Fence> walls, Map<String, Found> found, Set<Long> streets) {
         Map<String, ObraLots.Design> designs = new LinkedHashMap<>();
-        kinds.forEach((kind, all) -> designs.put(kind, all.get(0)));
+        kinds.forEach((kind, allDesigns) -> designs.put(kind, allDesigns.get(0)));
         Proposal best = null;
         while (true) {
-            ObraPlanner.Plan plan = planner.plan(designs.entrySet().stream().map(e -> {
+            List<ObraPlanner.Lot> lots = designs.entrySet().stream().map(e -> {
                 ObraShape s = e.getValue().shape();
                 return new ObraPlanner.Lot(e.getKey(), s.maxX() - s.minX() + 1, s.maxZ() - s.minZ() + 1,
                         e.getValue().reach());
-            }).toList(), tidy);
+            }).toList();
+            ObraMasterPlan.Result master = tidy
+                    ? ObraMasterPlan.build(terrain, cx, cz, town.radius(), all, lots, gateList, evicted, yielding, fence)
+                    : null;
+            ObraPlanner.Plan plan = master != null ? master.plan() : planner.plan(lots, false);
+            Set<Long> planStreets = master != null ? master.roads() : streets;
             if (best == null || worth(plan) > worth(best.plan)) {
-                best = new Proposal(town, world, tidy, plan, new LinkedHashMap<>(designs), walls, found, streets);
+                best = new Proposal(town, world, tidy, plan, new LinkedHashMap<>(designs), walls, found, planStreets,
+                        master);
             }
             boolean another = false;
             for (Map.Entry<String, List<ObraLots.Design>> kind : kinds.entrySet()) {
@@ -734,7 +745,8 @@ final class CivsTown {
     void choose(Player player, CivsHook.Building building) {
         World world = building.at().getWorld();
         Job known = state.jobs.values().stream().filter(j -> j.hand && j.at(building.at())).findFirst().orElse(null);
-        if (known != null && state.moves.stream().anyMatch(m -> m.job.equals(known.id))) {
+        if (known != null && (designer.model(known) != null
+                || state.moves.stream().anyMatch(m -> m.job.equals(known.id)))) {
             choose(player, known);
             return;
         }
@@ -751,14 +763,34 @@ final class CivsTown {
                 });
     }
 
-    /** Draws the plan on the ground, for this player only: lime for buildings that move, gold for the great ones. */
+    /** Draws the plan on the ground, for this player only: districts/terraces when using the 6-phase master plan. */
     void show(Player player, Proposal proposal) {
         hide(player);
         Set<Location> shown = outlines.computeIfAbsent(player.getUniqueId(), k -> new HashSet<>());
         Map<String, ObraPlanner.Step> last = new LinkedHashMap<>();
         proposal.plan.steps().forEach(s -> last.put(s.piece().id(), s));
-        last.values().forEach(s -> outline(player, proposal.world, s.piece().rect(s.to()),
-                Material.LIME_CONCRETE.createBlockData(), shown));
+        ObraMasterPlan.Result master = proposal.master();
+        if (master != null) {
+            master.terraces().forEach(t -> outline(player, proposal.world, t.area(),
+                    Material.CYAN_CONCRETE.createBlockData(), shown));
+            last.values().forEach(s -> {
+                ObraMasterPlan.DistrictKind dk = master.pieceDistrict().get(s.piece().id());
+                Material mat = dk != null ? dk.previewMaterial() : Material.LIME_CONCRETE;
+                outline(player, proposal.world, s.piece().rect(s.to()), mat.createBlockData(), shown);
+            });
+            long carved = master.terraces().stream().filter(ObraMasterPlan.Terrace::carvedMountain).count();
+            long filled = master.terraces().stream().filter(ObraMasterPlan.Terrace::raisedFill).count();
+            player.sendMessage("§6⚒ Plano diretor: §f" + master.terraces().size() + " platôs§7 ("
+                    + carved + " cortes em montanha, " + filled + " aterros).");
+            for (ObraMasterPlan.DistrictReport d : master.districts()) {
+                player.sendMessage("  " + d.kind().color() + d.kind().label() + "§7: §f" + d.buildings()
+                        + "§7 prédios, §f" + d.freeSlots() + "§7 vagas livres (§f" + d.usableArea()
+                        + " m²§7), platô §fY=" + d.terrace().targetY());
+            }
+        } else {
+            last.values().forEach(s -> outline(player, proposal.world, s.piece().rect(s.to()),
+                    Material.LIME_CONCRETE.createBlockData(), shown));
+        }
         proposal.again().forEach(w -> posts(player, proposal.world, w, shown));
         proposal.plan.lots().forEach((kind, spot) -> outline(player, proposal.world,
                 proposal.designs.get(kind).shape().rect(spot), Material.GOLD_BLOCK.createBlockData(), shown));
