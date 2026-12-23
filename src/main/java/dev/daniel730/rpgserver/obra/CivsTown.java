@@ -18,6 +18,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 
@@ -617,10 +618,10 @@ final class CivsTown {
             return null; // it is a part of the hill
         }
         Set<Pos> all = CivsSalvage.blocks(world, box, floor - 1 - ObraTerraform.MAX_FILL_DEPTH, y + b.radiusY(),
-                floor - 1, box.grow(CivsMover.FOLLOWED), at -> designer.taken(at) || (at.getX() < box.minX()
+                floor - 1, box.grow(CivsMover.FOLLOWED), at -> designer.taken(at) || builder.step(at) || (at.getX() < box.minX()
                         || at.getX() > box.maxX() || at.getZ() < box.minZ() || at.getZ() > box.maxZ())
-                        && civs.isInRegion(at.getLocation()));
-        if (CivsMover.cut(all, box, CivsMover.FOLLOWED) > LARGER) {
+                        && civs.isInOtherRegion(at.getLocation(), b.at()));
+        if (CivsMover.cut(all, box, CivsMover.FOLLOWED, CivsMover.fences(world)) > LARGER) {
             return null;
         }
         Set<Long> lawn = lawn(world, all, box, new Pos(x, y, z), floor - 1);
@@ -837,6 +838,20 @@ final class CivsTown {
         }
         batch.stage = Batch.CLEARING;
         designer.save();
+        go(batch);
+    }
+
+    /** Draws the roads of the town again and leaves the buildings where they are. */
+    void roads(Player player, String name) {
+        if (busy() != null || !obras.mayChoose(player, name) || obras.town(name) == null) {
+            player.sendMessage("§eNão dá para começar agora" + (busy() == null ? "." : ": " + busy() + "."));
+            return;
+        }
+        Batch batch = batch(name, player);
+        batch.roadsOnly = true;
+        batch.oldRoads.addAll(builder.saved(ObraService.roadPrefix(name)));
+        batch.stage = Batch.CLEARING;
+        player.sendMessage("§6⚒ Refazendo os caminhos de " + name + "...");
         go(batch);
     }
 
@@ -1063,7 +1078,7 @@ final class CivsTown {
         TownSnapshot town = obras.town(batch.town);
         Set<String> moved = new HashSet<>();
         state.moves.stream().filter(m -> batch.id.equals(m.batch)).forEach(m -> moved.add(m.job));
-        if (town == null || moved.isEmpty() && batch.oldRoads.isEmpty()) {
+        if (town == null || moved.isEmpty() && batch.oldRoads.isEmpty() && !batch.roadsOnly) {
             finish(batch, moved.isEmpty() && batch.trips.isEmpty() ? "§e⚒ Nada mudou de lugar."
                     : done(batch, moved.size()));
             return;
@@ -1089,7 +1104,9 @@ final class CivsTown {
             designer.reserve(world, terrain, Set.of());
             obras.lots(batch.town).forEach(l -> terrain.take(l.rect().minX(), l.rect().minZ(), l.rect().maxX(),
                     l.rect().maxZ()));
-            boolean all = !batch.oldRoads.isEmpty();
+            boolean all = !batch.oldRoads.isEmpty() || moved.isEmpty();
+            List<ObraPaving.Piece> old = ObraPaving.lift(terrain, world::getType); // what players paved by hand
+            old.forEach(p -> built.remove(ObraTerraform.columnKey(p.x(), p.z())));
             List<Point> gates = obras.gates(batch.town);
             List<Point> roots = new ArrayList<>(List.of(new Point(cx, cz)));
             Location master = obras.master(batch.town);
@@ -1116,11 +1133,14 @@ final class CivsTown {
                 ObraModel roads = ObraPather.network(terrain, roots, gates, doors, town.radius() * 3, all, unreached);
                 Set<Long> fixed = new HashSet<>();
                 roads.blocks().keySet().forEach(p -> fixed.add(ObraTerraform.columnKey(p.x(), p.z())));
+                Map<Pos, String> lifted = ObraPaving.blocks(old, fixed, all);
+                old.forEach(p -> fixed.add(ObraTerraform.columnKey(p.x(), p.z())));
                 doors.keySet().forEach(p -> fixed.addAll(around(p)));
                 Map<Long, Integer> worn = ObraNature.heights(terrain, built, fixed, cx, cz, town.radius());
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     Map<Pos, String> blocks = new LinkedHashMap<>(ObraNature.model(terrain, worn,
                             world::getType).blocks());
+                    blocks.putAll(lifted);
                     blocks.putAll(roads.blocks());
                     build(batch, world, ObraGrid.model(List.of(blocks)), moved.size());
                 });
@@ -1145,7 +1165,7 @@ final class CivsTown {
                 builder.saveInstance(id, roads);
                 batch.newRoads.add(id);
                 designer.save();
-                builder.buildPath(id, roads, world, perTick(), null, obras::isPathReplaceable, changed ->
+                builder.buildPath(id, roads, world, perTick(), null, this::gives, changed ->
                         finish(batch, done(batch, moved)));
                 return;
             }
@@ -1155,7 +1175,16 @@ final class CivsTown {
         finish(batch, done(batch, moved));
     }
 
+    /** Whether a road may take the place of this block: ground, paving laid before, a railing that it opens. */
+    private boolean gives(Block b) {
+        return obras.isPathReplaceable(b) || obras.free(b) && (ObraItems.cobble(b.getType())
+                || ObraTerrain.rail(b.getType()) && !plugin.getCivsHook().isInRegion(b.getLocation()));
+    }
+
     private String done(Batch batch, int moved) {
+        if (moved == 0 && batch.trips.isEmpty()) {
+            return "§a⚒ Pronto! Os caminhos de " + batch.town + " foram refeitos.";
+        }
         if (!batch.trips.isEmpty()) {
             return "§a⚒ Pronto! " + names(batch) + (moved == 0 ? "" : " e mais " + moved + (moved == 1
                     ? " construção" : " construções")) + " no lugar certo em " + batch.town + ".";
@@ -1169,7 +1198,7 @@ final class CivsTown {
         batch.stage = null;
         batch.todo.clear();
         boolean moved = !batch.trips.isEmpty() || state.moves.stream().anyMatch(m -> batch.id.equals(m.batch));
-        if (undone || !moved && batch.oldRoads.isEmpty()) {
+        if (undone || !moved && batch.oldRoads.isEmpty() && batch.newRoads.isEmpty()) {
             state.batches.remove(batch.id);
             refit.drop(batch);
         }
@@ -1178,7 +1207,7 @@ final class CivsTown {
         Player player = Bukkit.getPlayer(batch.player);
         if (player != null) {
             player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.1f);
-            if (!undone && moved) {
+            if (!undone && (moved || !batch.newRoads.isEmpty())) {
                 player.sendMessage(Component.text("§7Não gostou? §b§n[Desfazer]§7 põe tudo de volta.").clickEvent(
                         ClickEvent.runCommand("/obra reorganizar desfazer")));
             }
@@ -1274,7 +1303,8 @@ final class CivsTown {
                 rest.run();
                 return;
             }
-            builder.buildPath(roads.get(0), road, world, perTick(), null, obras::isPathReplaceable, n -> rest.run());
+            builder.buildPath(roads.get(0), road, world, perTick(), null, b -> gives(b)
+                    || ObraItems.worked(b.getType()) && obras.free(b), n -> rest.run());
         } catch (IOException e) {
             plugin.getLogger().warning("Caminho " + roads.get(0) + ": " + e.getMessage());
             rest.run();

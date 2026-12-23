@@ -263,7 +263,7 @@ final class ObraNature {
         if (m == Material.GRASS_BLOCK || m == Material.DIRT) {
             return grain < 0.15 ? "coarse_dirt" : "dirt";
         }
-        return m == Material.STONE && grain < 0.25 ? grain < 0.12 ? "andesite" : "cobblestone"
+        return m == Material.STONE && grain < 0.15 ? "andesite"
                 : m.getKey().getKey();
     }
 

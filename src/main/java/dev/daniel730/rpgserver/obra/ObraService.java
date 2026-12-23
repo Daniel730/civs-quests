@@ -517,8 +517,11 @@ public final class ObraService {
         return out;
     }
 
+    /** How the names of all roads begin. */
+    static final String ROAD = "path-";
+
     static String roadPrefix(String town) {
-        return "path-" + town.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "_") + "-";
+        return ROAD + town.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "_") + "-";
     }
 
     /** The road that "/obra caminhos desfazer" takes away; null when there is none left. */
@@ -1526,7 +1529,7 @@ public final class ObraService {
             }
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 List<ObraPather.Point> center = ObraPather.findPath(terrain, start, goals, radius);
-                ObraModel model = center.isEmpty() ? null : ObraPather.pave(center, terrain, style, 1);
+                ObraModel model = center.isEmpty() ? null : ObraPather.stepped(center, terrain, style, 1);
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (model == null || model.stages().get(0).isEmpty()) {
                         if (requester != null && requester.isOnline()) {
@@ -1563,8 +1566,12 @@ public final class ObraService {
     }
 
     boolean isPathReplaceable(Block b) {
-        return ObraItems.natural(b.getType()) && built(b) == null
-                && (designer == null || designer.built(b) == null);
+        return (ObraItems.natural(b.getType()) || builder.step(b)) && free(b);
+    }
+
+    /** No building stands there. */
+    boolean free(Block b) {
+        return built(b) == null && (designer == null || designer.built(b) == null);
     }
 
     private List<ObraPather.Point> pathGoals(World targetWorld, String town, ObraPather.Point exclude) {

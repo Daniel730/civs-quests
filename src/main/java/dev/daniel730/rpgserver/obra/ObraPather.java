@@ -63,6 +63,7 @@ final class ObraPather {
     static final int MAX_EXPANDED_NODES = 12_000;
     static final int MAX_WATER_SPAN = 12;
     private static final double OPENS = 30;     // a way round a railing is better than a hole in it
+    private static final int EVEN = 4;         // bumps and dips shorter than this are levelled
     private static final int BANK = 2;         // more than this next to a road is a hillside or a drop
 
     private static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
@@ -195,6 +196,8 @@ final class ObraPather {
             terrain.forgetRoads();
         }
         Map<Pos, String> all = new LinkedHashMap<>();
+        Map<Point, Integer> level = new LinkedHashMap<>(); // how high the roads are so far
+        Map<Point, Style> styles = new HashMap<>();
         Set<Point> net = new HashSet<>();
         Point middle = roots.get(0);
         List<Point> ends = new ArrayList<>(roots);
@@ -211,10 +214,14 @@ final class ObraPather {
                 ends.add(door); // its neighbours may still get to it
                 continue;
             }
-            Map<Pos, String> road = pave(path, terrain, doors.get(door), gates.contains(door) ? 2 : 1).blocks();
+            Map<Pos, String> road = new LinkedHashMap<>(pave(path, terrain, doors.get(door),
+                    gates.contains(door) ? 2 : 1, level.keySet()).blocks());
+            road.keySet().removeIf(p -> level.containsKey(new Point(p.x(), p.z()))); // that one is paved already
             road.forEach((p, state) -> { // the roads after it meet it at its height
                 if (!state.equals(ObraGrid.AIR) && !state.equals("oak_fence")) {
                     terrain.setGround(p.x(), p.z(), p.y());
+                    level.put(new Point(p.x(), p.z()), p.y());
+                    styles.put(new Point(p.x(), p.z()), doors.get(door));
                 }
             });
             all.putAll(road);
@@ -223,7 +230,81 @@ final class ObraPather {
                 terrain.setRoad(p.x, p.z, true);
             }
         }
+        steps(all, level, styles, terrain);
         return ObraGrid.model(List.of(all));
+    }
+
+    /** Same as {@link #pave(List, ObraTerrain, Style, int)}, with stairs wherever it goes up. */
+    static ObraModel stepped(List<Point> center, ObraTerrain terrain, Style style, int halfWidth) {
+        Map<Pos, String> road = new LinkedHashMap<>(pave(center, terrain, style, halfWidth).blocks());
+        Map<Point, Integer> level = new LinkedHashMap<>();
+        Map<Point, Style> styles = new HashMap<>();
+        road.forEach((p, state) -> {
+            if (!state.equals(ObraGrid.AIR) && !state.equals("oak_fence")) {
+                level.put(new Point(p.x(), p.z()), p.y());
+                styles.put(new Point(p.x(), p.z()), style);
+            }
+        });
+        steps(road, level, styles, terrain);
+        return ObraGrid.model(List.of(road));
+    }
+
+    private static final Map<Style, String> STEPS = Map.of(Style.VILLAGE, "spruce_stairs", Style.STONE,
+            "stone_brick_stairs", Style.DESERT, "sandstone_stairs");
+
+    static boolean step(String state) {
+        return STEPS.containsValue(ObraGrid.name(state));
+    }
+
+    static boolean step(org.bukkit.Material m) {
+        return m == org.bukkit.Material.SPRUCE_STAIRS || m == org.bukkit.Material.STONE_BRICK_STAIRS
+                || m == org.bukkit.Material.SANDSTONE_STAIRS;
+    }
+
+    /** Fills the holes of a road and puts stairs wherever it goes up a block, so that nobody has to jump. */
+    static void steps(Map<Pos, String> road, Map<Point, Integer> level, Map<Point, Style> styles,
+                      ObraTerrain terrain) {
+        for (Point p : List.copyOf(level.keySet())) {
+            int y = level.get(p);
+            boolean across = higher(level, terrain, p, 0, y) && higher(level, terrain, p, 1, y);
+            boolean along = higher(level, terrain, p, 2, y) && higher(level, terrain, p, 3, y);
+            if ((across || along) && ObraGrid.AIR.equals(road.get(new Pos(p.x, y + 1, p.z)))) {
+                road.put(new Pos(p.x, y + 1, p.z), road.get(new Pos(p.x, y, p.z)));
+                road.put(new Pos(p.x, y, p.z), "dirt");
+                road.put(new Pos(p.x, y + 4, p.z), ObraGrid.AIR);
+                level.put(p, y + 1);
+                terrain.setGround(p.x, p.z, y + 1);
+            }
+        }
+        String[] sides = {"east", "west", "south", "north"}; // as in DIRS
+        level.forEach((p, y) -> {
+            List<Integer> up = new ArrayList<>();
+            for (int d = 0; d < 4; d++) {
+                if (higher(level, terrain, p, d, y)) {
+                    up.add(d);
+                }
+            }
+            Pos at = new Pos(p.x, y + 1, p.z);
+            if (up.isEmpty() || !ObraGrid.AIR.equals(road.get(at))) {
+                return;
+            }
+            String shape = "straight";
+            if (up.size() == 2 && up.get(0) / 2 != up.get(1) / 2) {
+                int[] a = DIRS[up.get(0)];
+                int[] b = DIRS[up.get(1)];
+                shape = a[0] * b[1] - a[1] * b[0] > 0 ? "inner_right" : "inner_left";
+            }
+            road.put(at, STEPS.get(styles.getOrDefault(p, Style.VILLAGE)) + "[facing=" + sides[up.get(0)] + ",half=bottom,shape=" + shape + ",waterlogged=false]");
+            if (road.get(new Pos(p.x, y, p.z)).equals("dirt_path")) {
+                road.put(new Pos(p.x, y, p.z), "coarse_dirt"); // it would turn into dirt under them
+            }
+        });
+    }
+
+    private static boolean higher(Map<Point, Integer> level, ObraTerrain terrain, Point p, int d, int y) {
+        Point n = new Point(p.x + DIRS[d][0], p.z + DIRS[d][1]);
+        Integer other = level.get(n);
+        return other != null ? other == y + 1 : terrain.road(n.x, n.z) && terrain.surface(n.x, n.z) == y + 1;
     }
 
     /**
@@ -231,6 +312,12 @@ final class ObraPather {
      * and clearing air 3 blocks above so players can walk unobstructed.
      */
     static ObraModel pave(List<Point> center, ObraTerrain terrain, Style style, int halfWidth) {
+        return pave(center, terrain, style, halfWidth, Set.of());
+    }
+
+    /** {@code pinned}: columns of other roads, which this one crosses at their height. */
+    private static ObraModel pave(List<Point> center, ObraTerrain terrain, Style style, int halfWidth,
+                                  Set<Point> pinned) {
         if (center == null || center.isEmpty()) {
             return ObraGrid.model(List.of(Map.of()));
         }
@@ -239,7 +326,7 @@ final class ObraPather {
         Set<Point> centerSet = new HashSet<>(center);
         Set<Point> waterEdgeCandidates = new HashSet<>();
 
-        int[] heights = heights(center, terrain);
+        int[] heights = heights(center, terrain, pinned);
         Map<Point, Integer> nearest = new LinkedHashMap<>();
         for (int far = 0; far <= halfWidth; far++) { // across its width the road is as high as in the middle
             for (int i = 0; i < center.size(); i++) {
@@ -266,7 +353,9 @@ final class ObraPather {
             for (int fill = ground + 1; fill < y && !water; fill++) {
                 blocks.put(new Pos(x, fill, z), "dirt");
             }
-            blocks.put(new Pos(x, y, z), water ? deck : pickBlock(x, z, style));
+            blocks.put(new Pos(x, y, z), water ? deck
+                    : style == Style.VILLAGE && inner(at, center.get(i), halfWidth) ? "dirt_path" // even to walk on
+                    : pickBlock(x, z, style));
             for (int up = y + 1; up <= Math.max(y, ground) + 3; up++) {
                 blocks.put(new Pos(x, up, z), ObraGrid.AIR);
             }
@@ -295,8 +384,13 @@ final class ObraPather {
         return ObraGrid.model(List.of(blocks));
     }
 
+    /** Not at the rim of the road. */
+    private static boolean inner(Point at, Point middle, int halfWidth) {
+        return Math.max(Math.abs(at.x - middle.x), Math.abs(at.z - middle.z)) < Math.max(1, halfWidth);
+    }
+
     /** Heights along the road, halfway between digging and filling, so that it never jumps more than one block. */
-    private static int[] heights(List<Point> center, ObraTerrain terrain) {
+    private static int[] heights(List<Point> center, ObraTerrain terrain, Set<Point> pinned) {
         int n = center.size();
         int[] high = new int[n];
         int[] low = new int[n];
@@ -311,6 +405,29 @@ final class ObraPather {
             low[i] = i == n - 1 ? low[i] : Math.min(low[i], low[i + 1] + 1);
             int y = Math.floorDiv(high[i] + low[i], 2);
             out[i] = terrain.water(center.get(i).x, center.get(i).z) ? high[i] : y;
+        }
+        return even(out, i -> i == 0 || i == n - 1 || pinned.contains(center.get(i))
+                || terrain.water(center.get(i).x, center.get(i).z));
+    }
+
+    /** Takes short bumps and dips out of the heights of a road; {@code fixed} ones stay. */
+    static int[] even(int[] heights, java.util.function.IntPredicate fixed) {
+        int n = heights.length;
+        int[] out = heights.clone();
+        for (int i = 0; i < n; i++) {
+            int reach = 0;
+            while (reach < EVEN && !fixed.test(i - reach) && !fixed.test(i + reach)) {
+                reach++;
+            }
+            int[] near = java.util.Arrays.copyOfRange(heights, i - reach, i + reach + 1);
+            java.util.Arrays.sort(near);
+            out[i] = near[reach];
+        }
+        for (int i = 1; i < n; i++) {
+            out[i] = fixed.test(i) ? out[i] : Math.max(out[i - 1] - 1, Math.min(out[i - 1] + 1, out[i]));
+        }
+        for (int i = n - 2; i >= 0; i--) {
+            out[i] = fixed.test(i) ? out[i] : Math.max(out[i + 1] - 1, Math.min(out[i + 1] + 1, out[i]));
         }
         return out;
     }

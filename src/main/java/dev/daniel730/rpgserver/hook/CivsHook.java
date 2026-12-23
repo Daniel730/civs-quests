@@ -412,6 +412,20 @@ public final class CivsHook {
         return withCivs(() -> RegionManager.getInstance().getRegionAt(location) != null, false);
     }
 
+    /**
+     * True when the location belongs to a region other than the one marked by the block at {@code mark}. Civs counts
+     * one block more to the east and south than the radius, so a building's own walls may be in its region there.
+     */
+    public boolean isInOtherRegion(org.bukkit.Location location, org.bukkit.Location mark) {
+        if (!ensureCivsReady() || location == null) {
+            return false;
+        }
+        return withCivs(() -> {
+            Region region = RegionManager.getInstance().getRegionAt(location);
+            return region != null && !region.getLocation().toBlockLocation().equals(mark.toBlockLocation());
+        }, false);
+    }
+
     /** Block of the rings that Civs hangs in the sky over the border of each town. */
     public Material townRing() {
         return isEnabled() ? withCivs(() -> ConfigManager.getInstance().getTownRingMat(), null) : null;

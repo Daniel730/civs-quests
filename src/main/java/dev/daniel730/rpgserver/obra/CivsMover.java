@@ -37,6 +37,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Carries a finished building to another place: the ground there is prepared first, then the building itself, as it
@@ -131,9 +133,10 @@ final class CivsMover {
 
     /**
      * Takes out of {@code out} what sticks out of {@code box} and goes on beyond the reach of the building, such as
-     * the fence of a road. Gives how many blocks those were.
+     * the fence of a road. Gives how many blocks those were. Eaves and walls right around the box stay in even where
+     * they touch what goes on; {@code fence} tells the blocks that never count as such.
      */
-    static int cut(Set<Pos> out, Rect box, int reach) {
+    static int cut(Set<Pos> out, Rect box, int reach, Predicate<Pos> fence) {
         Rect limit = box.grow(reach);
         Set<Pos> beyond = new LinkedHashSet<>(out);
         beyond.removeIf(p -> p.x() >= box.minX() && p.x() <= box.maxX() && p.z() >= box.minZ() && p.z() <= box.maxZ());
@@ -158,11 +161,73 @@ final class CivsMover {
                 }
             }
             if (on) {
+                piece.removeAll(rim(piece, out, box, reach, fence));
                 piece.forEach(out::remove);
                 gone += piece.size();
             }
         }
         return gone;
+    }
+
+    /** The part of {@code piece} that follows the sides of the box instead of leading away from it. */
+    private static Set<Pos> rim(List<Pos> piece, Set<Pos> all, Rect box, int reach, Predicate<Pos> fence) {
+        Set<Pos> in = new HashSet<>(piece);
+        Set<Pos> ours = new HashSet<>();
+        for (int far = 1; far < reach; far++) {
+            int before = ours.size();
+            for (int side = 0; side < 4; side++) {
+                Set<Pos> left = new LinkedHashSet<>();
+                for (Pos p : piece) {
+                    if (away(p, box) == far && side(p, box) == side && !fence.test(p)) {
+                        left.add(p);
+                    }
+                }
+                while (!left.isEmpty()) {
+                    List<Pos> run = new ArrayList<>(List.of(left.iterator().next()));
+                    left.remove(run.getFirst());
+                    boolean held = false;
+                    int on = 0;
+                    for (int i = 0; i < run.size(); i++) {
+                        Pos p = run.get(i);
+                        on += in.contains(new Pos(p.x() + ObraGrid.STEP[side][0], p.y(),
+                                p.z() + ObraGrid.STEP[side][1])) ? 1 : 0;
+                        for (Pos n : CivsSalvage.around(p)) {
+                            held |= far == 1 ? away(n, box) == 0 && all.contains(n) : ours.contains(n);
+                            if (left.remove(n)) {
+                                run.add(n);
+                            }
+                        }
+                    }
+                    if (held && on * 2 <= run.size()) {
+                        ours.addAll(run);
+                    }
+                }
+            }
+            if (ours.size() == before) {
+                break;
+            }
+        }
+        return ours;
+    }
+
+    private static int away(Pos p, Rect box) {
+        return Math.max(0, Math.max(Math.max(box.minX() - p.x(), p.x() - box.maxX()),
+                Math.max(box.minZ() - p.z(), p.z() - box.maxZ())));
+    }
+
+    /** As in {@link ObraGrid#STEP}. */
+    private static int side(Pos p, Rect box) {
+        int dx = Math.max(box.minX() - p.x(), p.x() - box.maxX());
+        int dz = Math.max(box.minZ() - p.z(), p.z() - box.maxZ());
+        return dx >= dz ? p.x() > box.maxX() ? 1 : 3 : p.z() < box.minZ() ? 0 : 2;
+    }
+
+    /** Fences and low walls: they lead somewhere. */
+    static Predicate<Pos> fences(World world) {
+        return p -> {
+            Material m = world.getType(p.x(), p.y(), p.z());
+            return ObraTerrain.rail(m) || m.name().endsWith("_WALL");
+        };
     }
 
     /** Free columns that the building needs beyond its box for what sticks out of it. */
@@ -186,11 +251,12 @@ final class CivsMover {
         Rect box = new Rect(job.x - job.radius, job.z - job.radius, job.x + job.radius, job.z + job.radius);
         Set<Pos> out = CivsSalvage.blocks(world, box, floor - 1 - ObraTerraform.MAX_FILL_DEPTH,
                 job.y + Math.max(job.radius, 6), floor - 1, box.grow(FOLLOWED), b -> drawn.contains(pos(b))
-                        || designer.taken(b) || outside(box, b) && plugin.getCivsHook().isInRegion(b.getLocation()));
+                        || builder.step(b) || designer.taken(b) || outside(box, b)
+                        && plugin.getCivsHook().isInOtherRegion(b.getLocation(), CivsDesigner.mark(job)));
         out.removeIf(p -> !columns.contains(ObraTerraform.columnKey(p.x(), p.z()))
                 && ObraItems.natural(world.getType(p.x(), p.y(), p.z())) || drawn.contains(p));
         hill(world, out, drawn, floor);
-        cut(out, box, FOLLOWED);
+        cut(out, box, FOLLOWED, fences(world));
         Deque<Pos> queue = new ArrayDeque<>(out.stream().filter(p -> p.y() < floor - 1).toList());
         while (!queue.isEmpty() && out.size() < CELLAR) { // the room between the walls of a cellar
             Pos p = queue.poll();
@@ -324,6 +390,7 @@ final class CivsMover {
                     builder.saveInstance(move.to.site() + LEVELLED, ground);
                 }
                 builder.saveInstance(move.to.site(), model);
+                keepGround(world, move.from.site() + LEVELLED, going);
             } catch (IOException e) {
                 release.run();
                 leave(job, e.getMessage(), done);
@@ -359,6 +426,32 @@ final class CivsMover {
                 builder.build(move.to.site() + LEVELLED, ground, 0, world, pace(), aside, then);
             }
         });
+    }
+
+    /** Notes how the ground looks today, such as a slope made later, so that a building that returns finds it again. */
+    private void keepGround(World world, String site, Set<Pos> going) throws IOException {
+        ObraModel ground = builder.instance(site);
+        if (ground == null) {
+            return;
+        }
+        Map<Pos, String> now = today(ground.blocks(), going, p -> {
+            Block b = world.getBlockAt(p.x(), p.y(), p.z());
+            return builder.free(b) ? b.getBlockData().getAsString().substring(10) : null; // without "minecraft:"
+        });
+        if (!now.equals(ground.blocks())) {
+            builder.saveInstance(site, ObraGrid.model(List.of(now)));
+            builder.forget(site);
+        }
+    }
+
+    /** {@code ground} with what {@code world} has there now; it gives null for what players built. */
+    static Map<Pos, String> today(Map<Pos, String> ground, Set<Pos> going, Function<Pos, String> world) {
+        Map<Pos, String> now = new LinkedHashMap<>(ground);
+        now.replaceAll((p, was) -> {
+            String is = going.contains(p) ? null : world.apply(p);
+            return is == null ? was : is;
+        });
+        return now;
     }
 
     private Set<Pos> going(Job job, ObraModel model) {
@@ -478,6 +571,7 @@ final class CivsMover {
                 world.getBlockAt(p.x(), p.y(), p.z()).setBlockData(data, false);
             }
         });
+        ObraBuilder.mendHalfChests(blocks.keySet().stream().map(p -> world.getBlockAt(p.x(), p.y(), p.z())).toList());
         for (Entity e : inside) {
             carry(e, turn);
         }

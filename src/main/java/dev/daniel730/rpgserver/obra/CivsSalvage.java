@@ -64,8 +64,10 @@ final class CivsSalvage {
         Deque<Pos> queue = new ArrayDeque<>(out);
         while (true) {
             while (!queue.isEmpty()) {
-                for (Pos n : around(queue.poll())) {
-                    Rect reach = n.y() > level ? limit : box;
+                Pos p = queue.poll();
+                for (Pos n : around(p)) {
+                    boolean foot = n.y() == level && n.x() == p.x() && n.z() == p.z(); // of a wall outside the box
+                    Rect reach = n.y() > level || foot ? limit : box;
                     if (n.y() < bottom || n.y() > highest || !inside(reach, n) || out.contains(n)) {
                         continue;
                     }
@@ -74,7 +76,7 @@ final class CivsSalvage {
                     if (!solid(b) && !(over && b.isLiquid()) || keep.test(b)) {
                         continue;
                     }
-                    if (over || !ObraItems.natural(b.getType())) {
+                    if (over || !(n.y() < level ? ObraItems.earth(b.getType()) : ObraItems.natural(b.getType()))) {
                         out.add(n);
                         queue.add(n);
                     } else if (n.y() > level) {
@@ -114,7 +116,7 @@ final class CivsSalvage {
     }
 
     /** Corners too: a stepped roof often holds together by its edges only. */
-    private static List<Pos> around(Pos p) {
+    static List<Pos> around(Pos p) {
         List<Pos> out = new ArrayList<>(26);
         for (int x = -1; x <= 1; x++) {
             for (int y = -1; y <= 1; y++) {

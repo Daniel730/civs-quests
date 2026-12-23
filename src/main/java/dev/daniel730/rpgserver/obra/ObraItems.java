@@ -163,11 +163,33 @@ final class ObraItems {
         return m == Material.CRAFTING_TABLE || m == Material.TORCH || m == Material.SCAFFOLDING;
     }
 
+    /** Wood that no tree of this world is made of: somebody put it there. */
+    static boolean worked(Material m) {
+        String name = m.name();
+        return name.startsWith("STRIPPED_") || name.endsWith("_WOOD") || name.endsWith("_HYPHAE")
+                || name.equals("CRIMSON_STEM") || name.equals("WARPED_STEM");
+    }
+
+    /** What people pave a path with by hand. */
+    static boolean cobble(Material m) {
+        return switch (m) {
+            case COBBLESTONE, COBBLESTONE_SLAB, COBBLESTONE_STAIRS, MOSSY_COBBLESTONE, MOSSY_COBBLESTONE_SLAB,
+                 MOSSY_COBBLESTONE_STAIRS -> true;
+            default -> false;
+        };
+    }
+
+    /** The ground itself: dirt, rock, sand, ores. Under a building anything else belongs to it. */
+    static boolean earth(Material m) {
+        return natural(m) && !Tag.LOGS.isTagged(m) && m != Material.MAGMA_BLOCK && m != Material.OBSIDIAN
+                && m != Material.PUMPKIN && m != Material.MELON;
+    }
+
     /** Terrain that a building may replace. Anything else is treated as somebody's work and kept. */
     static boolean natural(Material m) {
         return m.isAir() || m == Material.WATER || m == Material.LAVA || Tag.REPLACEABLE.isTagged(m)
                 || Tag.DIRT.isTagged(m) || Tag.BASE_STONE_OVERWORLD.isTagged(m) || Tag.SAND.isTagged(m)
-                || Tag.LOGS.isTagged(m) || Tag.LEAVES.isTagged(m) || Tag.FLOWERS.isTagged(m)
+                || Tag.LOGS.isTagged(m) && !worked(m) || Tag.LEAVES.isTagged(m) || Tag.FLOWERS.isTagged(m)
                 || Tag.SAPLINGS.isTagged(m) || Tag.ICE.isTagged(m) || Tag.TERRACOTTA.isTagged(m)
                 || m.name().endsWith("_ORE") || GROUND.contains(m);
     }
