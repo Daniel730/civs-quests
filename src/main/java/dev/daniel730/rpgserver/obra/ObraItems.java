@@ -160,7 +160,8 @@ final class ObraItems {
 
     /** Small things that people leave on the ground; a great work that needs the place gives them back. */
     static boolean loose(Material m) {
-        return m == Material.CRAFTING_TABLE || m == Material.TORCH || m == Material.SCAFFOLDING;
+        return m == Material.CRAFTING_TABLE || m == Material.TORCH || m == Material.SCAFFOLDING
+                || light(m);
     }
 
     /** Full blocks that people sink into the ground for light: on its own in the open, one is not a building. */

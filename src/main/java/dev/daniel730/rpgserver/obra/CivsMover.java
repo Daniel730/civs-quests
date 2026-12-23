@@ -34,6 +34,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -56,6 +57,7 @@ final class CivsMover {
     private static final int[][] SIX = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
     private final RpgServerPlugin plugin;
+    private final Map<String, Set<Pos>> agreed = new HashMap<>();
     private final CivsDesigner designer;
     private final ObraBuilder builder;
     private final CivsJobs state;
@@ -334,13 +336,30 @@ final class CivsMover {
                 int estY = at.y();
                 int minY = Math.max(world.getMinHeight() + 1, estY - 4);
                 int maxY = Math.min(world.getMaxHeight() - 1, estY + shape.maxY() + 4);
-                ObraSiteJudge.Report report = ObraSiteJudge.judge(rect, minY, maxY, lookup(world));
+                ObraSiteJudge.BlockLookup seen = lookup(world);
+                Set<Pos> known = new HashSet<>(agreed.getOrDefault(
+                        town == null ? "" : town.toLowerCase(Locale.ROOT), Set.of()));
+                known.removeIf(p -> p.y() < minY || p.y() > maxY || p.x() < rect.minX() || p.x() > rect.maxX()
+                        || p.z() < rect.minZ() || p.z() > rect.maxZ() || seen.protectedAt(p.x(), p.y(), p.z())
+                        || ObraSiteJudge.isValuable(seen.at(p.x(), p.y(), p.z()))); // somebody used it meanwhile
+                ObraSiteJudge.Report report = ObraSiteJudge.judge(rect, minY, maxY, new ObraSiteJudge.BlockLookup() {
+                    @Override
+                    public Material at(int x, int y, int z) {
+                        return known.contains(new Pos(x, y, z)) ? Material.AIR : seen.at(x, y, z);
+                    }
+
+                    @Override
+                    public boolean protectedAt(int x, int y, int z) {
+                        return seen.protectedAt(x, y, z);
+                    }
+                });
                 if (!report.canBuild()) {
                     leave(job, report.reason() != null ? report.reason() : "já há algo construído no lugar novo", done);
                     return;
                 }
-                if (report.verdict() == ObraSiteJudge.Verdict.CLEAR_SCRAP) {
-                    scrap = report.scrap();
+                if (report.verdict() == ObraSiteJudge.Verdict.CLEAR_SCRAP || !known.isEmpty()) {
+                    known.addAll(report.scrap());
+                    scrap = known;
                     Material ring = plugin.getCivsHook().townRing();
                     Set<Pos> cleared = scrap;
                     for (int x = rect.minX(); x <= rect.maxX(); x++) {
@@ -407,11 +426,19 @@ final class CivsMover {
                 || plugin.getCivsHook().isInRegion(b.getLocation());
     }
 
-    private ObraSiteJudge.BlockLookup lookup(World world) {
+    /** Remembers the rubble that a plan of the town counted on, because the roads that go away change what touches it. */
+    void agreed(String town, Set<Pos> scrap) {
+        agreed.put(town.toLowerCase(Locale.ROOT), Set.copyOf(scrap));
+    }
+
+    /** What the judge sees of a place, with everything that belongs to a region, a work or a building protected. */
+    ObraSiteJudge.BlockLookup lookup(World world) {
+        Material ring = plugin.getCivsHook().townRing();
         return new ObraSiteJudge.BlockLookup() {
             @Override
             public Material at(int x, int y, int z) {
-                return world.isChunkLoaded(x >> 4, z >> 4) ? world.getType(x, y, z) : Material.AIR;
+                Material m = world.isChunkLoaded(x >> 4, z >> 4) ? world.getType(x, y, z) : Material.AIR;
+                return m == ring ? Material.AIR : m; // the border of the town is nobody's rubble
             }
 
             @Override
@@ -419,6 +446,36 @@ final class CivsMover {
                 return world.isChunkLoaded(x >> 4, z >> 4) && isProtected(world.getBlockAt(x, y, z));
             }
         };
+    }
+
+    /** Clears non-protected player scrap/paving/rubble columns directly in {@code terrain} so that every plan and the mover agree. */
+    Set<Long> clearScrap(World world, ObraTerrain terrain, int cx, int cz, int radius, Set<Pos> blocks) {
+        Set<Long> cleared = new HashSet<>();
+        Material ring = plugin.getCivsHook().townRing();
+        ObraSiteJudge.BlockLookup lookup = lookup(world);
+        for (int x = cx - radius; x <= cx + radius; x++) {
+            for (int z = cz - radius; z <= cz + radius; z++) {
+                long col = ObraTerraform.columnKey(x, z);
+                if (!terrain.taken(x, z) || !world.isChunkLoaded(x >> 4, z >> 4)) {
+                    continue;
+                }
+                int highest = world.getHighestBlockYAt(x, z);
+                int low = Math.max(world.getMinHeight() + 1, terrain.floor(x, z) - 2);
+                ObraSiteJudge.Report report = ObraSiteJudge.judge(new Rect(x, z, x, z), low, highest, lookup);
+                if (report.verdict() == ObraSiteJudge.Verdict.CLEAR_SCRAP && !report.scrap().isEmpty()) {
+                    Set<Pos> scrap = report.scrap();
+                    int cx0 = x;
+                    int cz0 = z;
+                    terrain.reread(x, z, y -> scrap.contains(new Pos(cx0, y, cz0))
+                            ? Material.AIR : world.getType(cx0, y, cz0), world.getMinHeight(), highest, ring);
+                    if (!terrain.taken(x, z)) {
+                        cleared.add(col);
+                        blocks.addAll(scrap);
+                    }
+                }
+            }
+        }
+        return cleared;
     }
 
     private void go(Job job, Move move, ObraModel ground, ObraModel model, Set<Pos> scrap, Consumer<String> done) {
@@ -454,6 +511,9 @@ final class CivsMover {
             state.moves.add(move);
             designer.save();
             Set<Pos> beyond = new LinkedHashSet<>(places);
+            int bottom = floor(job, old) + move.to.y() - move.from.y();
+            scrap.stream().filter(p -> p.y() >= bottom && (ground == null || !ground.blocks().containsKey(p)))
+                    .forEach(beyond::add); // or it would hang in the rooms, and come along when the building returns
             beyond.removeAll(model.blocks().keySet());
             Location aside = CivsDesigner.outside(job);
             Runnable then = () -> builder.prepare(move.to.site(), model, places, beyond, world,

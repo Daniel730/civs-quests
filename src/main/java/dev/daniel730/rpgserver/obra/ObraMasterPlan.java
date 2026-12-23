@@ -108,6 +108,20 @@ final class ObraMasterPlan {
     static Result build(ObraTerrain cleanTerrain, int cx, int cz, int radius, List<Piece> pieces,
                         List<Lot> bigLots, Collection<ObraAvenues.Gate> gates, Set<String> evicted,
                         Set<Long> yielding, Set<Long> fence) {
+        List<Lot> standingFirst = bigLots.stream().sorted(Comparator.comparing((Lot l) -> !l.standing())
+                .thenComparingInt(l -> -l.width() * l.depth())).toList();
+        List<Lot> largestFirst = bigLots.stream().sorted(Comparator.comparingInt(l -> -l.width() * l.depth())).toList();
+        Result first = lay(cleanTerrain, cx, cz, radius, pieces, standingFirst, gates, evicted, yielding, fence);
+        if (first.plan().lots().size() == bigLots.size() || largestFirst.equals(standingFirst)) {
+            return first;
+        }
+        Result second = lay(cleanTerrain, cx, cz, radius, pieces, largestFirst, gates, evicted, yielding, fence);
+        return second.plan().lots().size() > first.plan().lots().size() ? second : first;
+    }
+
+    private static Result lay(ObraTerrain cleanTerrain, int cx, int cz, int radius, List<Piece> pieces,
+                              List<Lot> orderedLots, Collection<ObraAvenues.Gate> gates, Set<String> evicted,
+                              Set<Long> yielding, Set<Long> fence) {
         // Phase 1: Analyze clean terrain on an isolated simulation copy.
         ObraTerrain sim = cleanTerrain.copy();
         int baseY = sim.fit(cx - 8, cz - 8, cx + 8, cz + 8).level() + 1;
@@ -120,12 +134,17 @@ final class ObraMasterPlan {
         int nextId = 1;
 
         // Phase 2 & 3: Reserve big works first and simulate their terraformed plateaus.
-        List<Lot> orderedLots = bigLots.stream()
-                .sorted(Comparator.comparing((Lot l) -> !l.standing())
-                        .thenComparingInt(l -> -l.width() * l.depth()))
-                .toList();
-        for (Lot lot : orderedLots) {
-            Candidate big = findBigLot(sim, cx, cz, radius, townGroundY, lot, reservedTerraces, yielding, fence);
+        for (int i = 0; i < orderedLots.size(); i++) {
+            Lot lot = orderedLots.get(i);
+            Map<Lot, List<Candidate>> later = new LinkedHashMap<>();
+            for (Lot other : orderedLots.subList(i + 1, orderedLots.size())) {
+                List<Candidate> places = bigLots(sim, cx, cz, radius, townGroundY, other, reservedTerraces, yielding, fence);
+                if (!places.isEmpty()) {
+                    later.put(other, places);
+                }
+            }
+            Candidate big = considerate(lot, bigLots(sim, cx, cz, radius, townGroundY, lot, reservedTerraces, yielding,
+                    fence), later);
             if (big == null) {
                 without.add(lot.category());
                 continue;
@@ -332,9 +351,9 @@ final class ObraMasterPlan {
     private record TerraceChoice(Rect area, int targetY, TerraceLayout layout, double score) {
     }
 
-    private static Candidate findBigLot(ObraTerrain sim, int cx, int cz, int radius, int townGroundY, Lot lot,
-                                        List<Rect> reserved, Set<Long> yielding, Set<Long> fence) {
-        Candidate best = null;
+    private static List<Candidate> bigLots(ObraTerrain sim, int cx, int cz, int radius, int townGroundY, Lot lot,
+                                           List<Rect> reserved, Set<Long> yielding, Set<Long> fence) {
+        List<Candidate> places = new ArrayList<>();
         int step = lot.standing() ? 1 : 2;
         for (int x = cx - radius; x <= cx + radius; x += step) {
             for (int z = cz - radius; z <= cz + radius; z += step) {
@@ -352,13 +371,24 @@ final class ObraMasterPlan {
                     double score = fit.spread() * 1.5 + fit.water() * 0.6
                             + Math.abs(fit.level() - townGroundY) * 0.8 + Math.hypot(x - cx, z - cz) * 0.12
                             + Math.max(0, out) * 0.3;
-                    if (best == null || score < best.score) {
-                        best = new Candidate(new Spot(x, fit.level() + 1, z, turns), score);
-                    }
+                    places.add(new Candidate(new Spot(x, fit.level() + 1, z, turns), score));
                 }
             }
         }
-        return best;
+        places.sort(Comparator.comparingDouble(Candidate::score)); // stable, so ties go to the first one
+        return places;
+    }
+
+    /** The best place that still leaves every one of the {@code later} works a place, or simply the best one. */
+    private static Candidate considerate(Lot lot, List<Candidate> places, Map<Lot, List<Candidate>> later) {
+        for (Candidate place : places) {
+            Rect room = lot.rect(place.spot).grow(BIG_LOT_PAD + ObraPlanner.STREET);
+            if (later.entrySet().stream().allMatch(e -> e.getValue().stream().anyMatch(c -> !ObraPlanner.touch(room,
+                    e.getKey().rect(c.spot).grow(e.getKey().standing() ? 0 : 1))))) {
+                return place;
+            }
+        }
+        return places.isEmpty() ? null : places.get(0);
     }
 
     private static boolean blockedBigLot(ObraTerrain land, Lot lot, Rect r, Set<Long> yielding, Set<Long> fence) {

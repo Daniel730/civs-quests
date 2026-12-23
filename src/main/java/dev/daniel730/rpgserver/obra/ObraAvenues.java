@@ -41,6 +41,12 @@ final class ObraAvenues {
 
     /** Columns to keep free. {@code soft}: buildings that may make way when there is no good way round them. */
     static Set<Long> plan(ObraTerrain land, Collection<Gate> gates, Point middle, Collection<Rect> soft) {
+        return plan(land, gates, middle, soft, new HashSet<>());
+    }
+
+    /** {@code lost} gets the gates from which nobody can walk to the middle. */
+    static Set<Long> plan(ObraTerrain land, Collection<Gate> gates, Point middle, Collection<Rect> soft,
+                          Set<Gate> lost) {
         int n = land.size;
         double[] weight = new double[n * n];
         for (int i = 0; i < n * n; i++) {
@@ -67,7 +73,11 @@ final class ObraAvenues {
         for (Gate gate : gates.stream().sorted(Comparator.comparingInt((Gate g) -> Math.abs(g.at.x() - middle.x())
                 + Math.abs(g.at.z() - middle.z()))).toList()) {
             add(land, out, gate.square());
-            for (int i : way(land, weight, net, gate)) {
+            List<Integer> way = way(land, weight, net, gate);
+            if (way.isEmpty()) {
+                lost.add(gate);
+            }
+            for (int i : way) {
                 net.add(i);
                 int x = land.x0 + i / n;
                 int z = land.z0 + i % n;

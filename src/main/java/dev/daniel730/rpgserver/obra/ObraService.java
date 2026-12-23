@@ -59,6 +59,8 @@ import java.util.stream.IntStream;
 public final class ObraService {
 
     static final String MASTER = "mestre";
+    /** Higher than this above a work hangs only the border of the town. */
+    private static final int REACH = 48;
     private static final long PREVIEW_TICKS = 20L * 20;
     private static final int SUGGESTIONS = 3;
     /** Swapping blocks goes faster than building. */
@@ -953,6 +955,10 @@ public final class ObraService {
         int cz = town.center().getBlockZ();
         ObraTerrain.scan(plugin, world(), cx, cz, radius, referenceY, terrain -> {
             if (terrain != null) {
+                if (!wall) {
+                    designer.mover().clearScrap(world(), terrain, cx, cz, Math.min(radius, town.radius()),
+                            new HashSet<>());
+                }
                 plugin.getCivsHook().regionRects(world()).forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
                 try {
                     takeWorks(town.name(), except == null ? Set.of() : Set.of(except), terrain,
@@ -1294,6 +1300,7 @@ public final class ObraService {
             if (work.done == 0 && !obra.wall()) {
                 try {
                     pickUp(player.getUniqueId(), rect(work), work.y);
+                    clear(player.getUniqueId(), rect(work), work.y);
                 } catch (IOException e) {
                     plugin.getLogger().warning("Obra " + work.id + ": " + e.getMessage());
                 }
@@ -1310,9 +1317,9 @@ public final class ObraService {
         List<ItemStack> found = new ArrayList<>();
         for (int x = r.minX(); x <= r.maxX(); x++) {
             for (int z = r.minZ(); z <= r.maxZ(); z++) {
-                for (int y = world().getHighestBlockYAt(x, z); y >= ground - ObraTerraform.MAX_SPREAD; y--) {
+                for (int y = Math.min(ground + REACH, world().getHighestBlockYAt(x, z)); y >= ground - ObraTerraform.MAX_SPREAD; y--) {
                     Block block = world().getBlockAt(x, y, z);
-                    if (ObraItems.loose(block.getType()) || ObraItems.light(block.getType())) {
+                    if (ObraItems.loose(block.getType())) {
                         found.add(new ItemStack(block.getType()));
                         block.setType(Material.AIR, false);
                     } else if (block.getType().isOccluding()) {
@@ -1324,6 +1331,30 @@ public final class ObraService {
         if (!found.isEmpty()) {
             designer.give(player, found);
         }
+    }
+
+    /** Rubble that the master counted as free ground when it chose the place: it goes to whoever ordered the work. */
+    private void clear(UUID player, ObraShape.Rect r, int ground) {
+        int top = ground;
+        for (int x = r.minX(); x <= r.maxX(); x++) {
+            for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                top = Math.max(top, Math.min(ground + REACH, world().getHighestBlockYAt(x, z)));
+            }
+        }
+        ObraSiteJudge.Report site = ObraSiteJudge.judge(r, ground - ObraTerraform.MAX_SPREAD, top,
+                designer.mover().lookup(world()));
+        if (site.verdict() != ObraSiteJudge.Verdict.CLEAR_SCRAP) {
+            return;
+        }
+        List<ItemStack> found = new ArrayList<>();
+        for (ObraGrid.Pos p : site.scrap()) {
+            Block block = world().getBlockAt(p.x(), p.y(), p.z());
+            if (block.getType().isItem()) {
+                found.add(new ItemStack(block.getType()));
+            }
+            block.setType(Material.AIR, false);
+        }
+        designer.give(player, found);
     }
 
     /** Completes the open stage without deliveries (admin). */

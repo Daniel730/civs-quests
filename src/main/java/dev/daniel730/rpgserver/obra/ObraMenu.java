@@ -300,13 +300,12 @@ final class ObraMenu {
                 "§7com baús, camas e moradores."));
         p.again().forEach(w -> lore.add("§a✔ §f" + service.obra(w.work().id).name()
                 + "§7 fechada, com portões no chão"));
-        p.works().forEach((id, at) -> lore.add("§a✔ §f" + service.obra(id).name() + "§7 sai do muro e vai para "
+        p.works().forEach((id, at) -> lore.add("§a✔ §f" + service.obra(id).name() + "§7 muda para "
                 + at.x() + ", " + at.z()));
         p.stuck().forEach(id -> lore.add("§c✖ §7Não há outro lugar para §f" + service.obra(id).name()));
         p.kinds(true).forEach(kind -> lore.add("§a✔ §7Lugar para §f" + service.kind(kind).one() + "§7 em "
                 + p.plan().lots().get(kind).x() + ", " + p.plan().lots().get(kind).z()));
-        p.kinds(false).forEach(k ->
-                lore.add("§c✖ §7Não coube " + service.kind(k).one()));
+        p.kinds(false).forEach(k -> lore.add("§c✖ §7Não coube " + service.kind(k).one()));
         if (p.master() != null) {
             lore.add("§3Terraços: §f" + p.master().terraces().size() + " platôs");
             p.master().districts().forEach(d -> lore.add(d.kind().color() + d.kind().label() + ": §f"
