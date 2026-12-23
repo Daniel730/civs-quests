@@ -69,6 +69,10 @@ commands:
     description: Baús da vila que se arrumam sozinhos
     usage: /baus [ligar|desligar|agora|privado|casa]
     aliases: [armazem]
+  pegar:
+    description: Pega itens do armazém da vila direto para a mochila
+    usage: /pegar [item] [quantidade|tudo]
+    aliases: [get, retirar]
 
 permissions:
   rpg.admin:

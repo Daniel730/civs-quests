@@ -405,6 +405,9 @@ public final class PlayerHubGui {
         placeCommandAction(holder, content, 38, Material.BARREL,
                 "<gold><bold>Organizar Baús (/baus)</bold></gold>",
                 "<gray>Separa e organiza os baús da vila automaticamente.</gray>", "baus");
+        placeCommandAction(holder, content, 39, Material.CHEST_MINECART,
+                "<gold><bold>Pegar do Armazém (/pegar)</bold></gold>",
+                "<gray>Traz itens do armazém da vila direto para a mochila.</gray>", "pegar");
         if (civs) {
             placeCivsMenuAction(holder, content, 40, Material.MAP, "<aqua><bold>Minhas Plantas (/plantas)</bold></aqua>",
                     "<gray>Guarda suas plantas sem ocupar o inventário.</gray>", "blueprints");

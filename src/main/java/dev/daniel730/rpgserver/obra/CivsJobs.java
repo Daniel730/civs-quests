@@ -35,6 +35,8 @@ final class CivsJobs {
         boolean reform;        // same Civs building with another look: nothing to register
         boolean terraform;
         boolean autoPath;
+        /** Built by hand and only on record so that the master can carry it: nothing in it was paid for here. */
+        boolean hand;
         String style;
         String look;
         String color;
@@ -123,14 +125,20 @@ final class CivsJobs {
     }
 
     /** One building of a plan that still has to go to {@code x}, {@code z}. */
-    record Next(String job, int x, int z, int turns) {
+    record Next(String job, int x, int y, int z, int turns) {
+        /** At the height of the ground there. */
+        Next(String job, int x, int z, int turns) {
+            this(job, x, CivsMover.ANY, z, turns);
+        }
+
         private static Next parse(String text) {
             String[] p = text.split(";");
-            return new Next(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]));
+            return new Next(p[0], Integer.parseInt(p[1]), p.length < 5 ? CivsMover.ANY : Integer.parseInt(p[4]),
+                    Integer.parseInt(p[2]), Integer.parseInt(p[3]));
         }
 
         private String text() {
-            return String.join(";", job, "" + x, "" + z, "" + turns);
+            return String.join(";", job, "" + x, "" + z, "" + turns) + (y == CivsMover.ANY ? "" : ";" + y);
         }
     }
 
@@ -305,6 +313,7 @@ final class CivsJobs {
         job.reform = s.getBoolean("reform");
         job.terraform = s.getBoolean("terraform");
         job.autoPath = s.getBoolean("auto-path");
+        job.hand = s.getBoolean("hand");
         job.style = s.getString("style");
         job.look = s.getString("look");
         job.color = s.getString("color");
@@ -352,6 +361,7 @@ final class CivsJobs {
             s.set("reform", job.reform);
             s.set("terraform", job.terraform ? true : null);
             s.set("auto-path", job.autoPath ? true : null);
+            s.set("hand", job.hand ? true : null);
             s.set("style", job.style);
             s.set("look", job.look);
             s.set("color", job.color);
