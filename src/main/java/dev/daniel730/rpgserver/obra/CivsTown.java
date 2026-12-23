@@ -79,7 +79,8 @@ final class CivsTown {
         }
 
         boolean empty() {
-            return moving() == 0 && plan.lots().isEmpty() && again().isEmpty();
+            return moving() == 0 && plan.lots().isEmpty() && again().isEmpty()
+                    && (master == null || master.terraformingModel().blocks().isEmpty());
         }
 
         /** Buildings that end up somewhere else. */
@@ -868,6 +869,16 @@ final class CivsTown {
         if (proposal.tidy || !batch.trips.isEmpty()) {
             batch.oldRoads.addAll(builder.saved(ObraService.roadPrefix(town)));
         }
+        if (proposal.master != null && !proposal.master.terraformingModel().blocks().isEmpty()) {
+            String tSite = "terrace-" + town.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "_")
+                    + "-" + batch.id;
+            try {
+                builder.saveInstance(tSite, proposal.master.terraformingModel());
+                batch.terraceSite = tSite;
+            } catch (IOException e) {
+                plugin.getLogger().warning("Terraplanagem de " + town + ": " + e.getMessage());
+            }
+        }
         batch.stage = Batch.CLEARING;
         designer.save();
         go(batch);
@@ -907,6 +918,10 @@ final class CivsTown {
         state.batches.remove(batch.id);
         designer.mover().drop(state.moves.stream().filter(m -> batch.id.equals(m.batch)).toList());
         batch.oldRoads.forEach(builder::dropInstance);
+        if (batch.terraceSite != null) {
+            builder.dropInstance(batch.terraceSite);
+            builder.dropBackup(batch.terraceSite, 0);
+        }
         refit.drop(batch);
     }
 
@@ -937,8 +952,9 @@ final class CivsTown {
                 if (!batch.trips.isEmpty()) {
                     tell(batch, "§6⚒ Desmontando " + names(batch) + " para montar no lugar certo...");
                 }
-                refit.take(batch, false, () -> stage(batch, Batch.MOVING));
+                refit.take(batch, false, () -> stage(batch, Batch.TERRAFORMING));
             }
+            case Batch.TERRAFORMING -> terraformTerraces(batch, world);
             case Batch.MOVING -> next(batch, new ArrayList<>(), batch.todo.size());
             case Batch.RAISING -> {
                 clear(batch, world);
@@ -951,6 +967,7 @@ final class CivsTown {
             case Batch.UNDOING -> undoRoads(batch, world);
             case Batch.LOWERING -> refit.take(batch, true, () -> stage(batch, Batch.RETURNING));
             case Batch.RETURNING -> back(batch, world, new ArrayList<>());
+            case Batch.UNTERRAFORMING -> unterraformTerraces(batch, world);
             case Batch.RESTORING -> refit.raise(batch, true, () -> repave(batch, world, List.copyOf(batch.oldRoads)));
             default -> finish(batch, "§c⚒ O mestre se perdeu no meio do plano.");
         }
@@ -1071,6 +1088,59 @@ final class CivsTown {
         } catch (IOException e) {
             plugin.getLogger().warning("Caminho " + roads.get(0) + ": " + e.getMessage());
             rest.run();
+        }
+    }
+
+    /** Applies the planned district/big-work terraces before buildings move onto them. */
+    private void terraformTerraces(Batch batch, World world) {
+        if (batch.terraceSite == null) {
+            stage(batch, Batch.MOVING);
+            return;
+        }
+        try {
+            ObraModel model = builder.instance(batch.terraceSite);
+            if (model == null || model.blocks().isEmpty()) {
+                stage(batch, Batch.MOVING);
+                return;
+            }
+            tell(batch, "§6⚒ Terraplanando os platôs da vila...");
+            builder.buildPath(batch.terraceSite, model, world, perTick(), null, this::terraceFree,
+                    changed -> stage(batch, Batch.MOVING));
+        } catch (IOException | RuntimeException e) {
+            plugin.getLogger().warning("Terraplanagem de " + batch.town + ": " + e.getMessage());
+            stage(batch, Batch.MOVING);
+        }
+    }
+
+    /** Whether a terrace terraform edit may modify this block: natural or replaceable ground outside Civs regions. */
+    private boolean terraceFree(Block b) {
+        return obras.free(b) && (ObraItems.natural(b.getType()) || builder.free(b))
+                && !plugin.getCivsHook().isInRegion(b.getLocation());
+    }
+
+    /** Rolls back terrace terraforming during {@code Desfazer} after buildings returned to their old spots. */
+    private void unterraformTerraces(Batch batch, World world) {
+        if (batch.terraceSite == null) {
+            stage(batch, Batch.RESTORING);
+            return;
+        }
+        Runnable done = () -> {
+            builder.dropInstance(batch.terraceSite);
+            builder.dropBackup(batch.terraceSite, 0);
+            batch.terraceSite = null;
+            designer.save();
+            stage(batch, Batch.RESTORING);
+        };
+        try {
+            ObraModel model = builder.instance(batch.terraceSite);
+            if (model == null || !builder.undo(batch.terraceSite, model, List.of(), 0, world, perTick(), null, done)) {
+                done.run();
+            } else {
+                tell(batch, "§6⚒ Restaurando o terreno dos platôs...");
+            }
+        } catch (IOException | RuntimeException e) {
+            plugin.getLogger().warning("Restaurar terraplanagem de " + batch.town + ": " + e.getMessage());
+            done.run();
         }
     }
 
@@ -1240,8 +1310,14 @@ final class CivsTown {
         boolean undone = batch.undoing();
         batch.stage = null;
         batch.todo.clear();
-        boolean moved = !batch.trips.isEmpty() || state.moves.stream().anyMatch(m -> batch.id.equals(m.batch));
+        boolean moved = !batch.trips.isEmpty() || batch.terraceSite != null
+                || state.moves.stream().anyMatch(m -> batch.id.equals(m.batch));
         if (undone || !moved && batch.oldRoads.isEmpty() && batch.newRoads.isEmpty()) {
+            if (batch.terraceSite != null) {
+                builder.dropInstance(batch.terraceSite);
+                builder.dropBackup(batch.terraceSite, 0);
+                batch.terraceSite = null;
+            }
             state.batches.remove(batch.id);
             refit.drop(batch);
         }
@@ -1314,7 +1390,7 @@ final class CivsTown {
                 tell(batch, "§eNão voltaram: §f" + String.join("§7; §f", stayed) + "§e.");
             }
             batch.lots.forEach(kind -> obras.dropLot(batch.town, kind));
-            stage(batch, Batch.RESTORING);
+            stage(batch, Batch.UNTERRAFORMING);
             return;
         }
         if (job == null) {
