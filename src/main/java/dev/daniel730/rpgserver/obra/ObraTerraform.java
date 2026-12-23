@@ -96,6 +96,9 @@ final class ObraTerraform {
                 int dx = Math.max(0, Math.max(footprint.minX() - x, x - footprint.maxX()));
                 int dz = Math.max(0, Math.max(footprint.minZ() - z, z - footprint.maxZ()));
                 int d = Math.max(dx, dz);
+                if (!preserveCeiling && d > 0 && Math.hypot(dx, dz) > effMargin + 0.5) {
+                    continue; // rounded organic apron instead of sharp rectangular box cuts
+                }
 
                 int natSurface = terrain.surface(x, z);
                 int natFloor = terrain.floor(x, z);
@@ -128,8 +131,18 @@ final class ObraTerraform {
                     for (int y = targetY + 1; y <= top; y++) {
                         blocks.put(new Pos(x, y, z), ObraGrid.AIR);
                     }
-                    if (d > 0 && soil) { // deeper cuts show the rock that is there
-                        blocks.put(new Pos(x, targetY, z), "grass_block");
+                    if (d > 0) {
+                        if (soil) {
+                            blocks.put(new Pos(x, targetY, z), "grass_block");
+                        } else {
+                            // Deep cut margin gets textured mossy/stone retaining strata instead of a sterile flat cut.
+                            blocks.put(new Pos(x, targetY, z), wall(x, targetY, z));
+                        }
+                        if (d == effMargin && natSurface - targetY >= 2) {
+                            for (int y = targetY + 1; y < Math.min(natSurface, targetY + 3); y++) {
+                                blocks.put(new Pos(x, y, z), wall(x, y, z));
+                            }
+                        }
                     }
                     changed = true;
                 }
@@ -262,6 +275,9 @@ final class ObraTerraform {
                 int dx = Math.max(0, Math.max(footprint.minX() - x, x - footprint.maxX()));
                 int dz = Math.max(0, Math.max(footprint.minZ() - z, z - footprint.maxZ()));
                 int d = Math.max(dx, dz);
+                if (!preserveCeiling && d > 0 && Math.hypot(dx, dz) > effMargin + 0.5) {
+                    continue; // rounded organic apron instead of sharp rectangular box cuts
+                }
                 boolean changed = false;
 
                 int open = mouth(dx, dz, x, z, clearAbove);

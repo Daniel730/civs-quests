@@ -119,6 +119,7 @@ final class ObraPlanner {
     private Set<String> evicted = Set.of();
     private Set<Long> yielding = Set.of();
     private Set<Long> fence = Set.of();
+    private Set<Long> streetColumns = Set.of();
     private final Map<String, List<Site>> sites = new HashMap<>();
     private final Set<Spot> inside = new HashSet<>();
     private int origin;
@@ -167,6 +168,7 @@ final class ObraPlanner {
             }
         }
         evicted = Set.copyOf(away);
+        streetColumns = Set.copyOf(columns);
         columns.forEach(c -> land.take(ObraTerraform.columnX(c), ObraTerraform.columnZ(c), ObraTerraform.columnX(c),
                 ObraTerraform.columnZ(c)));
         return this;
@@ -342,27 +344,63 @@ final class ObraPlanner {
     private record Candidate(Spot spot, double score) {
     }
 
+    private double directionScore(Rect r, int x, int z, int level, int turns) {
+        int[] front = ObraGrid.STEP[Math.floorMod(turns, 4)];
+        int fxBase = (r.minX() + r.maxX()) / 2 + front[0] * ((r.maxX() - r.minX()) / 2);
+        int fzBase = (r.minZ() + r.maxZ()) / 2 + front[1] * ((r.maxZ() - r.minZ()) / 2);
+        double score = turns == facing(x, z) ? 0.0 : 1.5;
+        boolean facesStreet = false;
+        for (int d = 1; d <= 4; d++) {
+            int fx = fxBase + front[0] * d;
+            int fz = fzBase + front[1] * d;
+            if (streetColumns.contains(ObraTerraform.columnKey(fx, fz)) || land.road(fx, fz)) {
+                facesStreet = true;
+                break;
+            }
+        }
+        if (facesStreet) {
+            score -= 6.0;
+        }
+        int frontY = Math.max(land.surface(fxBase + front[0] * 2, fzBase + front[1] * 2),
+                land.surface(fxBase + front[0] * 3, fzBase + front[1] * 3));
+        if (frontY > level + 2) {
+            score += (frontY - level - 2) * 3.5;
+        }
+        return score;
+    }
+
     private List<Candidate> room(Lot lot, int count) {
         List<Candidate> found = new ArrayList<>();
         int step = lot.standing() ? 1 : 2; // what stands already gets every chance
         for (int x = cx - radius; x <= cx + radius; x += step) {
             for (int z = cz - radius; z <= cz + radius; z += step) {
-                int turns = facing(x, z);
-                Rect r = lot.rect(new Spot(x, 0, z, turns)).grow(lot.standing() ? 0 : 1);
-                int out = Math.max(Math.max(cx - r.minX(), r.maxX() - cx), Math.max(cz - r.minZ(), r.maxZ() - cz))
-                        - radius;
-                if (out > lot.out || kept.stream().anyMatch(k -> touch(k, r))
-                        || blocked(lot, r)) {
-                    continue;
+                Candidate bestAt = null;
+                for (int turns = 0; turns < 4; turns++) {
+                    Rect r = lot.rect(new Spot(x, 0, z, turns)).grow(lot.standing() ? 0 : 1);
+                    int out = Math.max(Math.max(cx - r.minX(), r.maxX() - cx), Math.max(cz - r.minZ(), r.maxZ() - cz))
+                            - radius;
+                    if (out > lot.out || kept.stream().anyMatch(k -> touch(k, r))
+                            || blocked(lot, r)) {
+                        continue;
+                    }
+                    ObraTerrain.Fit fit = land.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
+                    if (fit.spread() > ObraTerraform.MAX_SPREAD) {
+                        continue;
+                    }
+                    long moved = pieces.stream().filter(p -> touch(r, p.rect(p.at))).count();
+                    double score = fit.spread() * 2 + fit.water() * 0.6
+                            + earth(r, fit.level()) * 3 + moved * 1.5
+                            + (reached(r, turns, fit.level()) ? 0 : CUT_OFF)
+                            + Math.max(0, out) * 0.35 + Math.abs(fit.level() + 1 - height) * 0.7
+                            + Math.hypot(cx - x, cz - z) * 0.1
+                            + directionScore(r, x, z, fit.level(), turns);
+                    if (bestAt == null || score < bestAt.score) {
+                        bestAt = new Candidate(new Spot(x, fit.level() + 1, z, turns), score);
+                    }
                 }
-                ObraTerrain.Fit fit = land.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
-                if (fit.spread() > ObraTerraform.MAX_SPREAD) {
-                    continue;
+                if (bestAt != null) {
+                    found.add(bestAt);
                 }
-                long moved = pieces.stream().filter(p -> touch(r, p.rect(p.at))).count();
-                found.add(new Candidate(new Spot(x, fit.level() + 1, z, turns), fit.spread() * 2 + fit.water() * 0.6
-                        + earth(r, fit.level()) * 3 + moved * 1.5 + (reached(r, turns, fit.level()) ? 0 : CUT_OFF) + Math.max(0, out) * 0.35 + Math.abs(fit.level() + 1 - height) * 0.7
-                        + Math.hypot(cx - x, cz - z) * 0.1));
             }
         }
         found.sort(Comparator.comparingDouble(Candidate::score));
@@ -499,7 +537,7 @@ final class ObraPlanner {
                 double earth = earth(r, fit.level());
                 Site best = null;
                 for (int turns = 0; turns < 4; turns++) {
-                    double turned = turns == facing(x, z) ? 0 : 2;
+                    double turned = directionScore(r, x, z, fit.level(), turns);
                     boolean low = hollow(fit.level() + 1);
                     if (free && fit.spread() <= (low ? ObraTerraform.MAX_SPREAD : SLOPE) && earth <= (low ? CARVED : WOUND)) {
                         best = better(best, new Spot(x, fit.level() + 1, z, turns), turned
@@ -512,7 +550,8 @@ final class ObraPlanner {
                     if (floor != null) {
                         Spot spot = new Spot(x, floor + 1, z, turns);
                         Site before = best;
-                        best = better(best, spot, 3 + turned + (reached(r, turns, floor) ? 0 : OPENING) + climb(floor + 1));
+                        best = better(best, spot, 3 + directionScore(r, x, z, floor, turns)
+                                + (reached(r, turns, floor) ? 0 : OPENING) + climb(floor + 1));
                         if (best != before) {
                             inside.add(spot);
                         }
@@ -719,10 +758,35 @@ final class ObraPlanner {
         }
         at.forEach((p, c) -> { // smaller ones come forward to the street
             int back = c.spot.turns() == 2 ? HALF - p.radius : p.radius - HALF;
-            Spot spot = new Spot(c.spot.x(), c.spot.y(), c.spot.z() + back, c.spot.turns());
+            int turns = c.spot.turns();
+            int sx = c.spot.x();
+            int sz = c.spot.z() + back;
+            if (!streetColumns.isEmpty()) {
+                Rect r = square(new Spot(sx, c.spot.y(), sz, turns), p.radius);
+                if (!facesStreet(r, turns)) {
+                    if (facesStreet(r, 1)) {
+                        turns = 1;
+                    } else if (facesStreet(r, 3)) {
+                        turns = 3;
+                    }
+                }
+            }
+            Spot spot = new Spot(sx, c.spot.y(), sz, turns);
             out.put(p, spot);
             kept.add(p.rect(spot).grow(1));
         });
+    }
+
+    private boolean facesStreet(Rect r, int turns) {
+        int[] front = ObraGrid.STEP[Math.floorMod(turns, 4)];
+        int fxBase = (r.minX() + r.maxX()) / 2 + front[0] * ((r.maxX() - r.minX()) / 2);
+        int fzBase = (r.minZ() + r.maxZ()) / 2 + front[1] * ((r.maxZ() - r.minZ()) / 2);
+        for (int d = 1; d <= 4; d++) {
+            if (streetColumns.contains(ObraTerraform.columnKey(fxBase + front[0] * d, fzBase + front[1] * d))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private double cost(Piece p, Cell c, Map<String, double[]> middle) {
