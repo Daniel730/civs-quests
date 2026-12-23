@@ -52,6 +52,10 @@ commands:
     description: Trilha no chão até um lugar, só para você
     usage: /rastrear <x> <y|~> <z> [nome] | parar
     aliases: [track, guiar]
+  plantas:
+    description: Suas plantas do Civs, guardadas fora do inventário
+    usage: /plantas [guardar]
+    aliases: [planta]
   baus:
     description: Baús da vila que se arrumam sozinhos
     usage: /baus [ligar|desligar|agora|privado|casa]

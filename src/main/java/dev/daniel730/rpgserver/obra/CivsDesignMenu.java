@@ -37,22 +37,23 @@ final class CivsDesignMenu {
         this.designer = designer;
     }
 
-    /** Blueprints the player carries. */
+    /** Blueprints the player carries or has in their Civs store. */
     void openItems(Player player) {
         Holder holder = create("Construções prontas do Civs", 54);
         holder.getInventory().setItem(4, item(Material.WRITABLE_BOOK, "§6Construções prontas", List.of(
-                "§7Traga a planta de uma construção do Civs,", "§7escolha o visual e o lugar, e o mestre constrói.",
+                "§7Compre a planta de uma construção do Civs,", "§7escolha o visual e o lugar, e o mestre constrói.",
+                "§7Vale a que está com você ou em /plantas.",
                 "§7Custa os blocos que o Civs pede, e o que", "§7faltar dá para pagar em moedas.",
                 "§8Construir à mão continua igual.")));
         int slot = 9;
-        for (Blueprint b : designer.carried(player).stream().limit(36).toList()) {
+        for (Blueprint b : designer.available(player).stream().limit(36).toList()) {
             button(holder, slot++, item(b.icon(), "§e" + b.name(), List.of("§7" + size(b.radius()),
                     b.onlyReplaces() ? "§bToma o lugar de uma construção que já existe" : "§8Clique para desenhar")),
                     shift -> openBlueprint(player, b));
         }
         if (slot == 9) {
-            button(holder, 22, item(Material.BARRIER, "§eNenhuma planta no inventário", List.of(
-                    "§7Compre uma construção no menu do Civs", "§7e volte aqui com ela.", "§8Clique para abrir o Civs")),
+            button(holder, 22, item(Material.BARRIER, "§eVocê não tem plantas", List.of(
+                    "§7Compre uma construção no menu do Civs", "§7e volte aqui.", "§8Clique para abrir o Civs")),
                     shift -> plugin.getCivsHook().openMainMenu(player));
         }
         button(holder, 48, item(Material.BRICKS, "§bMinhas construções", List.of(
@@ -60,6 +61,9 @@ final class CivsDesignMenu {
                 shift -> openStanding(player));
         button(holder, 50, item(Material.EMERALD, "§aComprar plantas no Civs", List.of()),
                 shift -> plugin.getCivsHook().openMainMenu(player));
+        button(holder, 46, item(Material.MAP, "§eMinhas plantas", List.of(
+                "§7Depósito só seu, que abre de qualquer lugar.")), shift ->
+                        plugin.getCivsHook().openMenu(player, "blueprints"));
         if (designer.crate(player) > 0) {
             button(holder, 53, item(Material.CHEST, "§eGuardado para você", List.of(
                     "§7" + designer.crate(player) + " itens que não couberam", "§8Clique para receber")), shift -> {
@@ -335,12 +339,12 @@ final class CivsDesignMenu {
                     "§7blocos, cor e planta.")), shift ->
                             designer.replace(player, s.building(), b, draft -> openDesign(player, draft)));
         }
-        Blueprint next = s.building() == null ? null : designer.carried(player).stream().filter(c ->
+        Blueprint next = s.building() == null ? null : designer.available(player).stream().filter(c ->
                 !c.replaces().isEmpty() && designer.standing(player, c.replaces()).stream().anyMatch(o ->
                         o.building().at().equals(s.building().at()))).findFirst().orElse(null);
         if (next != null) {
             button(holder, 12, item(next.icon(), "§6Evoluir para " + next.name(), List.of(
-                    "§7Usa a planta que está no seu inventário.")), shift ->
+                    "§7Usa a planta que você já tem.")), shift ->
                             designer.replace(player, s.building(), next, draft -> openDesign(player, draft)));
         }
         if (s.job() != null && (s.building() != null || designer.small(s.job()) != null)) {

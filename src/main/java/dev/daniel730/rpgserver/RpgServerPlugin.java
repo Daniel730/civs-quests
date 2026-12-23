@@ -1,5 +1,6 @@
 package dev.daniel730.rpgserver;
 
+import dev.daniel730.rpgserver.command.BlueprintsCommand;
 import dev.daniel730.rpgserver.command.RpgCommand;
 import dev.daniel730.rpgserver.config.PluginConfig;
 import dev.daniel730.rpgserver.food.FoodService;
@@ -247,6 +248,12 @@ public final class RpgServerPlugin extends JavaPlugin {
         waypointTrackerService.start();
         villageStorageService = new VillageStorageService(this);
         getServer().getPluginManager().registerEvents(villageStorageService, this);
+        if (getCommand("plantas") != null) {
+            BlueprintsCommand blueprintsCommand = new BlueprintsCommand(this);
+            getCommand("plantas").setExecutor(blueprintsCommand);
+            getCommand("plantas").setTabCompleter(blueprintsCommand);
+        }
+
         if (getCommand("baus") != null) {
             StorageCommand storageCommand = new StorageCommand(villageStorageService);
             getCommand("baus").setExecutor(storageCommand);
