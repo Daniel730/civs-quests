@@ -984,6 +984,10 @@ public final class CivsDesigner {
             player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.1f);
             player.sendMessage(Component.text("§7Mudou de ideia? §b§n[Desmontar]§7 devolve tudo.").clickEvent(
                     ClickEvent.runCommand("/obra desmontar " + job.id)));
+            if (!"@poste".equalsIgnoreCase(job.type)) {
+                obras.cinematic().play(player, new Location(Bukkit.getWorld(job.world), job.x + 0.5, job.y, job.z + 0.5),
+                        Math.max(5, job.radius), job.turns, job.name, "§fConstrução concluída!", 80, 80.0);
+            }
         }
         obras.smallChanged(job.town, true);
         if (job.autoPath && !"@poste".equalsIgnoreCase(job.type)) {
@@ -1123,6 +1127,10 @@ public final class CivsDesigner {
         player.sendMessage(Component.text("§a⚒ " + job.name + " está de pé! §7Quebrar os blocos dela à mão não dá"
                 + " material: para tirar e receber tudo de volta, use §b§n[Desmontar]").clickEvent(
                 ClickEvent.runCommand("/obra desmontar " + job.id)));
+        if (!"@poste".equalsIgnoreCase(job.type)) {
+            obras.cinematic().play(player, mark, Math.max(5, job.radius), job.turns, job.name,
+                    "§fConstrução concluída!", 80, 80.0);
+        }
         String town = civs().townNameAt(mark);
         if (another && town != null) {
             obras.smallChanged(town, true);

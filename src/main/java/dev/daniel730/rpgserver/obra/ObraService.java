@@ -73,6 +73,7 @@ public final class ObraService {
     private final ObraArena arena;
     private final ObraWatch watch;
     private final ObraDragon dragon;
+    private final ObraCinematic cinematic;
     /** Makes the little buildings. */
     private CivsDesigner designer;
     private YamlConfiguration config = new YamlConfiguration();
@@ -100,6 +101,11 @@ public final class ObraService {
         this.arena = new ObraArena(plugin, this);
         this.watch = new ObraWatch(plugin, this);
         this.dragon = new ObraDragon(plugin, this);
+        this.cinematic = new ObraCinematic(plugin, placement);
+    }
+
+    ObraCinematic cinematic() {
+        return cinematic;
     }
 
     void use(CivsDesigner designer) {
@@ -108,7 +114,7 @@ public final class ObraService {
 
     /** Everything that listens to the game on behalf of the finished buildings. */
     public List<Listener> listeners() {
-        return List.of(arena, watch, dragon);
+        return List.of(arena, watch, dragon, cinematic);
     }
 
     public void start() {
@@ -147,6 +153,7 @@ public final class ObraService {
     }
 
     public void stop() {
+        cinematic.stop();
         placement.stop();
         watch.stop();
         arena.stop();
@@ -1479,6 +1486,22 @@ public final class ObraService {
         if (level > 0) {
             Bukkit.broadcast(Component.text("§6⚒ " + obra.name() + " §7(" + work.town + ")§f: §e★ nível " + level
                     + (news.isEmpty() ? "" : "§f. " + news + ".")));
+            TownSnapshot townSnap = obra.fixedTown() != null ? town(work.town) : null;
+            Location cineCenter = townSnap != null ? townSnap.center()
+                    : new Location(world(), work.x + 0.5, work.y, work.z + 0.5);
+            int cineRadius = 12;
+            if (obra.wall()) {
+                cineRadius = Math.min(28, wallRadius(obra));
+            } else if (obra.fixedTown() == null) {
+                try {
+                    ObraShape shape = ObraShape.of(builder.model(obra.model()));
+                    int span = Math.max(shape.maxX() - shape.minX(), shape.maxZ() - shape.minZ());
+                    cineRadius = Math.max(8, Math.min(28, span / 2));
+                } catch (IOException ignored) {
+                    cineRadius = 12;
+                }
+            }
+            cinematic.playNearby(cineCenter, cineRadius, work.turns, obra.name(), subtitle, 110, 96.0);
         }
         ensureNpcs();
         if (level == 1) {

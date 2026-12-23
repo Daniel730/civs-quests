@@ -1254,6 +1254,14 @@ final class CivsTown {
                 player.sendMessage(Component.text("§7Não gostou? §b§n[Desfazer]§7 põe tudo de volta.").clickEvent(
                         ClickEvent.runCommand("/obra reorganizar desfazer")));
             }
+            if (!undone && !batch.roadsOnly && moved) {
+                TownSnapshot town = obras.town(batch.town);
+                if (town != null) {
+                    obras.cinematic().play(player, town.center(),
+                            Math.min(28, Math.max(12, town.radius() / 3)), 0, batch.town,
+                            "§fVila reorganizada!", 110, 120.0);
+                }
+            }
         }
     }
 
