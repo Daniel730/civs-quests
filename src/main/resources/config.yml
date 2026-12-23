@@ -40,6 +40,10 @@ light-mode:
   view-distance: 5      # chunks que esse jogador recebe
   entity-distance: 32   # blocos a partir dos quais NPCs, letreiros e decoração somem para ele
 
+# Animações de quem está sentado (GSit): pular troca, /sentar escolhe. Sem este bloco ficam ligadas.
+seat-animations:
+  enabled: true
+
 world-life:
   enabled: true
   reforestation:

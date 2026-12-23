@@ -59,6 +59,7 @@ import dev.daniel730.rpgserver.obra.CivsDesignerListener;
 import dev.daniel730.rpgserver.obra.ObraListener;
 import dev.daniel730.rpgserver.obra.ObraPlacement;
 import dev.daniel730.rpgserver.obra.ObraService;
+import dev.daniel730.rpgserver.seat.SeatAnimationService;
 import dev.daniel730.rpgserver.storage.StorageCommand;
 import dev.daniel730.rpgserver.storage.VillageCrafting;
 import dev.daniel730.rpgserver.storage.VillageStorageService;
@@ -114,6 +115,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private ReforestationService reforestationService;
     private PvpToggleService pvpToggleService;
     private LightModeService lightModeService;
+    private SeatAnimationService seatAnimationService;
     private TavernMusicService tavernMusicService;
     private WaypointTrackerService waypointTrackerService;
     private VillageStorageService villageStorageService;
@@ -231,6 +233,13 @@ public final class RpgServerPlugin extends JavaPlugin {
             getCommand("leve").setTabCompleter(lightModeService);
         }
         lightModeService.start();
+        seatAnimationService = new SeatAnimationService(this);
+        getServer().getPluginManager().registerEvents(seatAnimationService, this);
+        if (getCommand("sentar") != null) {
+            getCommand("sentar").setExecutor(seatAnimationService);
+            getCommand("sentar").setTabCompleter(seatAnimationService);
+        }
+        seatAnimationService.start();
         tavernMusicService = new TavernMusicService(this);
         getServer().getPluginManager().registerEvents(tavernMusicService, this);
         if (getCommand("musica") != null) {
@@ -356,6 +365,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         if (lightModeService != null) {
             lightModeService.stop();
         }
+        if (seatAnimationService != null) {
+            seatAnimationService.stop();
+        }
         if (tavernMusicService != null) {
             tavernMusicService.stop();
         }
@@ -457,6 +469,9 @@ public final class RpgServerPlugin extends JavaPlugin {
             lightModeService.start();
             if (tavernMusicService != null) {
                 tavernMusicService.start();
+            }
+            if (seatAnimationService != null) {
+                seatAnimationService.start();
             }
             villageStorageService.start();
             newcomerService.start();
