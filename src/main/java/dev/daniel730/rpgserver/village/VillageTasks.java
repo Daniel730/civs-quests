@@ -4,6 +4,7 @@ import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.gui.PlayerHubHolder.HubClick;
 import dev.daniel730.rpgserver.hook.CivsHook;
 import dev.daniel730.rpgserver.obra.ObraService;
+import dev.daniel730.rpgserver.world.WildVillageService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -41,6 +42,14 @@ public final class VillageTasks {
             out.add(new VillageTask(VillageTask.Kind.CRATE, Material.CHEST, "Caixa do Mestre",
                     List.of(gray(crate + (crate == 1 ? " item guardado" : " itens guardados") + " para você.")),
                     HubClick.command("obra caixa"), "receber", null));
+        }
+        WildVillageService wild = plugin.getWildVillageService();
+        if (wild != null) {
+            wild.notices(player).forEach(notice -> out.add(new VillageTask(VillageTask.Kind.TOWN,
+                    notice.attacked() ? Material.IRON_SWORD : Material.GOLD_INGOT,
+                    notice.name() + (notice.attacked() ? ": invasão" : ": tributo"),
+                    List.of(gray(notice.attacked() ? "Outra vila quer tomar a sua vassala. Vá defendê-la."
+                            : notice.coins() + " moedas esperam por você no sino.")), null, null, notice.at())));
         }
         out.sort(VillageTask.order(player.getLocation()));
         return List.copyOf(out);

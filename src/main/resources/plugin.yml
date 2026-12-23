@@ -33,8 +33,8 @@ commands:
     usage: /leve [on|off|status]
     aliases: [lite]
   mundo:
-    description: Estação, eventos ativos e vilas abandonadas
-    usage: /mundo [evento <tipo>|estacao <nome>]
+    description: Estação, eventos ativos e vilas do mundo
+    usage: /mundo [vilas|desafiar|tributo|evento <tipo>|estacao <nome>]
     aliases: [world, eventos]
   comida:
     description: Comidas ativas e receitas da cozinha da vila
