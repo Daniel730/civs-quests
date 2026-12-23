@@ -12,6 +12,7 @@ import org.bukkit.World;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
@@ -75,8 +76,9 @@ final class ObraTerrain {
         }
         int bottom = world.getMinHeight();
         Material ring = plugin.getCivsHook().townRing();
+        Set<Long> steps = plugin.getObraService() == null ? Set.of() : plugin.getObraService().builder().steps();
         CompletableFuture.allOf(parts.toArray(CompletableFuture[]::new))
-                .thenRunAsync(() -> parts.forEach(p -> t.read(p.join(), bottom, ring, referenceY)))
+                .thenRunAsync(() -> parts.forEach(p -> t.read(p.join(), bottom, ring, referenceY, steps)))
                 .whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (error != null) {
                         plugin.getLogger().warning("Terreno não pôde ser lido: " + error.getMessage());
@@ -85,7 +87,8 @@ final class ObraTerrain {
                 }));
     }
 
-    private void read(ChunkSnapshot chunk, int bottom, Material ring, Integer refY) {
+    /** {@code steps}: stairs of the master's roads, which are part of the ground. */
+    private void read(ChunkSnapshot chunk, int bottom, Material ring, Integer refY, Set<Long> steps) {
         for (int i = 0; i < 16; i++) {
             for (int j = 0; j < 16; j++) {
                 int x = chunk.getX() * 16 + i;
@@ -106,7 +109,10 @@ final class ObraTerrain {
                         continue;
                     }
                 }
-                Seen seen = look(h -> chunk.getBlockType(column, h, row), bottom, highest, ring);
+                Seen seen = look(h -> {
+                    Material m = chunk.getBlockType(column, h, row);
+                    return ObraPather.step(m) && steps.contains(ObraBuilder.key(x, h, z)) ? Material.AIR : m;
+                }, bottom, highest, ring);
                 set(x, z, seen.floor, seen.surface, seen.built);
                 paved[at(x, z)] = seen.paved;
                 setRail(x, z, seen.rail);
@@ -152,7 +158,7 @@ final class ObraTerrain {
         return new Seen(y, Math.max(y, water), built, false, rails > 0 && rails <= RAIL && water == Integer.MIN_VALUE);
     }
 
-    private static boolean rail(Material m) {
+    static boolean rail(Material m) {
         String name = m.name();
         return name.endsWith("_FENCE") || name.endsWith("_FENCE_GATE") || name.endsWith("TORCH")
                 || name.endsWith("LANTERN") && m != Material.SEA_LANTERN;
@@ -295,6 +301,12 @@ final class ObraTerrain {
 
     boolean water(int x, int z) {
         return surface(x, z) > floor(x, z) && !overhead(x, z);
+    }
+
+    void setPaved(int x, int z) {
+        if (inside(x, z)) {
+            paved[at(x, z)] = true;
+        }
     }
 
     void setRoad(int x, int z, boolean isRoad) {

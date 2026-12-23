@@ -1,0 +1,143 @@
+package dev.daniel730.rpgserver.obra;
+
+import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
+import dev.daniel730.rpgserver.obra.ObraPather.Point;
+import org.bukkit.Material;
+import org.junit.Test;
+
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+/** Old paving leaves the ground, and the roads that replace it are walked without jumping. */
+public class ObraPavingTest {
+
+    private final ObraTerrain land = new ObraTerrain(-20, -20, 41);
+    private final Map<Pos, Material> world = new HashMap<>();
+
+    public ObraPavingTest() {
+        for (int x = -20; x <= 20; x++) {
+            for (int z = -20; z <= 20; z++) {
+                land.set(x, z, 64, 64, false);
+            }
+        }
+    }
+
+    private Material at(int x, int y, int z) {
+        return world.getOrDefault(new Pos(x, y, z), y > 64 ? Material.AIR : y == 64 ? Material.GRASS_BLOCK
+                : Material.DIRT);
+    }
+
+    private void lay(int x, int y, int z, Material m) {
+        world.put(new Pos(x, y, z), m);
+        land.set(x, z, y, y, true);
+        land.setPaved(x, z);
+    }
+
+    private Map<Pos, String> lift(Set<Long> roads) {
+        return ObraPaving.blocks(ObraPaving.lift(land, this::at), roads, true);
+    }
+
+    @Test
+    public void slabsAndLooseStonesGoAndTheGrassIsWhole() {
+        lay(0, 65, 0, Material.COBBLESTONE_SLAB);  // on the grass
+        lay(3, 65, 0, Material.COBBLESTONE);       // a block to trip over
+        lay(6, 64, 0, Material.COBBLESTONE);       // level with the ground
+        Map<Pos, String> gone = lift(Set.of());
+        assertEquals(ObraGrid.AIR, gone.get(new Pos(0, 65, 0)));
+        assertEquals(ObraGrid.AIR, gone.get(new Pos(3, 65, 0)));
+        assertEquals("grass_block", gone.get(new Pos(6, 64, 0)));
+        for (int x : new int[]{0, 3, 6}) {
+            assertEquals(64, land.surface(x, 0));
+            assertFalse(land.taken(x, 0));
+        }
+    }
+
+    @Test
+    public void gravelBetweenTheStonesGoesButNotTheOneFarAway() {
+        lay(0, 64, 0, Material.COBBLESTONE);
+        world.put(new Pos(1, 64, 0), Material.GRAVEL);
+        world.put(new Pos(12, 64, 0), Material.GRAVEL);
+        Map<Pos, String> gone = lift(Set.of());
+        assertEquals("grass_block", gone.get(new Pos(1, 64, 0)));
+        assertFalse(gone.containsKey(new Pos(12, 64, 0)));
+    }
+
+    @Test
+    public void wallsOtherFloorsAndBuildingsStay() {
+        for (int y = 65; y <= 67; y++) {
+            lay(0, y, 0, Material.COBBLESTONE);
+        }
+        lay(5, 65, 0, Material.OAK_SLAB);
+        lay(9, 64, 0, Material.COBBLESTONE);
+        land.take(9, 0, 9, 0);
+        assertTrue(lift(Set.of()).isEmpty());
+        assertTrue(land.taken(0, 0) && land.taken(5, 0) && land.taken(9, 0));
+    }
+
+    @Test
+    public void stepsUpASlopeStayUnlessARoadComesBy() {
+        for (int z = -20; z <= 20; z++) {
+            land.set(1, z, 65, 65, false);
+            world.put(new Pos(1, 65, z), Material.GRASS_BLOCK);
+        }
+        lay(0, 65, 0, Material.COBBLESTONE_STAIRS);
+        List<ObraPaving.Piece> pieces = ObraPaving.lift(land, this::at);
+        assertTrue(ObraPaving.blocks(pieces, Set.of(), true).isEmpty());
+        assertEquals(ObraGrid.AIR, ObraPaving.blocks(pieces, Set.of(ObraTerraform.columnKey(0, 3)), true)
+                .get(new Pos(0, 65, 0)));
+    }
+
+    @Test
+    public void aSingleNewRoadLeavesPavingElsewhere() {
+        lay(0, 65, 0, Material.COBBLESTONE_SLAB);
+        lay(12, 65, 0, Material.COBBLESTONE_SLAB);
+        Map<Pos, String> gone = ObraPaving.blocks(ObraPaving.lift(land, this::at),
+                Set.of(ObraTerraform.columnKey(1, 0)), false);
+        assertEquals(Set.of(new Pos(0, 65, 0)), gone.keySet());
+    }
+
+    @Test
+    public void bumpsAndDipsOfARoadAreLevelled() {
+        assertArrayEquals(new int[]{64, 64, 64, 64, 64, 64, 64, 64, 64, 64}, ObraPather.even(
+                new int[]{64, 64, 65, 65, 64, 64, 63, 64, 64, 64}, i -> i == 0 || i == 9));
+        int[] slope = {64, 65, 66, 67, 68, 69};
+        assertArrayEquals(slope, ObraPather.even(slope, i -> i == 0 || i == 5));
+    }
+
+    @Test
+    public void aRoadUpAHillHasStairsAtEveryRise() {
+        for (int x = -20; x <= 20; x++) {
+            for (int z = -20; z <= 20; z++) {
+                int y = 64 + Math.max(0, Math.min(3, x / 4));
+                land.set(x, z, y, y, false);
+            }
+        }
+        Map<Pos, String> road = ObraPather.network(land, List.of(new Point(18, 0)), Map.of(new Point(-15, 0),
+                ObraPather.Style.VILLAGE), 60, true, new java.util.ArrayList<>()).blocks();
+        int stairs = 0;
+        Map<Integer, Integer> top = new LinkedHashMap<>();
+        for (Map.Entry<Pos, String> e : road.entrySet()) {
+            if (ObraPather.step(e.getValue())) {
+                stairs++;
+                Pos p = e.getKey();
+                assertEquals("east", ObraGrid.properties(e.getValue()).get("facing"));
+                assertFalse("it would turn into dirt", road.get(new Pos(p.x(), p.y() - 1, p.z())).equals("dirt_path"));
+                String next = road.get(new Pos(p.x() + 1, p.y(), p.z()));
+                assertTrue("the road goes on at the top", next != null && !next.equals(ObraGrid.AIR));
+            }
+            if (e.getKey().z() == 0 && !e.getValue().equals(ObraGrid.AIR)) {
+                top.merge(e.getKey().x(), e.getKey().y(), Math::max);
+            }
+        }
+        assertEquals("three rises, three wide", 9, stairs);
+        assertTrue(top.size() > 25);
+    }
+}

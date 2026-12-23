@@ -42,6 +42,8 @@ final class ObraBuilder {
         this.plugin = plugin;
     }
 
+    private Set<Long> steps; // of all roads, read when somebody asks
+
     void clearCache() {
         models.clear();
     }
@@ -83,13 +85,41 @@ final class ObraBuilder {
         }
         model.write(new FileOutputStream(file));
         models.put("#" + work, model);
+        steps = work.startsWith(ObraService.ROAD) ? null : steps;
     }
 
     void dropInstance(String work) {
+        steps = work.startsWith(ObraService.ROAD) ? null : steps;
         models.remove("#" + work);
         if (instanceFile(work).isFile() && !instanceFile(work).delete()) {
             plugin.getLogger().warning("Não foi possível apagar " + instanceFile(work));
         }
+    }
+
+    /** Block keys of the stairs in the roads that the master made; they give way like the rest of the road. */
+    Set<Long> steps() {
+        if (steps == null) {
+            Set<Long> all = new HashSet<>();
+            for (String road : saved(ObraService.ROAD)) {
+                try {
+                    ObraModel model = instance(road);
+                    model.blocks().forEach((p, s) -> {
+                        if (ObraPather.step(s)) {
+                            all.add(key(p.x(), p.y(), p.z()));
+                        }
+                    });
+                } catch (IOException e) {
+                    plugin.getLogger().warning("Caminho " + road + ": " + e.getMessage());
+                }
+                forget(road);
+            }
+            steps = Set.copyOf(all);
+        }
+        return steps;
+    }
+
+    boolean step(Block block) {
+        return ObraPather.step(block.getType()) && steps().contains(block.getBlockKey());
     }
 
     /** Lets go of the cached copy; the file stays. */
@@ -378,7 +408,7 @@ final class ObraBuilder {
     }
 
     private boolean replaceable(Block block) {
-        return ObraItems.natural(block.getType())
+        return (ObraItems.natural(block.getType()) || step(block))
                 && !(plugin.getCivsHook() != null && plugin.getCivsHook().isInRegion(block.getLocation()));
     }
 
@@ -455,6 +485,7 @@ final class ObraBuilder {
             if (next[0] >= entries.size()) {
                 timer.cancel();
                 water.forEach(Block::fluidTick);
+                mendHalfChests(placedChests);
                 pairSingleChests(placedChests);
                 whenDone.accept(totalPlaced[0]);
             }
@@ -482,10 +513,44 @@ final class ObraBuilder {
                     chests.add(block);
                 }
             }
+            mendHalfChests(chests);
             int paired = pairSingleChests(chests);
             release.run();
             done.accept(paired);
         });
+    }
+
+    void mendChests(World world, List<Pos> places, Consumer<Integer> done) {
+        withChunks(world, places.stream().map(p -> new ObraModel.Entry(p.x(), p.y(), p.z(), 0)).toList(), release -> {
+            int mended = mendHalfChests(places.stream().map(p -> world.getBlockAt(p.x(), p.y(), p.z())).toList());
+            release.run();
+            done.accept(mended);
+        });
+    }
+
+    /** Half of a double chest without its other half shows cut; it becomes a chest of its own. Keeps what it holds. */
+    static int mendHalfChests(Iterable<Block> chests) {
+        int mended = 0;
+        for (Block block : chests) {
+            if (!(block.getBlockData() instanceof org.bukkit.block.data.type.Chest chest)
+                    || chest.getType() == org.bukkit.block.data.type.Chest.Type.SINGLE) {
+                continue;
+            }
+            boolean left = chest.getType() == org.bukkit.block.data.type.Chest.Type.LEFT;
+            org.bukkit.block.BlockFace side = clockwise(chest.getFacing());
+            Block neighbor = block.getRelative(left ? side : side.getOppositeFace());
+            if (neighbor.getType() == block.getType()
+                    && neighbor.getBlockData() instanceof org.bukkit.block.data.type.Chest other
+                    && other.getFacing() == chest.getFacing()
+                    && other.getType() == (left ? org.bukkit.block.data.type.Chest.Type.RIGHT
+                    : org.bukkit.block.data.type.Chest.Type.LEFT)) {
+                continue;
+            }
+            chest.setType(org.bukkit.block.data.type.Chest.Type.SINGLE);
+            block.setBlockData(chest, false);
+            mended++;
+        }
+        return mended;
     }
 
     /** Pairs adjacent single chests with matching material and facing into double chests. Returns pairs created. */

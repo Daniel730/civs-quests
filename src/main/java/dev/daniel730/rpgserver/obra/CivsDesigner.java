@@ -129,6 +129,24 @@ public final class CivsDesigner {
         mover.resume();
         planner.resume();
         obras.ensureNpcs();
+        Bukkit.getScheduler().runTaskLater(plugin, this::mendChests, 200L); // when all worlds are there
+    }
+
+    /** The chest that marks a building may have been left as half of a double chest whose other half is gone. */
+    private void mendChests() {
+        Map<World, List<Pos>> marks = new HashMap<>();
+        for (Job job : state.jobs.values()) {
+            World world = Bukkit.getWorld(job.world);
+            if (world != null && !job.active() && !mover.busy(job) && job.icon != null
+                    && ObraGrid.name(job.icon).endsWith("chest")) {
+                marks.computeIfAbsent(world, w -> new ArrayList<>()).add(new Pos(job.x, job.y, job.z));
+            }
+        }
+        marks.forEach((world, places) -> builder.mendChests(world, places, mended -> {
+            if (mended > 0) {
+                plugin.getLogger().info("Baús cortados ao meio que voltaram a ser inteiros: " + mended);
+            }
+        }));
     }
 
     CivsTown planner() {
@@ -341,7 +359,7 @@ public final class CivsDesigner {
         Block mark = old.at().getBlock();
         Set<Pos> out = CivsSalvage.blocks(old.at().getWorld(), box, y - old.radiusY(), y + old.radiusY(), ground - 1,
                 box.grow(2), b -> b.equals(mark) || obras.built(b) != null
-                        || !inside(box, b) && civs().isInRegion(b.getLocation()));
+                        || !inside(box, b) && civs().isInOtherRegion(b.getLocation(), old.at()));
         Job job = jobAt(old.at());
         ObraModel model = job == null ? null : model(job);
         if (model != null) { // its foundations too
@@ -1078,6 +1096,7 @@ public final class CivsDesigner {
             });
         }
         job.stage = CivsJobs.READY;
+        ObraBuilder.mendHalfChests(List.of(block));
         boolean another = job.old == null;
         settleOld(job);
         ObraModel model = model(job);

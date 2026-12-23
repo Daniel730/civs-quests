@@ -260,10 +260,18 @@ final class ObraMenu {
                 "§7Construções em ruas, vizinhas por tipo,", "§7terreno nivelado e caminhos novos,",
                 "§7com lugar para as obras grandes.", "§8Clique para ver o plano")),
                 shift -> propose(player, town, true));
+        button(holder, 9, item(Material.SPRUCE_STAIRS, "§eRefazer só os caminhos", List.of(
+                "§7As construções ficam onde estão.", "§7Ruas lisas, com degraus nas subidas,",
+                "§7sem lajes e pedras velhas no chão.", "§8Clique para começar")), shift -> {
+                    player.closeInventory();
+                    planner.roads(player, town);
+                });
         CivsJobs.Batch last = planner.last(town);
         if (last != null) {
             button(holder, 15, item(Material.CLOCK, "§6Desfazer a última mudança", List.of(
-                    "§7" + planner.moved(last) + " construções voltam para onde", "§7estavam, com os caminhos antigos.")),
+                    last.roadsOnly ? "§7As ruas voltam a ser como" : "§7" + planner.moved(last)
+                            + " construções voltam para onde", last.roadsOnly ? "§7eram antes de refazer."
+                            : "§7estavam, com os caminhos antigos.")),
                     shift -> {
                         player.closeInventory();
                         planner.undo(player, town);
@@ -321,11 +329,13 @@ final class ObraMenu {
         player.openInventory(holder.inventory);
     }
 
-    /** "/obra reorganizar [plano | desfazer]". */
+    /** "/obra reorganizar [plano | caminhos | desfazer]". */
     void tidy(Player player, String town, String word) {
         CivsTown.Proposal plan = plans.get(player.getUniqueId());
         if (word.equalsIgnoreCase("desfazer")) {
             designer.planner().undo(player, town);
+        } else if (word.equalsIgnoreCase("caminhos")) {
+            designer.planner().roads(player, town);
         } else if (word.equalsIgnoreCase("plano") && plan != null) {
             openPlan(player, plan);
         } else {
