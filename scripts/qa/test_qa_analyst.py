@@ -30,6 +30,13 @@ class Signs(unittest.TestCase):
                 ev(1, "told", via="chat", text="Você não tem moedas para isso")]
         self.assertIn('depois de clicar em "Forja"', texts(stay)[0])
 
+    def test_good_news_is_not_a_refusal_but_a_building_that_stayed_is(self):
+        said = ["Não tens novos e-mails.", "[RPG] ✦ Perk desbloqueado: Cidadela",
+                "Ficaram onde estavam: Moinho (já há algo construído no lugar novo)."]
+        found = texts([ev(n, "told", via="chat", text=t) for n, t in enumerate(said)])
+        self.assertEqual(1, sum("recusa" in t for t in found))
+        self.assertTrue(any("Moinho" in t for t in found))
+
     def test_menu_closed_without_a_click(self):
         opened = ev(0, "menu", title="Vila")
         self.assertEqual(1, len(texts([opened, ev(4, "menu-close", why="PLAYER")])))
@@ -43,6 +50,10 @@ class Signs(unittest.TestCase):
 
 
 class Reading(unittest.TestCase):
+    def test_time_with_any_number_of_digits(self):
+        for digits in ("", ".5", ".123", ".123456", ".123456789"):
+            self.assertEqual(START, qa.when(f"2026-12-23T20:00:00{digits}Z").replace(microsecond=0))
+
     def test_log_hides_passwords_and_addresses(self):
         self.assertEqual("/login [oculto]", qa.log_event("INFO", "bruna issued server command: /login abc")["text"])
         self.assertEqual("/msg [oculto]", qa.log_event("INFO", "bruna issued server command: /msg dan oi")["text"])
@@ -62,7 +73,7 @@ class Reading(unittest.TestCase):
                 f.write(f"[{late:%H:%M:%S}] [Server thread/INFO]: bruna issued server command: /spec\n")
                 f.write(f"[{late:%H:%M:%S}] [Server thread/ERROR]: Broke 12\n")
             with open(f"{server}/plugins/RPGServer/qa/2026-12-23.jsonl", "w") as f:
-                f.write(json.dumps({"t": "2026-12-23T20:00:20Z", "p": "bruna", "k": "cmd", "text": "/spec"}) + "\n{\"t\":")
+                f.write(json.dumps({"t": "2026-12-23T20:00:20.123456789Z", "p": "bruna", "k": "cmd", "text": "/spec"}) + "\n{\"t\":")
             events = qa.load(server, START, START + dt.timedelta(hours=1))
             self.assertEqual(["/obra", "/spec", "Broke 12"], [e["text"] for e in events])
             self.assertIn("erro no log 1x: Broke #", qa.report(events))
