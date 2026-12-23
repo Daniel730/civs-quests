@@ -33,6 +33,22 @@ public class WorldLifeConfigTest {
     }
 
     @Test
+    public void rewardsComeFromTheJarWhenTheServerFileIsOlder() throws Exception {
+        try (var in = getClass().getClassLoader().getResourceAsStream("config.yml")) {
+            YamlConfiguration cfg = new YamlConfiguration();
+            cfg.set("world-life.enabled", true);
+            cfg.set("world-life.mine.reward.money", 7);
+            cfg.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8)));
+            cfg.getConfigurationSection("world-life.wild-villages"); // Bukkit leaves an empty section behind
+            var reward = WorldRewards.section(cfg, "world-life.wild-villages.conquest-reward");
+            assertEquals(150, reward.getDouble("money", 0), 0);
+            assertTrue(reward.getConfigurationSection("skill-xp").getKeys(false).contains("sword"));
+            assertEquals(7, WorldRewards.section(cfg, "world-life.mine.reward").getDouble("money", 0), 0);
+            assertNull(WorldRewards.section(cfg, "world-life.nothing"));
+        }
+    }
+
+    @Test
     public void parsesSeasonAndEventNamesInPortuguese() {
         assertEquals(Season.WINTER, Season.parse("inverno"));
         assertEquals(Season.SUMMER, Season.parse("verão"));
