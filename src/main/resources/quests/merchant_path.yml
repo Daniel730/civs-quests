@@ -1,12 +1,8 @@
 id: merchant_path
 name: "Caminho do Mercador"
 archetype: merchant
-description: "Marque seu lote, erga sua cabana e faça o ouro do reino fluir pelas suas mãos."
+description: "Erga sua cabana e faça o ouro do reino fluir pelas suas mãos."
 objectives:
-  - id: build_plot
-    type: build_region
-    region: plot7x7
-    description: "Construa um lote comercial (plot7x7)"
   - id: build_shack
     type: build_region
     region: shack
