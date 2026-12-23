@@ -47,7 +47,10 @@ final class ObraPlanner {
     private static final int COVER = 4;        // height of the hill over the floor of a building inside it
     private static final int PORCH = 3;
     private static final double UPHILL = 0.2;  // for each block above or below the middle of the town
-    private static final double SHELTER = 0.5; // a hollow leaves the plain free for the big works
+    private static final double SHELTER = 1;   // a hollow leaves the plain free for the big works
+    private static final int BELOW = 5;        // from here on down a place lies in a hollow
+    private static final double CARVED = 5.5;  // WOUND for the walls of a hollow, which are cut into anyway
+    private static final int GUESTS = 3;       // buildings from crowded places that move into a hollow
     private static final int HOLLOW = 12;
     private static final int FAR_UP = 16;      // from here on each one is a real detour
     private static final int UNEVEN = 4;       // ground before a cave that can still be made level
@@ -229,7 +232,11 @@ final class ObraPlanner {
 
     /** It was cut into a slope that would be better off without it. */
     private boolean wound(Piece p) {
-        return p.radius > 1 && earth(p.rect(p.at), p.at.y() - 1) > WOUND;
+        return p.radius > 1 && earth(p.rect(p.at), p.at.y() - 1) > (hollow(p.at.y()) ? CARVED : WOUND);
+    }
+
+    private boolean hollow(int y) {
+        return y < height - BELOW;
     }
 
     /** A road gets to the front of the rectangle, at the height of its door. */
@@ -312,6 +319,7 @@ final class ObraPlanner {
             }
         }
         Map<Piece, Spot> to = tidy ? rows(going) : closest(going);
+        guests(going, to);
         List<String> without = new ArrayList<>();
         double total = cost;
         for (Piece p : going) {
@@ -411,7 +419,7 @@ final class ObraPlanner {
         }
         Spot best = null;
         double least = Double.MAX_VALUE;
-        for (Site site : sites.computeIfAbsent(p.radius + (OUTDOORS.contains(p.group) ? "o" : ""), k -> sites(p))) {
+        for (Site site : sites(p, false)) {
             if (site.score >= least) {
                 break;
             }
@@ -428,6 +436,38 @@ final class ObraPlanner {
         return best;
     }
 
+    /** Buildings that stand too close to their neighbours fill the hollows of the town, most crowded first. */
+    private void guests(List<Piece> going, Map<Piece, Spot> to) {
+        for (int n = 0; n < GUESTS; n++) {
+            Piece most = null;
+            Spot place = null;
+            long least = 1; // one neighbour is no crowd
+            for (Piece p : pieces) {
+                if (p.radius <= 1 || p.radius > HALF || going.contains(p) || hollow(p.at.y())) {
+                    continue;
+                }
+                Rect around = p.rect(p.at).grow(STREET);
+                long near = pieces.stream().filter(q -> q != p && q.radius > 1 && !going.contains(q)
+                        && touch(around, q.rect(q.at))).count();
+                if (near > least) {
+                    Spot spot = sites(p, true).stream().filter(s -> kept.stream().noneMatch(k ->
+                            touch(k, p.rect(s.spot)))).map(Site::spot).findFirst().orElse(null);
+                    if (spot != null) {
+                        most = p;
+                        place = spot;
+                        least = near;
+                    }
+                }
+            }
+            if (most == null) {
+                return;
+            }
+            going.add(most);
+            to.put(most, place);
+            kept.add(most.rect(place).grow(1));
+        }
+    }
+
     private double climb(int y) {
         int far = Math.abs(y - height);
         return (y < height ? -Math.min(far, HOLLOW) * SHELTER : far * UPHILL) + Math.max(0, far - FAR_UP);
@@ -435,6 +475,14 @@ final class ObraPlanner {
 
     /** A place for buildings of one size, whatever else moves. */
     private record Site(Spot spot, double score) {
+    }
+
+    /** {@code hollows}: only the good ones down there. */
+    private List<Site> sites(Piece p, boolean hollows) {
+        String kind = p.radius + (OUTDOORS.contains(p.group) ? "o" : "");
+        List<Site> all = sites.computeIfAbsent(kind, k -> sites(p));
+        return hollows ? sites.computeIfAbsent(kind + "h", k -> all.stream().filter(s -> hollow(s.spot.y())
+                && s.score < CUT_OFF / 2).toList()) : all;
     }
 
     /** Every place that the ground allows, best first: level ones, gentle slopes and the sides of hills. */
@@ -452,8 +500,10 @@ final class ObraPlanner {
                 Site best = null;
                 for (int turns = 0; turns < 4; turns++) {
                     double turned = turns == facing(x, z) ? 0 : 2;
-                    if (free && fit.spread() <= SLOPE && earth <= WOUND) {
-                        best = better(best, new Spot(x, fit.level() + 1, z, turns), turned + fit.spread() + earth * 5
+                    boolean low = hollow(fit.level() + 1);
+                    if (free && fit.spread() <= (low ? ObraTerraform.MAX_SPREAD : SLOPE) && earth <= (low ? CARVED : WOUND)) {
+                        best = better(best, new Spot(x, fit.level() + 1, z, turns), turned
+                                + (low ? fit.spread() * 0.3 + earth * 2 : fit.spread() + earth * 5)
                                 + fit.water() * 0.5 + (p.radius <= 1 || reached(r, turns, fit.level()) ? 0
                                 : reached(r, turns, fit.level(), closed) ? OPENING : CUT_OFF)
                                 + climb(fit.level() + 1));

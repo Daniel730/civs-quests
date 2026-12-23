@@ -22,7 +22,9 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -284,6 +286,9 @@ final class CivsTown {
             Map<Job, ObraPlanner.Piece> pieces = pieces(player, town, world, terrain, found);
             Set<Location> marks = new HashSet<>();
             pieces.keySet().forEach(j -> marks.add(CivsDesigner.mark(j)));
+            Set<Location> empty = plugin.getCivsHook().emptyRegions(world, ObraItems::natural);
+            List<int[]> rects = plugin.getCivsHook().regionRectsExcept(world, marks);
+            marks.addAll(empty); // a street may cross them, but nothing gets built there
             plugin.getCivsHook().regionRectsExcept(world, marks)
                     .forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
             Set<Long> loose = loose(world, terrain, cx, cz, town.radius());
@@ -333,6 +338,7 @@ final class CivsTown {
                         take(terrain, s.rect.grow(ObraPlanner.STREET - 1));
                     }
                 }
+                rects.forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
                 Set<Long> yielding = new HashSet<>(loose);
                 Set<Long> fence = new HashSet<>();
                 for (Fence wall : walls) {
@@ -617,11 +623,18 @@ final class CivsTown {
         if (CivsMover.cut(all, box, CivsMover.FOLLOWED) > LARGER) {
             return null;
         }
+        Set<Long> lawn = lawn(world, all, box, new Pos(x, y, z), floor - 1);
+        if (world.getType(x, y, z).isAir()) {
+            return null; // it was taken down
+        }
         Pos mark = new Pos(x, y, z);
         Map<Pos, String> model = new LinkedHashMap<>();
         Map<Pos, String> ground = new LinkedHashMap<>();
         for (int i = box.minX(); i <= box.maxX(); i++) {
             for (int j = box.minZ(); j <= box.maxZ(); j++) {
+                if (lawn.contains(ObraTerraform.columnKey(i, j))) {
+                    continue;
+                }
                 all.add(new Pos(i, floor - 1, j));
                 for (int h = floor; h <= y + b.radiusY(); h++) {
                     model.put(new Pos(i, h, j), ObraGrid.AIR);
@@ -646,6 +659,34 @@ final class CivsTown {
         job.turns = front(world, all, box);
         job.icon = world.getType(x, y, z).getKey().getKey();
         return new Found(job, ObraGrid.model(List.of(model)), ObraGrid.model(List.of(ground)));
+    }
+
+    /** Plain ground from the edge of the box up to the first thing that is built. It is no part of the building. */
+    private static Set<Long> lawn(World world, Set<Pos> built, Rect box, Pos mark, int ground) {
+        Set<Long> used = new HashSet<>(Set.of(ObraTerraform.columnKey(mark.x(), mark.z())));
+        built.forEach(p -> used.add(ObraTerraform.columnKey(p.x(), p.z())));
+        Set<Long> out = new HashSet<>();
+        Deque<int[]> queue = new ArrayDeque<>();
+        for (int x = box.minX(); x <= box.maxX(); x++) {
+            for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                if (x == box.minX() || x == box.maxX() || z == box.minZ() || z == box.maxZ()) {
+                    queue.add(new int[]{x, z});
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            int[] at = queue.poll();
+            long column = ObraTerraform.columnKey(at[0], at[1]);
+            if (at[0] < box.minX() || at[0] > box.maxX() || at[1] < box.minZ() || at[1] > box.maxZ()
+                    || used.contains(column) || !ObraItems.natural(world.getType(at[0], ground, at[1]))
+                    || !out.add(column)) {
+                continue;
+            }
+            for (int[] step : ObraGrid.STEP) {
+                queue.add(new int[]{at[0] + step[0], at[1] + step[1]});
+            }
+        }
+        return out;
     }
 
     private String name(Player player, String key) {
@@ -1034,7 +1075,18 @@ final class CivsTown {
                 finish(batch, done(batch, moved.size()));
                 return;
             }
-            designer.survey(world, terrain);
+            Set<Long> built = new HashSet<>();
+            for (int x = terrain.x0; x < terrain.x0 + terrain.size; x++) {
+                for (int z = terrain.z0; z < terrain.z0 + terrain.size; z++) {
+                    if (terrain.taken(x, z)) {
+                        built.add(ObraTerraform.columnKey(x, z));
+                    }
+                }
+            }
+            plugin.getCivsHook().regionRectsExcept(world, plugin.getCivsHook().emptyRegions(world, ObraItems::natural))
+                    .forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
+            obras.reserve(world, terrain);
+            designer.reserve(world, terrain, Set.of());
             obras.lots(batch.town).forEach(l -> terrain.take(l.rect().minX(), l.rect().minZ(), l.rect().maxX(),
                     l.rect().maxZ()));
             boolean all = !batch.oldRoads.isEmpty();
@@ -1062,9 +1114,28 @@ final class CivsTown {
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 List<Point> unreached = new ArrayList<>();
                 ObraModel roads = ObraPather.network(terrain, roots, gates, doors, town.radius() * 3, all, unreached);
-                Bukkit.getScheduler().runTask(plugin, () -> build(batch, world, roads, moved.size()));
+                Set<Long> fixed = new HashSet<>();
+                roads.blocks().keySet().forEach(p -> fixed.add(ObraTerraform.columnKey(p.x(), p.z())));
+                doors.keySet().forEach(p -> fixed.addAll(around(p)));
+                Map<Long, Integer> worn = ObraNature.heights(terrain, built, fixed, cx, cz, town.radius());
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    Map<Pos, String> blocks = new LinkedHashMap<>(ObraNature.model(terrain, worn,
+                            world::getType).blocks());
+                    blocks.putAll(roads.blocks());
+                    build(batch, world, ObraGrid.model(List.of(blocks)), moved.size());
+                });
             });
         });
+    }
+
+    private static Set<Long> around(Point door) {
+        Set<Long> out = new HashSet<>();
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                out.add(ObraTerraform.columnKey(door.x() + dx, door.z() + dz));
+            }
+        }
+        return out;
     }
 
     private void build(Batch batch, World world, ObraModel roads, int moved) {

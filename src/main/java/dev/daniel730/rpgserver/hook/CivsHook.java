@@ -58,6 +58,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 public final class CivsHook {
@@ -444,6 +445,38 @@ public final class CivsHook {
             }
             return out;
         }, List.of());
+    }
+
+    /** Regions of buildings that somebody took down: nothing but natural blocks is left, not even their mark. */
+    public Set<org.bukkit.Location> emptyRegions(org.bukkit.World world, Predicate<Material> natural) {
+        if (!ensureCivsReady() || world == null) {
+            return Set.of();
+        }
+        return withCivs(() -> {
+            Set<org.bukkit.Location> out = new HashSet<>();
+            for (Region region : RegionManager.getInstance().getAllRegions()) {
+                org.bukkit.Location at = region.getLocation();
+                if (at != null && world.equals(at.getWorld()) && world.isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4)
+                        && at.getBlock().getType().isAir() && empty(region, world, at, natural)) {
+                    out.add(new org.bukkit.Location(world, at.getBlockX(), at.getBlockY(), at.getBlockZ()));
+                }
+            }
+            return out;
+        }, Set.of());
+    }
+
+    private static boolean empty(Region region, org.bukkit.World world, org.bukkit.Location at,
+                                 Predicate<Material> natural) {
+        for (int x = at.getBlockX() - region.getRadiusXN(); x <= at.getBlockX() + region.getRadiusXP(); x++) {
+            for (int z = at.getBlockZ() - region.getRadiusZN(); z <= at.getBlockZ() + region.getRadiusZP(); z++) {
+                for (int y = at.getBlockY() - region.getRadiusYN(); y <= at.getBlockY() + region.getRadiusYP(); y++) {
+                    if (!natural.test(world.getType(x, y, z))) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     /**
