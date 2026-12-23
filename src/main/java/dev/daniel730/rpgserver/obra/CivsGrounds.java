@@ -16,11 +16,16 @@ final class CivsGrounds {
     /** Mob farms whose animals can jump very high or fly, requiring a fully enclosed roof. */
     private static final Set<String> ENCLOSED_ROOF_MOBS = Set.of("goat_farm", "apiary", "allay_gathering",
             "magma_cube_farm");
-    /** Mob farms whose mobs jump over a 1-block fence and need at least 2-block-high walls. */
-    private static final Set<String> HIGH_FENCE_MOBS = Set.of("slime_farm");
+    /** Mob farms whose mobs jump over a 1-block fence, or step on it from a bale, and need 2-block-high walls. */
+    private static final Set<String> HIGH_FENCE_MOBS = Set.of("slime_farm", "stables", "donkey_farm", "mule_farm");
     /** Standard land animal pens where mobs must not have climbable blocks next to 1-high fences. */
     private static final Set<String> PEN_MOBS = Set.of("ranch", "sheep_farm", "pig_pen", "chicken_coop",
             "rabbit_hutch", "stables", "donkey_farm", "mule_farm");
+
+    /** Free ground between the fence and anything to climb on; horses are wide and step up a whole block. */
+    private int clearance() {
+        return !isMobFarm() ? 1 : HIGH_FENCE_MOBS.contains(spec.key()) ? 3 : 2;
+    }
 
     private boolean isMobFarm() {
         String key = spec.key();
@@ -105,15 +110,15 @@ final class CivsGrounds {
         boolean enclosed = ENCLOSED_ROOF_MOBS.contains(key);
         boolean highFence = HIGH_FENCE_MOBS.contains(key);
         boolean mobFarm = isMobFarm();
+        boolean metal = style == CivsStyle.GOTICO || style == CivsStyle.CASTELO || style == CivsStyle.INDUSTRIAL;
         int fences = spec.amount("oak_fence");
         int half = r <= 4 ? r : c.between(r - 1, r);
         int rows = Math.max(1, (fences + 8 * half - 2) / (8 * half - 1));
         if (enclosed) {
             rows = Math.max(rows, 3);
-        } else if (highFence) {
+        } else if (highFence || metal && mobFarm) { // bars are only one block high, any animal hops over them
             rows = Math.max(rows, 2);
         }
-        boolean metal = style == CivsStyle.GOTICO || style == CivsStyle.CASTELO || style == CivsStyle.INDUSTRIAL;
         ground(half, "grass_block");
         for (int x = -half; x <= half; x++) {
             for (int z = -half; z <= half; z++) {
@@ -145,7 +150,7 @@ final class CivsGrounds {
             patch(half);
         } else if (enclosed) {
             enclosureRoof(half, rows);
-        } else if (half >= 3 && rows == 1) {
+        } else if (half >= 3 && (rows == 1 || PEN_MOBS.contains(key))) {
             shelter(half);
         } else if (rows > 1) {
             pergola(half, rows);
@@ -154,7 +159,7 @@ final class CivsGrounds {
             // Keep any extra chest right beside the center chest so it forms a double chest away from fences.
             c.spots.add(new Spot(new Pos(1, 0, 0), 0));
             c.spots.add(new Spot(new Pos(-1, 0, 0), 0));
-            int inner = Math.max(1, half - 2);
+            int inner = Math.max(1, half - clearance());
             spots(inner, 1, 1);
             spots(inner, 1, 3);
         } else {
@@ -531,9 +536,8 @@ final class CivsGrounds {
             }
         }
         c.set(0, top, half - 1, "lantern[hanging=true]");
-        int from = isMobFarm() ? 2 - half : 1 - half;
-        int to = isMobFarm() ? half - 2 : half - 1;
-        for (int x = from; x <= to; x++) {
+        int side = half - clearance();
+        for (int x = -side; x <= side; x++) {
             if (x != 0 && c.chance(.3)) {
                 c.decorate(x, 0, half - 1, "hay_block");
             }

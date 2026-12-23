@@ -117,7 +117,7 @@ final class CivsCost {
     }
 
     /** Coins for one item of a need, or -1 when it has to be delivered. */
-    private static double price(Set<Material> any, ConfigurationSection config) {
+    static double price(Set<Material> any, ConfigurationSection config) {
         List<String> never = config.getStringList("no-coins");
         return any.stream().map(Material::name).filter(n -> !never.contains(n)).mapToDouble(n -> price(n, config))
                 .min().orElse(-1);

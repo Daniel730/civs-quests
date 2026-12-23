@@ -45,10 +45,12 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /**
  * Ready-made buildings for Civs blueprints: the player picks style, blocks, colour, plan and place, pays with the
@@ -1305,6 +1307,52 @@ public final class CivsDesigner {
                 map.remove(block.getBlockKey());
             }
         }
+    }
+
+    /**
+     * A block that the building needs to work was paid for, so whoever breaks it may keep it and put it back. It
+     * comes off what taking the building down returns. False when it is only part of the drawing.
+     */
+    boolean release(Block block) {
+        Job job = built(block) != block.getType() ? null : state.jobs.values().stream()
+                .filter(j -> !j.hand && !j.active() && j.world.equals(block.getWorld().getName())
+                        && Math.max(Math.abs(j.x - block.getX()), Math.abs(j.z - block.getZ())) <= j.radius)
+                .filter(j -> j.type.equals(civs().buildingAt(mark(j)))).findFirst().orElse(null);
+        Blueprint type = job == null ? null : civs().blueprint(job.type, null);
+        if (type == null) {
+            return false;
+        }
+        CivsSpec spec = CivsDraftSpec(type);
+        Map<Pos, String> standing = new HashMap<>();
+        for (int x = -spec.radius(); x <= spec.radius(); x++) {
+            for (int y = -spec.radiusY(); y <= spec.radiusY(); y++) {
+                for (int z = -spec.radius(); z <= spec.radius(); z++) {
+                    standing.put(new Pos(x, y, z), block.getWorld().getType(job.x + x, job.y + y, job.z + z)
+                            .getKey().getKey());
+                }
+            }
+        }
+        CivsSpec.Need need = spec.shortWithout(standing, 0,
+                new Pos(block.getX() - job.x, block.getY() - job.y, block.getZ() - job.z));
+        if (need == null) {
+            return false;
+        }
+        Set<Material> any = need.any().stream().map(Material::matchMaterial).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        ItemStack paid = job.paid.stream().filter(i -> any.contains(i.getType()) && !i.hasItemMeta())
+                .findFirst().orElse(null);
+        double price = CivsCost.price(any, config);
+        if (paid != null) {
+            paid.setAmount(paid.getAmount() - 1);
+            job.paid.removeIf(ItemStack::isEmpty);
+        } else if (price >= 0 && job.coins >= price) {
+            job.coins -= price;
+        } else {
+            return false;
+        }
+        forgetBuilt(block);
+        save();
+        return true;
     }
 
     void index(Job job) {

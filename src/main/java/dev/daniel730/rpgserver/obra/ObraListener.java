@@ -206,7 +206,9 @@ public final class ObraListener implements Listener, TabExecutor {
             designer.forgetBuilt(block);
             return;
         }
-        if (!gift(block)) {
+        if (!gift(block) || service.built(block) == null
+                && !block.getDrops(event.getPlayer().getInventory().getItemInMainHand(), event.getPlayer()).isEmpty()
+                && designer.release(block)) {
             return;
         }
         CivsSalvage.contents(block.getWorld(), List.of(new Pos(block.getX(), block.getY(), block.getZ())))

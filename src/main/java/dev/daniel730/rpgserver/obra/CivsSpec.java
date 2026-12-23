@@ -3,6 +3,7 @@ package dev.daniel730.rpgserver.obra;
 import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,26 @@ record CivsSpec(String key, String icon, int radius, int radiusY, List<Need> nee
 
     int amount(String block) {
         return needs.stream().filter(n -> n.accepts(block)).mapToInt(Need::amount).sum();
+    }
+
+    /** The need that falls short, or shorter, once the block at {@code gone} is taken out; null when none does. */
+    Need shortWithout(Map<Pos, String> blocks, int centerY, Pos gone) {
+        String name = ObraGrid.name(blocks.getOrDefault(gone, ObraGrid.AIR));
+        if (!asks(name)) {
+            return null;
+        }
+        Map<Pos, String> rest = new HashMap<>(blocks);
+        rest.remove(gone);
+        List<Need> before = missing(blocks, centerY);
+        List<Need> after = missing(rest, centerY);
+        if (total(after) <= total(before)) {
+            return null;
+        }
+        return after.stream().filter(n -> n.accepts(name)).findFirst().orElse(null);
+    }
+
+    private static int total(List<Need> needs) {
+        return needs.stream().mapToInt(Need::amount).sum();
     }
 
     /** Needs still missing around {@code centerY} in any of the four directions the building may face. */

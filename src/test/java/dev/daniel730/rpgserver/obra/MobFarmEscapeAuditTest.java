@@ -20,11 +20,8 @@ public class MobFarmEscapeAuditTest {
             "stables", "donkey_farm", "mule_farm",
             "goat_farm", "slime_farm", "magma_cube_farm", "apiary", "allay_gathering"
     );
-    private static final Set<String> CLIMBABLE = Set.of("chest", "trapped_chest", "hay_block", "slime_block",
-            "honey_block", "magma_block");
-    private static final List<CivsStyle> STYLES = List.of(
-            CivsStyle.MEDIEVAL, CivsStyle.NORDICO, CivsStyle.GOTICO, CivsStyle.JAPONES, CivsStyle.CASTELO
-    );
+    private static final Set<String> WIDE = Set.of("stables", "donkey_farm", "mule_farm");
+    private static final int PLANS = 4;
 
     @Test
     public void allMobFarmsPreventEscapesAndMeetRequirements() throws Exception {
@@ -35,35 +32,62 @@ public class MobFarmEscapeAuditTest {
         assertTrue("Expected all 13 mob farms in civs-types.txt, found " + mobSpecs.size(), mobSpecs.size() == 13);
 
         for (CivsSpec spec : mobSpecs) {
-            for (CivsStyle style : STYLES) {
-                CivsArchitect.Design design = CivsArchitect.draw(spec, style, looks.get(0), 1);
-                String ctx = spec.key() + " (" + style + ")";
-                assertTrue(ctx + " missing requirements: " + design.missing(), design.missing().isEmpty());
+            for (CivsStyle style : CivsStyle.values()) {
+                for (int plan = 0; plan < PLANS; plan++) {
+                    CivsArchitect.Design design = CivsArchitect.draw(spec, style, looks.get(plan), plan);
+                    String ctx = spec.key() + " (" + style + ":" + plan + ")";
+                    assertTrue(ctx + " missing requirements: " + design.missing(), design.missing().isEmpty());
 
-                Map<Pos, String> blocks = modelBlocks(design.model());
-                int half = detectHalf(blocks, spec.radius());
+                    Map<Pos, String> blocks = modelBlocks(design.model());
+                    int half = detectHalf(blocks, spec.radius());
 
-                if (ENCLOSED_ROOF.contains(spec.key())) {
-                    assertTrue(ctx + " expected fully enclosed roof", hasClosedRoof(blocks, half));
-                } else if (HIGH_FENCE.contains(spec.key())) {
-                    assertTrue(ctx + " expected perimeter height >= 2", hasMinPerimeterHeight(blocks, half, 2));
-                } else {
-                    for (int x = 1 - half; x <= half - 1; x++) {
-                        for (int z = 1 - half; z <= half - 1; z++) {
-                            if (Math.max(Math.abs(x), Math.abs(z)) != half - 1) {
-                                continue;
-                            }
-                            String state = blocks.get(new Pos(x, 0, z));
-                            if (state != null && CLIMBABLE.contains(ObraGrid.name(state))) {
-                                boolean adjacentLowFence = isLowFence(blocks, x + 1, z, half)
-                                        || isLowFence(blocks, x - 1, z, half)
-                                        || isLowFence(blocks, x, z + 1, half)
-                                        || isLowFence(blocks, x, z - 1, half);
-                                assertFalse(ctx + " has climbable " + state + " next to 1-high fence at "
-                                        + x + ",0," + z, adjacentLowFence);
-                            }
-                        }
+                    if (ENCLOSED_ROOF.contains(spec.key())) {
+                        assertTrue(ctx + " expected fully enclosed roof", hasClosedRoof(blocks, half));
+                        continue;
                     }
+                    boolean tall = HIGH_FENCE.contains(spec.key()) || WIDE.contains(spec.key());
+                    assertFence(ctx, blocks, half, tall);
+                    if (!HIGH_FENCE.contains(spec.key())) {
+                        assertNothingToClimb(ctx, blocks, half, WIDE.contains(spec.key()) ? 2 : 1);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Bars are one block high and any animal hops over them; a wooden fence counts as one and a half. */
+    private static void assertFence(String ctx, Map<Pos, String> blocks, int half, boolean tall) {
+        for (int x = -half; x <= half; x++) {
+            for (int z = -half; z <= half; z++) {
+                if (Math.max(Math.abs(x), Math.abs(z)) != half || x == 0 && z == -half) {
+                    continue; // the gate is one and a half high and keeps its way in free
+                }
+                String low = blocks.get(new Pos(x, 0, z));
+                assertFalse(ctx + " open at " + x + "," + z, ObraGrid.empty(low));
+                boolean fence = ObraGrid.name(low).endsWith("_fence") || ObraGrid.name(low).endsWith("_wall");
+                if (tall || !fence) {
+                    assertFalse(ctx + " only one block high at " + x + "," + z + ": " + low,
+                            ObraGrid.empty(blocks.get(new Pos(x, 1, z))));
+                }
+            }
+        }
+    }
+
+    /** {@code free} blocks inside the fence hold nothing that an animal could step on, unless a wall stands there. */
+    private static void assertNothingToClimb(String ctx, Map<Pos, String> blocks, int half, int free) {
+        for (Pos p : blocks.keySet()) {
+            int m = Math.max(Math.abs(p.x()), Math.abs(p.z()));
+            if (p.y() != 0 || m >= half || m < half - free) {
+                continue;
+            }
+            for (int dx = -free; dx <= free; dx++) {
+                for (int dz = -free; dz <= free; dz++) {
+                    int x = p.x() + dx;
+                    int z = p.z() + dz;
+                    boolean closed = !ObraGrid.empty(blocks.get(new Pos(x, 1, z)))
+                            && !ObraGrid.empty(blocks.get(new Pos(x, 2, z)));
+                    assertFalse(ctx + " " + blocks.get(p) + " at " + p + " is a step over the fence at " + x + ","
+                            + z, Math.max(Math.abs(x), Math.abs(z)) == half && !closed);
                 }
             }
         }
@@ -89,31 +113,6 @@ public class MobFarmEscapeAuditTest {
             }
         }
         return half;
-    }
-
-    private static boolean isLowFence(Map<Pos, String> blocks, int x, int z, int half) {
-        if (Math.max(Math.abs(x), Math.abs(z)) != half) {
-            return false;
-        }
-        String y0 = blocks.get(new Pos(x, 0, z));
-        String y1 = blocks.get(new Pos(x, 1, z));
-        return y0 != null && (y0.contains("fence") || y0.contains("bars")) && ObraGrid.empty(y1);
-    }
-
-    private static boolean hasMinPerimeterHeight(Map<Pos, String> blocks, int half, int minHeight) {
-        for (int x = -half; x <= half; x++) {
-            for (int z = -half; z <= half; z++) {
-                if (Math.max(Math.abs(x), Math.abs(z)) != half) {
-                    continue;
-                }
-                for (int y = 0; y < minHeight; y++) {
-                    if (ObraGrid.empty(blocks.get(new Pos(x, y, z)))) {
-                        return false;
-                    }
-                }
-            }
-        }
-        return true;
     }
 
     private static boolean hasClosedRoof(Map<Pos, String> blocks, int half) {
