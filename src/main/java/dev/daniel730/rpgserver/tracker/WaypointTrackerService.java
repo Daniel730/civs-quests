@@ -17,6 +17,7 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
@@ -133,12 +134,19 @@ public final class WaypointTrackerService implements Listener {
     }
 
     private void tick() {
+        long now = System.currentTimeMillis();
         for (UUID id : List.copyOf(tracks.keySet())) {
             Player player = Bukkit.getPlayer(id);
+            Track track = tracks.get(id);
+            if (track == null) {
+                continue;
+            }
             if (player == null) {
-                tracks.remove(id);
+                if (track.target.expired(now)) {
+                    tracks.remove(id);
+                }
             } else if (!player.isDead()) {
-                guide(player, tracks.get(id));
+                guide(player, track);
             }
         }
     }
@@ -198,6 +206,23 @@ public final class WaypointTrackerService implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        remove(event.getPlayer().getUniqueId(), event.getPlayer());
+        Track track = tracks.get(event.getPlayer().getUniqueId());
+        if (track != null) {
+            event.getPlayer().hideBossBar(track.bar);
+        }
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        Track track = tracks.get(id);
+        if (track == null) {
+            return;
+        }
+        if (track.target.expired(System.currentTimeMillis())) {
+            tracks.remove(id);
+            return;
+        }
+        event.getPlayer().showBossBar(track.bar);
     }
 }

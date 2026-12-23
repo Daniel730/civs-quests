@@ -471,6 +471,33 @@ public final class ObraService {
         lots.want(town, category);
     }
 
+    /** Saved functional district terraces for a town. */
+    List<ObraMasterPlan.Terrace> allDistricts(String town) {
+        return state == null || town == null ? List.of() : state.districts.getOrDefault(town, List.of());
+    }
+
+    /** Saved terraces belonging to {@code kind} in {@code town}. */
+    List<ObraMasterPlan.Terrace> districts(String town, ObraMasterPlan.DistrictKind kind) {
+        if (kind == null) {
+            return List.of();
+        }
+        return allDistricts(town).stream().filter(t -> t.kind() == kind).toList();
+    }
+
+    /** Replaces and persists the town's planned district terraces. */
+    void saveDistricts(String town, List<ObraMasterPlan.Terrace> list) {
+        if (state == null || town == null) {
+            return;
+        }
+        if (list == null || list.isEmpty()) {
+            state.districts.remove(town);
+        } else {
+            state.districts.put(town, List.copyOf(list));
+        }
+        state.markDirty();
+        save();
+    }
+
     /** Designs of a kind that are open to the town, the largest first. */
     List<ObraLots.Design> designs(String town, String category) {
         List<ObraLots.Design> out = new ArrayList<>();

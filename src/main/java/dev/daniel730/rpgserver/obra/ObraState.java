@@ -94,6 +94,8 @@ final class ObraState {
     final Map<String, Map<String, ObraLots.Lot>> lots = new LinkedHashMap<>();
     /** Kinds whose lot the owner let go, by town. */
     final Map<String, Set<String>> released = new LinkedHashMap<>();
+    /** Functional district terraces planned for each town (used for future build suggestions). */
+    final Map<String, List<ObraMasterPlan.Terrace>> districts = new LinkedHashMap<>();
     private boolean dirty;
 
     ObraState(File file) {
@@ -123,6 +125,12 @@ final class ObraState {
             }
             if (t.isList("released-lots")) {
                 released.put(town, new HashSet<>(t.getStringList("released-lots")));
+            }
+            for (String did : keys(t, "districts")) {
+                ObraMasterPlan.Terrace terrace = readDistrict(did, t.getConfigurationSection("districts/" + did));
+                if (terrace != null) {
+                    districts.computeIfAbsent(town, k -> new ArrayList<>()).add(terrace);
+                }
             }
         }
         endOpen = y.getBoolean("end-open");
@@ -169,6 +177,22 @@ final class ObraState {
                 new ObraShape.Spot(s.getInt("x"), s.getInt("y"), s.getInt("z"), s.getInt("turns")),
                 new ObraShape.Rect(s.getInt("min-x"), s.getInt("min-z"), s.getInt("max-x"), s.getInt("max-z")),
                 s.getBoolean("planned"));
+    }
+
+    private static ObraMasterPlan.Terrace readDistrict(String idKey, ConfigurationSection s) {
+        if (s == null) {
+            return null;
+        }
+        try {
+            int id = Integer.parseInt(idKey);
+            ObraMasterPlan.DistrictKind kind = ObraMasterPlan.DistrictKind.valueOf(s.getString("kind", ""));
+            return new ObraMasterPlan.Terrace(id, kind,
+                    new ObraShape.Rect(s.getInt("min-x"), s.getInt("min-z"), s.getInt("max-x"), s.getInt("max-z")),
+                    s.getInt("target-y"), s.getInt("apron", 4),
+                    s.getBoolean("carved"), s.getBoolean("filled"));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private static Book book(ConfigurationSection s) {
@@ -280,6 +304,20 @@ final class ObraState {
         }));
         released.forEach((town, kinds) -> y.set("towns/" + town + "/released-lots",
                 kinds.isEmpty() ? null : kinds.stream().sorted().toList()));
+        districts.forEach((town, list) -> {
+            for (ObraMasterPlan.Terrace t : list) {
+                String path = "towns/" + town + "/districts/" + t.id() + "/";
+                y.set(path + "kind", t.kind().name());
+                y.set(path + "min-x", t.area().minX());
+                y.set(path + "min-z", t.area().minZ());
+                y.set(path + "max-x", t.area().maxX());
+                y.set(path + "max-z", t.area().maxZ());
+                y.set(path + "target-y", t.targetY());
+                y.set(path + "apron", t.apron());
+                y.set(path + "carved", t.carvedMountain() ? true : null);
+                y.set(path + "filled", t.raisedFill() ? true : null);
+            }
+        });
         pendingXp.forEach((id, xp) -> xp.forEach((k, v) -> y.set("pending-xp/" + id + "/" + k, v)));
         lastPath.forEach((town, id) -> y.set("last-path/" + town, id));
         y.set("end-open", endOpen ? true : null);

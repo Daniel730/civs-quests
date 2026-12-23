@@ -624,10 +624,35 @@ public final class CivsDesigner {
                 return;
             }
             ObraShape shape = draft.shape();
+            String group = CivsTown.group(draft.small != null ? draft.small.type() : draft.blueprint.key());
+            ObraMasterPlan.DistrictKind distKind = "luzes".equals(group)
+                    ? null : ObraMasterPlan.DistrictKind.fromGroup(group);
+            List<ObraMasterPlan.Terrace> distTerraces = town != null && distKind != null
+                    ? obras.districts(town.name(), distKind) : List.of();
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-                List<Spot> spots = shape.suggest(terrain, cx, cz, reach, wholeTown ? reach : 0, tolerance,
+                List<Spot> distSpots = distTerraces.isEmpty() ? List.of()
+                        : ObraMasterPlan.suggestInDistrict(shape, terrain, distTerraces, cx, cz, reach, tolerance,
+                                SUGGESTIONS);
+                List<Spot> general = shape.suggest(terrain, cx, cz, reach, wholeTown ? reach : 0, tolerance,
                         SUGGESTIONS);
+                List<Spot> spots = new ArrayList<>(distSpots);
+                for (Spot g : general) {
+                    if (spots.size() >= SUGGESTIONS) {
+                        break;
+                    }
+                    boolean dup = distSpots.stream().anyMatch(d -> Math.hypot(d.x() - g.x(), d.z() - g.z()) < 4.0);
+                    if (!dup) {
+                        spots.add(g);
+                    }
+                }
                 Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (suggest && !distSpots.isEmpty()) {
+                        player.sendMessage("§a⚒ Sugestões priorizadas no distrito " + distKind.color()
+                                + distKind.label() + "§a (" + distSpots.size() + " vagas livres).");
+                    } else if (suggest && !distTerraces.isEmpty()) {
+                        player.sendMessage("§e⚒ O distrito " + distKind.color() + distKind.label()
+                                + "§e está sem vagas livres — mostrando áreas próximas (use §fArrumar a vila toda§e para expandir).");
+                    }
                     if (suggest && spots.isEmpty()) {
                         player.sendMessage("§eO mestre não achou espaço livre e plano de " + draft.side() + "x"
                                 + draft.side() + " por aqui. Tente apontar você mesmo.");
