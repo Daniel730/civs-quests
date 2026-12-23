@@ -49,7 +49,8 @@ final class CivsTown {
     /** A plan that nobody accepted yet. */
     record Proposal(TownSnapshot town, World world, boolean tidy, ObraPlanner.Plan plan,
                     Map<String, ObraLots.Design> designs, List<Fence> walls, Map<String, Found> found,
-                    Set<Long> streets, ObraMasterPlan.Result master) {
+                    Set<Long> streets, ObraMasterPlan.Result master, int npcPoiCount,
+                    List<ObraService.NpcPoi> npcPois) {
         /** Where a great work that stands goes, by its id. */
         Map<String, Spot> works() {
             Map<String, Spot> out = new LinkedHashMap<>();
@@ -288,6 +289,22 @@ final class CivsTown {
             }
             Map<String, Found> found = found(player, town, world, terrain);
             Map<Job, ObraPlanner.Piece> pieces = pieces(player, town, world, terrain, found);
+            if (tidy) {
+                List<ObraModel> roadBefores = new ArrayList<>();
+                for (String road : builder.saved(ObraService.roadPrefix(name)).reversed()) {
+                    try {
+                        ObraModel copy = builder.before(road, 0);
+                        if (copy != null) {
+                            roadBefores.add(copy);
+                        }
+                    } catch (IOException e) {
+                        plugin.getLogger().warning("Caminho " + road + ": " + e.getMessage());
+                    }
+                }
+                if (!roadBefores.isEmpty()) {
+                    obras.bare(terrain, world, roadBefores);
+                }
+            }
             Set<Location> marks = new HashSet<>();
             pieces.keySet().forEach(j -> marks.add(CivsDesigner.mark(j)));
             Set<Location> empty = plugin.getCivsHook().emptyRegions(world, ObraItems::natural);
@@ -308,6 +325,17 @@ final class CivsTown {
             standing.forEach(s -> apart.add(s.work));
             obras.reserve(world, terrain, apart);
             designer.reserve(world, terrain, pieces.keySet());
+            List<ObraService.NpcPoi> npcPois = obras.townNpcPois(name, world, cx, cz, town.radius());
+            List<Point> npcPoiPoints = new ArrayList<>();
+            for (ObraService.NpcPoi poi : npcPois) {
+                if (poi.plaza() && poi.at() != null) {
+                    int nx = poi.at().getBlockX();
+                    int nz = poi.at().getBlockZ();
+                    int rr = poi.reserveRadius();
+                    terrain.take(nx - rr, nz - rr, nx + rr, nz + rr);
+                    npcPoiPoints.add(new Point(nx, nz));
+                }
+            }
             loose.removeIf(c -> terrain.taken(ObraTerraform.columnX(c), ObraTerraform.columnZ(c)));
             loose.forEach(c -> terrain.take(ObraTerraform.columnX(c), ObraTerraform.columnZ(c),
                     ObraTerraform.columnX(c), ObraTerraform.columnZ(c)));
@@ -356,7 +384,7 @@ final class CivsTown {
                 Proposal proposal = draw(terrain, cx, cz, all, evicted, yielding, fence, gateList,
                         new ObraPlanner(terrain, cx, cz, town.radius(), all).evict(evicted)
                                 .yielding(yielding, fence).streets(streets), town, world, tidy, kinds, walls, found,
-                        streets);
+                        streets, npcPoiPoints, npcPois);
                 Bukkit.getScheduler().runTask(plugin, () -> then.accept(proposal));
             });
         });
@@ -466,10 +494,12 @@ final class CivsTown {
                                  Set<String> evicted, Set<Long> yielding, Set<Long> fence,
                                  List<ObraAvenues.Gate> gateList, ObraPlanner planner, TownSnapshot town,
                                  World world, boolean tidy, Map<String, List<ObraLots.Design>> kinds,
-                                 List<Fence> walls, Map<String, Found> found, Set<Long> streets) {
+                                 List<Fence> walls, Map<String, Found> found, Set<Long> streets,
+                                 List<Point> npcPoiPoints, List<ObraService.NpcPoi> npcPois) {
         Map<String, ObraLots.Design> designs = new LinkedHashMap<>();
         kinds.forEach((kind, allDesigns) -> designs.put(kind, allDesigns.get(0)));
         Proposal best = null;
+        int plazaCount = (int) npcPois.stream().filter(ObraService.NpcPoi::plaza).count();
         while (true) {
             List<ObraPlanner.Lot> lots = designs.entrySet().stream().map(e -> {
                 ObraShape s = e.getValue().shape();
@@ -477,13 +507,14 @@ final class CivsTown {
                         e.getValue().reach());
             }).toList();
             ObraMasterPlan.Result master = tidy
-                    ? ObraMasterPlan.build(terrain, cx, cz, town.radius(), all, lots, gateList, evicted, yielding, fence)
+                    ? ObraMasterPlan.build(terrain, cx, cz, town.radius(), all, lots, gateList, evicted, yielding,
+                            fence, npcPoiPoints)
                     : null;
             ObraPlanner.Plan plan = master != null ? master.plan() : planner.plan(lots, false);
             Set<Long> planStreets = master != null ? master.roads() : streets;
             if (best == null || worth(plan) > worth(best.plan)) {
                 best = new Proposal(town, world, tidy, plan, new LinkedHashMap<>(designs), walls, found, planStreets,
-                        master);
+                        master, plazaCount, npcPois);
             }
             boolean another = false;
             for (Map.Entry<String, List<ObraLots.Design>> kind : kinds.entrySet()) {
@@ -832,11 +863,25 @@ final class CivsTown {
             for (ObraMasterPlan.DistrictReport d : master.districts()) {
                 player.sendMessage("  " + d.kind().color() + d.kind().label() + "§7: §f" + d.buildings()
                         + "§7 prédios, §f" + d.freeSlots() + "§7 vagas livres (§f" + d.usableArea()
-                        + " m²§7), platô §fY=" + d.terrace().targetY());
+                        + " m²§7), platô §fchão Y=" + d.terrace().targetY());
             }
         } else {
             last.values().forEach(s -> outline(player, proposal.world, s.piece().rect(s.to()),
                     Material.LIME_CONCRETE.createBlockData(), shown));
+        }
+        if (proposal.npcPois() != null) {
+            for (ObraService.NpcPoi poi : proposal.npcPois()) {
+                if (poi.plaza() && poi.at() != null) {
+                    int nx = poi.at().getBlockX();
+                    int nz = poi.at().getBlockZ();
+                    outline(player, proposal.world, new Rect(nx - 2, nz - 2, nx + 2, nz + 2),
+                            Material.SEA_LANTERN.createBlockData(), shown);
+                }
+            }
+        }
+        if (proposal.npcPoiCount() > 0) {
+            player.sendMessage("§b★ " + proposal.npcPoiCount()
+                    + " NPCs da vila protegidos em praça própria e ligados aos caminhos.");
         }
         proposal.again().forEach(w -> posts(player, proposal.world, w, shown));
         proposal.plan.lots().forEach((kind, spot) -> outline(player, proposal.world,
@@ -900,9 +945,15 @@ final class CivsTown {
                 lost.add(id);
             }
         });
-        proposal.plan.steps().stream().filter(s -> !lost.contains(s.piece().id())).forEach(s -> batch.todo.add(
-                new Next(s.piece().id(), s.to().x(), s.inside() ? s.to().y() : CivsMover.ANY, s.to().z(),
-                        s.to().turns())));
+        proposal.plan.steps().stream().filter(s -> !lost.contains(s.piece().id())).forEach(s -> {
+            Integer terraceGround = proposal.master != null
+                    ? ObraMasterPlan.terraceGroundYAt(proposal.master.terraces(), s.to().x(), s.to().z())
+                    : null;
+            int nextY = s.inside() ? s.to().y()
+                    : terraceGround != null ? terraceGround + 1
+                    : CivsMover.ANY;
+            batch.todo.add(new Next(s.piece().id(), s.to().x(), nextY, s.to().z(), s.to().turns()));
+        });
         proposal.kinds(true).forEach(kind -> {
             Spot spot = proposal.plan.lots().get(kind);
             ObraLots.Design design = proposal.designs.get(kind);
@@ -1150,7 +1201,24 @@ final class CivsTown {
                 return;
             }
             tell(batch, "§6⚒ Terraplanando os platôs da vila...");
-            builder.buildPath(batch.terraceSite, model, world, perTick(), null, this::terraceFree,
+            Set<Long> protectedNpcCols = new HashSet<>();
+            TownSnapshot town = obras.town(batch.town);
+            if (town != null) {
+                for (ObraService.NpcPoi poi : obras.townNpcPois(batch.town, world,
+                        town.center().getBlockX(), town.center().getBlockZ(), town.radius())) {
+                    if (poi.plaza() && poi.at() != null) {
+                        int nx = poi.at().getBlockX();
+                        int nz = poi.at().getBlockZ();
+                        for (int dx = -2; dx <= 2; dx++) {
+                            for (int dz = -2; dz <= 2; dz++) {
+                                protectedNpcCols.add(ObraTerraform.columnKey(nx + dx, nz + dz));
+                            }
+                        }
+                    }
+                }
+            }
+            builder.buildPath(batch.terraceSite, model, world, perTick(), null,
+                    b -> !protectedNpcCols.contains(ObraTerraform.columnKey(b.getX(), b.getZ())) && terraceFree(b),
                     changed -> stage(batch, Batch.MOVING));
         } catch (IOException | RuntimeException e) {
             plugin.getLogger().warning("Terraplanagem de " + batch.town + ": " + e.getMessage());
@@ -1263,25 +1331,62 @@ final class CivsTown {
                 roots.add(new Point(master.getBlockX(), master.getBlockZ()));
             }
             Map<Point, ObraPather.Style> doors = new LinkedHashMap<>();
-            obras.entrances(batch.town).forEach(p -> doors.put(p, ObraPather.Style.VILLAGE));
+            Map<Point, Integer> doorHeights = new LinkedHashMap<>();
+            for (ObraPather.Entrance e : obras.entranceDetails(batch.town)) {
+                doors.put(e.at(), ObraPather.Style.VILLAGE);
+                doorHeights.put(e.at(), e.groundY());
+            }
+            Map<String, ObraPather.Entrance> jobEntrances = new HashMap<>();
             for (Job job : state.jobs.values()) {
                 if (!job.active() && job.world.equals(world.getName()) && !job.type.equals("@poste")
                         && Math.abs(job.x - cx) <= town.radius() && Math.abs(job.z - cz) <= town.radius()) {
-                    doors.put(ObraPather.entrance(job.x, job.z, job.radius, job.turns), CivsDesigner.pathStyle(job));
+                    ObraPather.Entrance e = designer.entranceOf(job, terrain);
+                    jobEntrances.put(job.id, e);
+                    doors.put(e.at(), CivsDesigner.pathStyle(job));
+                    doorHeights.put(e.at(), e.groundY());
                 }
+            }
+            List<ObraService.NpcPoi> npcPois = obras.townNpcPois(batch.town, world, cx, cz, town.radius());
+            Map<Pos, String> npcPlazas = new LinkedHashMap<>();
+            Set<Long> npcFixed = new HashSet<>();
+            for (ObraService.NpcPoi poi : npcPois) {
+                if (!poi.plaza() || poi.at() == null) {
+                    continue;
+                }
+                int nx = poi.at().getBlockX();
+                int nz = poi.at().getBlockZ();
+                int ny = poi.at().getBlockY() - 1;
+                npcPlazas.putAll(ObraPather.npcPlaza(terrain, nx, nz, ny));
+                for (int dx = -2; dx <= 2; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        npcFixed.add(ObraTerraform.columnKey(nx + dx, nz + dz));
+                    }
+                }
+                int dx = cx - nx;
+                int dz = cz - nz;
+                int sdx = Math.abs(dx) >= Math.abs(dz) ? (dx >= 0 ? 1 : -1) : 0;
+                int sdz = sdx == 0 ? (dz >= 0 ? 1 : -1) : 0;
+                Point edge = new Point(nx + sdx * 2, nz + sdz * 2);
+                Point doorPt = terrain.inside(edge.x(), edge.z()) && !terrain.taken(edge.x(), edge.z())
+                        ? edge : new Point(nx, nz);
+                doors.put(doorPt, ObraPather.Style.STONE);
+                doorHeights.put(doorPt, ny);
             }
             if (!all) {
                 Set<Point> ours = new HashSet<>();
-                moved.stream().map(state.jobs::get).filter(j -> j != null && !j.type.equals("@poste")).forEach(j ->
-                        ours.add(ObraPather.entrance(j.x, j.z, j.radius, j.turns)));
+                moved.stream().map(state.jobs::get).filter(j -> j != null && !j.type.equals("@poste")).forEach(j -> {
+                    ObraPather.Entrance e = jobEntrances.get(j.id);
+                    ours.add(e != null ? e.at() : designer.entranceOf(j, terrain).at());
+                });
                 doors.keySet().stream().filter(p -> !ours.contains(p)).forEach(roots::add);
                 doors.keySet().retainAll(ours);
             }
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 try {
                     List<Point> unreached = new ArrayList<>();
-                    ObraModel roads = ObraPather.network(terrain, roots, gates, doors, town.radius() * 3, all, unreached);
-                    Set<Long> fixed = new HashSet<>();
+                    ObraModel roads = ObraPather.network(terrain, roots, gates, doors, doorHeights,
+                            town.radius() * 3, all, unreached);
+                    Set<Long> fixed = new HashSet<>(npcFixed);
                     roads.blocks().keySet().forEach(p -> fixed.add(ObraTerraform.columnKey(p.x(), p.z())));
                     Map<Pos, String> lifted = ObraPaving.blocks(old, fixed, all);
                     old.forEach(p -> fixed.add(ObraTerraform.columnKey(p.x(), p.z())));
@@ -1293,6 +1398,7 @@ final class CivsTown {
                                     world::getType).blocks());
                             blocks.putAll(lifted);
                             blocks.putAll(roads.blocks());
+                            blocks.putAll(npcPlazas);
                             build(batch, world, ObraGrid.model(List.of(blocks)), moved.size());
                         } catch (RuntimeException e) {
                             plugin.getLogger().log(java.util.logging.Level.WARNING, "Caminhos de " + batch.town, e);

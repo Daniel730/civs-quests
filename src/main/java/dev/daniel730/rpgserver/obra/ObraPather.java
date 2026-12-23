@@ -56,6 +56,10 @@ final class ObraPather {
     record Point(int x, int z) {
     }
 
+    /** Resolved building entrance: free doorstep column, expected ground height under the door, and outward unit step. */
+    record Entrance(Point at, int groundY, int dirX, int dirZ) {
+    }
+
     record Route(List<Point> points, int[] heights, boolean[] bridge) {
         static final Route EMPTY = new Route(List.of(), new int[0], new boolean[0]);
 
@@ -112,6 +116,192 @@ final class ObraPather {
     }
 
     /**
+     * Resolves the real entrance column, doorstep ground height ({@code doorY - 1}), and outward facing direction
+     * from a building's placed {@link ObraModel}. Pure and JUnit-safe (no Bukkit API calls).
+     */
+    static Entrance entranceOf(ObraModel model, int centerX, int centerZ, int fallbackRadius, int turns,
+                               int fallbackFloorY, ObraTerrain terrain) {
+        int defSide = Math.floorMod(turns, 4);
+        int[] defStep = ObraGrid.STEP[defSide];
+        if (model == null || model.blocks().isEmpty()) {
+            Point pt = new Point(centerX + defStep[0] * (fallbackRadius + 1),
+                    centerZ + defStep[1] * (fallbackRadius + 1));
+            return new Entrance(pt, fallbackFloorY - 1, defStep[0], defStep[1]);
+        }
+        Map<Pos, String> blocks = model.blocks();
+        int minX = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        List<Map.Entry<Pos, Integer>> candidates = new ArrayList<>();
+        int minDoorY = Integer.MAX_VALUE;
+        for (Map.Entry<Pos, String> e : blocks.entrySet()) {
+            String raw = e.getValue();
+            if (ObraGrid.AIR.equals(raw) || "minecraft:air".equals(raw)) {
+                continue;
+            }
+            Pos p = e.getKey();
+            minX = Math.min(minX, p.x());
+            maxX = Math.max(maxX, p.x());
+            minZ = Math.min(minZ, p.z());
+            maxZ = Math.max(maxZ, p.z());
+            if (raw.contains("half=upper")) {
+                continue;
+            }
+            String base = ObraGrid.name(raw);
+            int kind = base.endsWith("_door") ? 0 : base.endsWith("_fence_gate") ? 1 : -1;
+            if (kind >= 0) {
+                candidates.add(Map.entry(p, kind));
+                minDoorY = Math.min(minDoorY, p.y());
+            }
+        }
+        if (minX == Integer.MAX_VALUE) {
+            minX = centerX - fallbackRadius;
+            maxX = centerX + fallbackRadius;
+            minZ = centerZ - fallbackRadius;
+            maxZ = centerZ + fallbackRadius;
+        }
+        if (!candidates.isEmpty()) {
+            int fMinX = minX;
+            int fMaxX = maxX;
+            int fMinZ = minZ;
+            int fMaxZ = maxZ;
+            int groundCap = minDoorY + 1;
+            List<Map.Entry<Pos, Integer>> groundDoors = candidates.stream()
+                    .filter(c -> c.getKey().y() <= groundCap)
+                    .toList();
+            Map.Entry<Pos, Integer> best = groundDoors.stream()
+                    .min(Comparator
+                            .<Map.Entry<Pos, Integer>>comparingInt(Map.Entry::getValue)
+                            .thenComparingInt(c -> {
+                                Pos p = c.getKey();
+                                int[] far = {p.z() - fMinZ, fMaxX - p.x(), fMaxZ - p.z(), p.x() - fMinX};
+                                return Math.min(Math.min(far[0], far[1]), Math.min(far[2], far[3]));
+                            })
+                            .thenComparingInt(c -> {
+                                int side = closestSide(c.getKey(), fMinX, fMaxX, fMinZ, fMaxZ, defSide);
+                                return side == defSide ? 0 : 1;
+                            })
+                            .thenComparingInt(c -> c.getKey().y()))
+                    .orElse(candidates.getFirst());
+            Pos door = best.getKey();
+            int side = closestSide(door, minX, maxX, minZ, maxZ, defSide);
+            int[] step = ObraGrid.STEP[side];
+            Point at = new Point(door.x() + step[0], door.z() + step[1]);
+            for (int dist = 1; dist <= 3; dist++) {
+                int px = door.x() + step[0] * dist;
+                int pz = door.z() + step[1] * dist;
+                boolean blockedByTerrain = terrain != null && terrain.inside(px, pz) && terrain.taken(px, pz);
+                boolean blockedByModel = isSolidInModel(blocks, px, door.y(), pz)
+                        || isSolidInModel(blocks, px, door.y() + 1, pz);
+                if (!blockedByTerrain && !blockedByModel) {
+                    at = new Point(px, pz);
+                    break;
+                }
+            }
+            return new Entrance(at, door.y() - 1, step[0], step[1]);
+        }
+        int baseX = switch (defSide) {
+            case 1 -> maxX + 1;
+            case 3 -> minX - 1;
+            default -> centerX;
+        };
+        int baseZ = switch (defSide) {
+            case 0 -> minZ - 1;
+            case 2 -> maxZ + 1;
+            default -> centerZ;
+        };
+        Point at = new Point(baseX, baseZ);
+        for (int dist = 0; dist <= 2; dist++) {
+            int px = baseX + defStep[0] * dist;
+            int pz = baseZ + defStep[1] * dist;
+            if (terrain == null || !terrain.inside(px, pz) || !terrain.taken(px, pz)) {
+                at = new Point(px, pz);
+                break;
+            }
+        }
+        return new Entrance(at, fallbackFloorY - 1, defStep[0], defStep[1]);
+    }
+
+    private static int closestSide(Pos p, int minX, int maxX, int minZ, int maxZ, int defSide) {
+        int[] far = {p.z() - minZ, maxX - p.x(), maxZ - p.z(), p.x() - minX};
+        int bestSide = defSide;
+        int bestDist = far[defSide];
+        for (int s = 0; s < 4; s++) {
+            if (far[s] < bestDist) {
+                bestDist = far[s];
+                bestSide = s;
+            }
+        }
+        return bestSide;
+    }
+
+    private static boolean isSolidInModel(Map<Pos, String> blocks, int x, int y, int z) {
+        String state = blocks.get(new Pos(x, y, z));
+        if (state == null || ObraGrid.AIR.equals(state) || "minecraft:air".equals(state)) {
+            return false;
+        }
+        String base = ObraGrid.name(state);
+        return !base.endsWith("_door") && !base.endsWith("_fence_gate")
+                && !base.endsWith("torch") && !base.endsWith("lantern")
+                && !base.endsWith("_carpet") && !base.endsWith("_plate")
+                && !base.endsWith("_sign") && !base.equals("water");
+    }
+
+    /**
+     * Generates a leveled 3x3 stone plaza centered on a village NPC POI at {@code groundY} with clear headroom
+     * and two subtle diagonal lantern posts on free outer corners. Pure and JUnit-safe.
+     */
+    static Map<Pos, String> npcPlaza(ObraTerrain terrain, int cx, int cz, int groundY) {
+        Map<Pos, String> blocks = new LinkedHashMap<>();
+        if (terrain == null) {
+            return blocks;
+        }
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                int x = cx + dx;
+                int z = cz + dz;
+                boolean center = dx == 0 && dz == 0;
+                if (!terrain.inside(x, z) || (!center && terrain.taken(x, z))) {
+                    continue;
+                }
+                int surf = terrain.surface(x, z);
+                if (groundY > surf) {
+                    int bottom = Math.max(surf + 1, groundY - 4);
+                    for (int y = bottom; y < groundY; y++) {
+                        blocks.put(new Pos(x, y, z), "stone_bricks");
+                    }
+                }
+                String top = center ? "chiseled_stone_bricks"
+                        : (Math.abs(dx) + Math.abs(dz) == 1 ? "polished_andesite" : "stone_bricks");
+                blocks.put(new Pos(x, groundY, z), top);
+                for (int y = groundY + 1; y <= groundY + 3; y++) {
+                    blocks.put(new Pos(x, y, z), ObraGrid.AIR);
+                }
+            }
+        }
+        for (int[] off : new int[][]{{-2, -2}, {2, 2}}) {
+            int lx = cx + off[0];
+            int lz = cz + off[1];
+            if (!terrain.inside(lx, lz) || terrain.taken(lx, lz) || terrain.water(lx, lz)) {
+                continue;
+            }
+            int surf = terrain.surface(lx, lz);
+            if (groundY > surf) {
+                int bottom = Math.max(surf + 1, groundY - 4);
+                for (int y = bottom; y < groundY; y++) {
+                    blocks.put(new Pos(lx, y, lz), "stone_bricks");
+                }
+            }
+            blocks.put(new Pos(lx, groundY, lz), "stone_bricks");
+            blocks.put(new Pos(lx, groundY + 1, lz), "polished_andesite_wall");
+            blocks.put(new Pos(lx, groundY + 2, lz), "lantern[hanging=false,waterlogged=false]");
+            blocks.put(new Pos(lx, groundY + 3, lz), ObraGrid.AIR);
+        }
+        return blocks;
+    }
+
+    /**
      * Finds a walkable 4-directional path from {@code start} to the nearest goal or existing {@code DIRT_PATH} road.
      */
     static List<Point> findPath(ObraTerrain terrain, Point start, Collection<Point> goals, int maxDistance) {
@@ -138,6 +328,12 @@ final class ObraPather {
 
     private static Route findRoute(ObraTerrain terrain, Point start, Collection<Point> goals, int maxDistance,
                                      Mode mode, Map<Point, Integer> existingLevel) {
+        return findRoute(terrain, start, goals, maxDistance, mode, existingLevel, null, Map.of());
+    }
+
+    private static Route findRoute(ObraTerrain terrain, Point start, Collection<Point> goals, int maxDistance,
+                                     Mode mode, Map<Point, Integer> existingLevel, Integer startHeight,
+                                     Map<Point, Integer> goalHeights) {
         if (terrain == null || start == null || goals == null || goals.isEmpty() || !terrain.inside(start.x, start.z)) {
             return Route.EMPTY;
         }
@@ -152,11 +348,12 @@ final class ObraPather {
         PriorityQueue<Node> open = new PriorityQueue<>(Comparator.comparingDouble(Node::f));
         Set<State> closed = new HashSet<>();
 
-        int startY = terrain.surface(start.x, start.z);
+        int startY = startHeight != null ? startHeight : terrain.surface(start.x, start.z);
+        boolean elevatedStart = startHeight != null && Math.abs(startY - terrain.surface(start.x, start.z)) > 1;
         State startState = new State(start.x, start.z, startY);
         bestG.put(startState, 0.0);
         open.add(new Node(startState, -1, terrain.water(start.x, start.z) ? 1 : 0, 0, 0, 0.0,
-                heuristic(start, startY, aim, terrain, existingLevel)));
+                heuristic(start, startY, aim, terrain, existingLevel, goalHeights)));
 
         boolean startedOnRoad = nearRoad(terrain, start, 3);
         int expanded = 0;
@@ -184,8 +381,9 @@ final class ObraPather {
                     && current.overpassRun == 0
                     && existingLevel != null && existingLevel.containsKey(curPt)
                     && Math.abs(curY - existingLevel.get(curPt)) <= 1
-                    && nearAnyGoalAtHeight(curPt, curY, goals, terrain, existingLevel);
-            if ((landed || onExistingRoadGoal) && (nearAnyGoalAtHeight(curPt, curY, goals, terrain, existingLevel)
+                    && nearAnyGoalAtHeight(curPt, curY, goals, terrain, existingLevel, goalHeights);
+            if ((landed || onExistingRoadGoal)
+                    && (nearAnyGoalAtHeight(curPt, curY, goals, terrain, existingLevel, goalHeights)
                     || (!startedOnRoad && (distFromStart >= 6 || existingLevel != null)
                             && terrain.road(cur.x, cur.z)))) {
                 end = cur;
@@ -243,7 +441,7 @@ final class ObraPather {
                     }
                     enqueue(open, bestG, parent, closed, cur, new State(nx, nz, nextPathY), d,
                             0, 0, nextOverpassRun, current.g + baseStep + OVERPASS_STEP + sep, nextPt, aim,
-                            terrain, existingLevel);
+                            terrain, existingLevel, goalHeights);
                 } else if (isWater) {
                     if (current.airRun > 0 || current.overpassRun > 0) {
                         continue;
@@ -262,11 +460,12 @@ final class ObraPather {
                     }
                     enqueue(open, bestG, parent, closed, cur, new State(nx, nz, nextPathY), d,
                             nextWaterRun, 0, 0, current.g + baseStep + 8.0 + sep, nextPt, aim,
-                            terrain, existingLevel);
+                            terrain, existingLevel, goalHeights);
                 } else if (mountainRamp) {
                     for (int dy = -1; dy <= 1; dy++) {
                         int candY = curY + dy;
-                        if (candY < nextY - 3 || candY > nextY + MAX_RAMP_HEIGHT) {
+                        if (!(elevatedStart && cur.equals(startState))
+                                && (candY < nextY - 3 || candY > nextY + MAX_RAMP_HEIGHT)) {
                             continue;
                         }
                         if (selfConflict(cur, nx, nz, candY, parent)) {
@@ -279,10 +478,11 @@ final class ObraPather {
                         if (candY <= nextY + 1) {
                             int cut = Math.max(0, nextY - candY);
                             double extra = (dy != 0 ? 2.0 : 0.0)
-                                    + (cut == 1 ? 7.0 : cut == 2 ? 18.0 : cut == 3 ? 36.0 : 0.0)
+                                    + (cut == 1 ? 7.0 : cut == 2 ? 18.0 : cut >= 3 ? 36.0 : 0.0)
                                     + corridorPenalty(terrain, nx, nz, candY) + sep;
                             enqueue(open, bestG, parent, closed, cur, new State(nx, nz, candY), d,
-                                    0, 0, 0, current.g + baseStep + extra, nextPt, aim, terrain, existingLevel);
+                                    0, 0, 0, current.g + baseStep + extra, nextPt, aim,
+                                    terrain, existingLevel, goalHeights);
                         } else {
                             int nextAirRun = current.airRun + 1;
                             if (nextAirRun <= MAX_RAMP_RUN) {
@@ -292,7 +492,7 @@ final class ObraPather {
                                         + (current.airRun == 0 ? BRIDGE_ENTRY : 0.0) + sep;
                                 enqueue(open, bestG, parent, closed, cur, new State(nx, nz, candY), d,
                                         0, nextAirRun, 0, current.g + baseStep + extra, nextPt, aim,
-                                        terrain, existingLevel);
+                                        terrain, existingLevel, goalHeights);
                             }
                         }
                     }
@@ -314,15 +514,30 @@ final class ObraPather {
                                 double extra = (candY == nextY ? 0.0 : 7.0) + sep;
                                 enqueue(open, bestG, parent, closed, cur, new State(nx, nz, candY), d,
                                         0, 0, 0, current.g + baseStep + extra, nextPt, aim,
-                                        terrain, existingLevel);
+                                        terrain, existingLevel, goalHeights);
                             } else {
                                 int nextOverpassRun = current.overpassRun + 1;
                                 if (nextOverpassRun <= MAX_OVERPASS_RUN) {
                                     enqueue(open, bestG, parent, closed, cur, new State(nx, nz, candY), d,
                                             0, 0, nextOverpassRun, current.g + baseStep + OVERPASS_STEP * 0.75 + sep,
-                                            nextPt, aim, terrain, existingLevel);
+                                            nextPt, aim, terrain, existingLevel, goalHeights);
                                 }
                             }
+                        }
+                        continue;
+                    }
+                    if (elevatedStart && cur.equals(startState)) {
+                        for (int dy = -1; dy <= 1; dy++) {
+                            int candY = curY + dy;
+                            double sep = roadSeparationPenalty(nextPt, candY, nearEndpoint, existingLevel);
+                            if (Double.isInfinite(sep)) {
+                                continue;
+                            }
+                            int nextAir = candY > nextY + 1 ? 1 : 0;
+                            double extra = (dy != 0 ? 2.5 : 0.0) + sep;
+                            enqueue(open, bestG, parent, closed, cur, new State(nx, nz, candY), d,
+                                    0, nextAir, 0, current.g + baseStep + extra, nextPt, aim,
+                                    terrain, existingLevel, goalHeights);
                         }
                         continue;
                     }
@@ -332,14 +547,14 @@ final class ObraPather {
                             if (!Double.isInfinite(sep)) {
                                 enqueue(open, bestG, parent, closed, cur, new State(nx, nz, nextY), d,
                                         0, 0, 0, current.g + baseStep + (nextY == curY ? 0.0 : 2.5) + sep,
-                                        nextPt, aim, terrain, existingLevel);
+                                        nextPt, aim, terrain, existingLevel, goalHeights);
                             }
                         } else if (nextY < curY - 1 && current.airRun + 1 <= MAX_BRIDGE_SPAN) {
                             double sep = roadSeparationPenalty(nextPt, curY, nearEndpoint, existingLevel);
                             if (!Double.isInfinite(sep) && !selfConflict(cur, nx, nz, curY, parent)) {
                                 enqueue(open, bestG, parent, closed, cur, new State(nx, nz, curY), d,
                                         0, current.airRun + 1, 0, current.g + baseStep + BRIDGE_STEP + sep,
-                                        nextPt, aim, terrain, existingLevel);
+                                        nextPt, aim, terrain, existingLevel, goalHeights);
                             }
                         }
                         continue;
@@ -354,7 +569,8 @@ final class ObraPather {
                                     + (cutFill == 1 ? 7.0 : cutFill == 2 ? 18.0 : cutFill == 3 ? 36.0 : 0.0)
                                     + corridorPenalty(terrain, nx, nz, stepY) + sep;
                             enqueue(open, bestG, parent, closed, cur, new State(nx, nz, stepY), d,
-                                    0, 0, 0, current.g + baseStep + extra, nextPt, aim, terrain, existingLevel);
+                                    0, 0, 0, current.g + baseStep + extra, nextPt, aim,
+                                    terrain, existingLevel, goalHeights);
                         }
                     }
                     // Ravine bridge entry when facing a sheer drop >= 3 blocks.
@@ -363,7 +579,7 @@ final class ObraPather {
                         if (!Double.isInfinite(sep) && !selfConflict(cur, nx, nz, curY, parent)) {
                             enqueue(open, bestG, parent, closed, cur, new State(nx, nz, curY), d,
                                     0, 1, 0, current.g + baseStep + BRIDGE_STEP + BRIDGE_ENTRY + sep, nextPt, aim,
-                                    terrain, existingLevel);
+                                    terrain, existingLevel, goalHeights);
                         }
                     }
                     // Upward overpass ramp entry when skybridges are allowed.
@@ -374,7 +590,7 @@ final class ObraPather {
                             if (!Double.isInfinite(sep) && !selfConflict(cur, nx, nz, candY, parent)) {
                                 enqueue(open, bestG, parent, closed, cur, new State(nx, nz, candY), d,
                                         0, 0, 1, current.g + baseStep + OVERPASS_STEP * 0.75 + sep, nextPt, aim,
-                                        terrain, existingLevel);
+                                        terrain, existingLevel, goalHeights);
                             }
                         }
                     }
@@ -409,7 +625,8 @@ final class ObraPather {
     private static void enqueue(PriorityQueue<Node> open, Map<State, Double> bestG, Map<State, State> parent,
                                 Set<State> closed, State from, State next, int dir, int waterRun, int airRun,
                                 int overpassRun, double tentativeG, Point nextPt, Collection<Point> goals,
-                                ObraTerrain terrain, Map<Point, Integer> existingLevel) {
+                                ObraTerrain terrain, Map<Point, Integer> existingLevel,
+                                Map<Point, Integer> goalHeights) {
         if (closed.contains(next)) {
             return;
         }
@@ -417,7 +634,7 @@ final class ObraPather {
             bestG.put(next, tentativeG);
             parent.put(next, from);
             open.add(new Node(next, dir, waterRun, airRun, overpassRun, tentativeG,
-                    tentativeG + heuristic(nextPt, next.y, goals, terrain, existingLevel)));
+                    tentativeG + heuristic(nextPt, next.y, goals, terrain, existingLevel, goalHeights)));
         }
     }
 
@@ -474,6 +691,15 @@ final class ObraPather {
     /** {@code gates}: the ones whose roads are the wide main streets, drawn before any other. */
     static ObraModel network(ObraTerrain terrain, List<Point> roots, List<Point> gates, Map<Point, Style> doors,
                              int maxDistance, boolean fresh, List<Point> unreached) {
+        return network(terrain, roots, gates, doors, Map.of(), maxDistance, fresh, unreached);
+    }
+
+    /**
+     * Same as {@link #network(ObraTerrain, List, List, Map, int, boolean, List)} with explicit doorstep ground heights
+     * ({@code doorHeights}) so routes launch at and stay pinned to each building's real door level.
+     */
+    static ObraModel network(ObraTerrain terrain, List<Point> roots, List<Point> gates, Map<Point, Style> doors,
+                             Map<Point, Integer> doorHeights, int maxDistance, boolean fresh, List<Point> unreached) {
         if (fresh) {
             terrain.forgetRoads();
         }
@@ -482,24 +708,35 @@ final class ObraPather {
         Map<Point, Integer> level = new LinkedHashMap<>(); // how high the roads are so far
         Map<Point, Style> styles = new HashMap<>();
         Set<Point> net = new HashSet<>();
+        Map<Point, Integer> pinnedDoors = doorHeights == null ? Map.of() : new HashMap<>(doorHeights);
         Point middle = roots.get(0);
         int centerY = terrain.inside(middle.x, middle.z) ? terrain.surface(middle.x, middle.z) : 64;
         List<Point> ends = new ArrayList<>(roots);
         for (Point door : doors.keySet().stream().sorted(Comparator.comparing((Point p) -> !gates.contains(p))
-                .thenComparingInt(p -> terrain.inside(p.x, p.z) ? Math.abs(terrain.surface(p.x, p.z) - centerY) : 0)
+                .thenComparingInt(p -> {
+                    Integer h = pinnedDoors.get(p);
+                    int y = h != null ? h : (terrain.inside(p.x, p.z) ? terrain.surface(p.x, p.z) : centerY);
+                    return Math.abs(y - centerY);
+                })
                 .thenComparingInt(p -> manhattan(p, middle)).thenComparingInt(Point::x).thenComparingInt(Point::z)).toList()) {
+            Integer wantY = pinnedDoors.get(door);
+            int doorY = wantY != null ? wantY : (terrain.inside(door.x, door.z) ? terrain.surface(door.x, door.z) : centerY);
             List<Point> near = net.stream().filter(p -> manhattan(p, door) <= 4).toList();
-            if (near.stream().anyMatch(p -> manhattan(p, door) <= 1)) {
+            if (near.stream().anyMatch(p -> manhattan(p, door) <= 1
+                    && Math.abs(level.getOrDefault(p, terrain.surface(p.x, p.z)) - doorY) <= 1)) {
                 continue;
             }
             List<Point> targets = near.isEmpty() ? ends.stream().filter(r -> !r.equals(door)).toList() : near;
-            Route route = findRoute(terrain, door, targets, maxDistance, Mode.GROUND, level);
+            Route route = findRoute(terrain, door, targets, maxDistance, Mode.GROUND, level, wantY, pinnedDoors);
             if (route.isEmpty() && !terrain.open(door.x, door.z)) {
-                route = findRoute(terrain, clear(terrain, door), targets, maxDistance, Mode.GROUND, level);
+                Point start = clear(terrain, door);
+                Integer startY = manhattan(start, door) <= 2 ? wantY : null;
+                route = findRoute(terrain, start, targets, maxDistance, Mode.GROUND, level, startY, pinnedDoors);
             }
             if (route.isEmpty()) {
                 Point start = terrain.open(door.x, door.z) ? door : clear(terrain, door);
-                route = findRoute(terrain, start, targets, maxDistance, Mode.MOUNTAIN_RAMP, level);
+                Integer startY = start.equals(door) || manhattan(start, door) <= 2 ? wantY : null;
+                route = findRoute(terrain, start, targets, maxDistance, Mode.MOUNTAIN_RAMP, level, startY, pinnedDoors);
             }
             if (route.isEmpty()) {
                 unreached.add(door);
@@ -536,7 +773,7 @@ final class ObraPather {
                 }
             }
         }
-        settle(all, level, before, terrain);
+        settle(all, level, before, terrain, pinnedDoors);
         level.keySet().stream().filter(p -> !net.contains(p) && ragged(level, p)).toList().forEach(p -> {
             all.keySet().removeIf(at -> at.x() == p.x && at.z() == p.z);
             level.remove(p);
@@ -551,7 +788,8 @@ final class ObraPather {
      * blocks. Each road on its own does that, but where they meet or run side by side they did not agree.
      */
     private static void settle(Map<Pos, String> road, Map<Point, Integer> level, ObraTerrain before,
-                               ObraTerrain terrain) {
+                               ObraTerrain terrain, Map<Point, Integer> pinnedDoors) {
+        Map<Point, Integer> origLevel = new HashMap<>(level);
         Set<Point> fixed = new HashSet<>();
         level.forEach((p, y) -> {
             if (DECKS.contains(ObraGrid.name(road.getOrDefault(new Pos(p.x, y, p.z), ObraGrid.AIR)))
@@ -559,6 +797,15 @@ final class ObraPather {
                 fixed.add(p);
             }
         });
+        if (pinnedDoors != null) {
+            pinnedDoors.forEach((p, py) -> {
+                Integer cur = level.get(p);
+                if (cur != null && Math.abs(cur - py) <= 2) {
+                    level.put(p, py);
+                    fixed.add(p);
+                }
+            });
+        }
         Map<Point, List<Point>> beside = new HashMap<>();
         level.forEach((p, y) -> {
             List<Point> near = new ArrayList<>();
@@ -592,8 +839,8 @@ final class ObraPather {
             settled.replaceAll((p, y) -> Math.max(least.get(p), Math.min(most.get(p), y)));
         }
         settled.forEach((p, y) -> {
-            int was = level.get(p);
-            if (y == was || fixed.contains(p)) {
+            int was = origLevel.get(p);
+            if (y == was) {
                 return;
             }
             String top = road.get(new Pos(p.x, was, p.z));
@@ -1153,12 +1400,15 @@ final class ObraPather {
     }
 
     private static boolean nearAnyGoalAtHeight(Point p, int y, Collection<Point> goals, ObraTerrain terrain,
-                                                 Map<Point, Integer> existingLevel) {
+                                                 Map<Point, Integer> existingLevel, Map<Point, Integer> goalHeights) {
         for (Point g : goals) {
             Integer goalLevel = existingLevel != null ? existingLevel.get(g) : null;
             int maxDist = existingLevel != null ? 1 : 2;
             int maxDy = existingLevel != null ? 1 : 2;
-            int goalY = goalLevel != null ? goalLevel : (terrain.inside(g.x, g.z) ? terrain.surface(g.x, g.z) : y);
+            Integer explicit = goalHeights != null ? goalHeights.get(g) : null;
+            int goalY = goalLevel != null ? goalLevel
+                    : explicit != null ? explicit
+                    : (terrain.inside(g.x, g.z) ? terrain.surface(g.x, g.z) : y);
             if (manhattan(p, g) <= maxDist && Math.abs(y - goalY) <= maxDy) {
                 return true;
             }
@@ -1176,11 +1426,14 @@ final class ObraPather {
     }
 
     private static double heuristic(Point p, int y, Collection<Point> goals, ObraTerrain terrain,
-                                    Map<Point, Integer> existingLevel) {
+                                    Map<Point, Integer> existingLevel, Map<Point, Integer> goalHeights) {
         int min = Integer.MAX_VALUE;
         for (Point g : goals) {
             Integer goalLevel = existingLevel != null ? existingLevel.get(g) : null;
-            int gy = goalLevel != null ? goalLevel : (terrain.inside(g.x, g.z) ? terrain.surface(g.x, g.z) : y);
+            Integer explicit = goalHeights != null ? goalHeights.get(g) : null;
+            int gy = goalLevel != null ? goalLevel
+                    : explicit != null ? explicit
+                    : (terrain.inside(g.x, g.z) ? terrain.surface(g.x, g.z) : y);
             min = Math.min(min, Math.max(manhattan(p, g), Math.abs(y - gy)));
         }
         return min == Integer.MAX_VALUE ? 0.0 : min;
