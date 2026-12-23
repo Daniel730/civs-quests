@@ -329,16 +329,47 @@ final class CivsMover {
                 leave(job, "o lugar novo fica fora de " + town, done);
                 return;
             }
+            Set<Pos> scrap = Set.of();
             if (terrain.takenIn(rect.minX(), rect.minZ(), rect.maxX(), rect.maxZ()) > 0) {
-                leave(job, "já há algo construído no lugar novo", done);
-                return;
+                int estY = at.y();
+                int minY = Math.max(world.getMinHeight() + 1, estY - 4);
+                int maxY = Math.min(world.getMaxHeight() - 1, estY + shape.maxY() + 4);
+                ObraSiteJudge.Report report = ObraSiteJudge.judge(rect, minY, maxY, lookup(world));
+                if (!report.canBuild()) {
+                    leave(job, report.reason() != null ? report.reason() : "já há algo construído no lugar novo", done);
+                    return;
+                }
+                if (report.verdict() == ObraSiteJudge.Verdict.CLEAR_SCRAP) {
+                    scrap = report.scrap();
+                    Material ring = plugin.getCivsHook().townRing();
+                    Set<Pos> cleared = scrap;
+                    for (int x = rect.minX(); x <= rect.maxX(); x++) {
+                        for (int z = rect.minZ(); z <= rect.maxZ(); z++) {
+                            if (!terrain.taken(x, z)) {
+                                continue;
+                            }
+                            int cx = x;
+                            int cz = z;
+                            int highest = world.getHighestBlockYAt(x, z);
+                            terrain.reread(x, z, y -> cleared.contains(new Pos(cx, y, cz))
+                                    ? Material.AIR : world.getType(cx, y, cz), world.getMinHeight(), highest, ring);
+                        }
+                    }
+                    if (spot.y() == ANY) {
+                        at = new Spot(spot.x(), terrain.fit(rect.minX(), rect.minZ(), rect.maxX(),
+                                rect.maxZ()).level() + 1, spot.z(), spot.turns());
+                        to = new Place(to.site(), at.x(), at.y() + job.y - floor, at.z(),
+                                Math.floorMod(at.turns(), 4), null);
+                    }
+                }
             }
             ObraTerraform.Plan plan = ObraTerraform.planInWorld(rect, at.y() - 1, world, terrain,
                     ObraTerraform.MARGIN, shape.maxY() + 4, cave != null, at.turns(), builder::free);
             plan.targetHeights().forEach((k, y) ->
                     terrain.setGround(ObraTerraform.columnX(k), ObraTerraform.columnZ(k), y));
             ObraModel model = shape.settled(at, s -> s, terrain, 1, edge(job, old, floor));
-            go(job, new Move(batch, job.id, job.place(), to), plan.isEmpty() ? null : plan.toModel(), model, done);
+            go(job, new Move(batch, job.id, job.place(), to), plan.isEmpty() ? null : plan.toModel(), model,
+                    scrap, done);
         });
     }
 
@@ -358,7 +389,7 @@ final class CivsMover {
             }
             busy.add(job.id);
             go(job, new Move(batch, job.id, job.place(), move.from), builder.instance(move.from.site() + LEVELLED),
-                    model, done);
+                    model, Set.of(), done);
         } catch (IOException e) {
             leave(job, e.getMessage(), done);
         }
@@ -369,7 +400,28 @@ final class CivsMover {
         done.accept(why);
     }
 
-    private void go(Job job, Move move, ObraModel ground, ObraModel model, Consumer<String> done) {
+    private boolean isProtected(Block b) {
+        ObraService obras = plugin.getObraService();
+        return (obras != null && !obras.free(b))
+                || designer.taken(b)
+                || plugin.getCivsHook().isInRegion(b.getLocation());
+    }
+
+    private ObraSiteJudge.BlockLookup lookup(World world) {
+        return new ObraSiteJudge.BlockLookup() {
+            @Override
+            public Material at(int x, int y, int z) {
+                return world.isChunkLoaded(x >> 4, z >> 4) ? world.getType(x, y, z) : Material.AIR;
+            }
+
+            @Override
+            public boolean protectedAt(int x, int y, int z) {
+                return world.isChunkLoaded(x >> 4, z >> 4) && isProtected(world.getBlockAt(x, y, z));
+            }
+        };
+    }
+
+    private void go(Job job, Move move, ObraModel ground, ObraModel model, Set<Pos> scrap, Consumer<String> done) {
         World world = Bukkit.getWorld(job.world);
         ObraModel old = designer.model(job);
         Set<Pos> going = going(job, old);
@@ -378,8 +430,10 @@ final class CivsMover {
         going.forEach(p -> places.add(turn.map(p)));
         Set<Pos> all = new HashSet<>(going);
         all.addAll(places);
+        Predicate<Block> canReplace = b -> builder.free(b) || scrap.contains(pos(b))
+                || (!isProtected(b) && (ObraItems.paving(b.getType()) || ObraItems.loose(b.getType())));
         builder.hold(world, all, release -> {
-            String inTheWay = blocked(world, going, turn);
+            String inTheWay = blocked(world, going, turn, canReplace);
             if (inTheWay != null) {
                 release.run();
                 leave(job, inTheWay, done);
@@ -403,8 +457,8 @@ final class CivsMover {
             beyond.removeAll(model.blocks().keySet());
             Location aside = CivsDesigner.outside(job);
             Runnable then = () -> builder.prepare(move.to.site(), model, places, beyond, world,
-                    pace(), aside, () -> {
-                        String why = swap(job, move, old, turn, aside);
+                    pace(), aside, canReplace, () -> {
+                        String why = swap(job, move, old, turn, aside, canReplace);
                         if (why != null) {
                             release.run();
                             undoPlace(world, move.to.site(), aside, () -> {
@@ -423,7 +477,7 @@ final class CivsMover {
             if (ground == null) {
                 then.run();
             } else {
-                builder.build(move.to.site() + LEVELLED, ground, 0, world, pace(), aside, then);
+                builder.build(move.to.site() + LEVELLED, ground, 0, world, pace(), aside, canReplace, then);
             }
         });
     }
@@ -490,14 +544,19 @@ final class CivsMover {
         return m.isOccluding() && ObraItems.natural(m);
     }
 
-    private String blocked(World world, Set<Pos> going, ObraTurn turn) {
+    private String blocked(World world, Set<Pos> going, ObraTurn turn, Predicate<Block> canReplace) {
         for (Pos p : going) {
             Pos to = turn.map(p);
             Block there = world.getBlockAt(to.x(), to.y(), to.z());
             if (going.contains(to)) {
                 return "o lugar novo encosta no antigo";
             }
-            if (!builder.free(there) && !world.getType(p.x(), p.y(), p.z()).isAir()) {
+            if (!canReplace.test(there) && !world.getType(p.x(), p.y(), p.z()).isAir()) {
+                ObraSiteJudge.Report detail = ObraSiteJudge.judge(
+                        new Rect(to.x(), to.z(), to.x(), to.z()), to.y(), to.y(), lookup(world));
+                if (!detail.canBuild() && detail.reason() != null) {
+                    return detail.reason();
+                }
                 return "já há algo construído em " + to.x() + ", " + to.y() + ", " + to.z();
             }
         }
@@ -505,7 +564,7 @@ final class CivsMover {
     }
 
     /** The building itself changes place. Nothing here waits, so nobody can take or leave anything in between. */
-    private String swap(Job job, Move move, ObraModel old, ObraTurn turn, Location aside) {
+    private String swap(Job job, Move move, ObraModel old, ObraTurn turn, Location aside, Predicate<Block> canReplace) {
         World world = Bukkit.getWorld(job.world);
         Set<Pos> going = going(job, old);
         ObraModel model;
@@ -520,7 +579,7 @@ final class CivsMover {
         Map<Pos, Pos> places = new LinkedHashMap<>();
         for (Pos p : going) {
             Pos to = turn.map(p);
-            if (!builder.free(world.getBlockAt(to.x(), to.y(), to.z())) && !prepared.contains(to)) {
+            if (!canReplace.test(world.getBlockAt(to.x(), to.y(), to.z())) && !prepared.contains(to)) {
                 if (world.getType(p.x(), p.y(), p.z()).isAir()) {
                     continue;
                 }
