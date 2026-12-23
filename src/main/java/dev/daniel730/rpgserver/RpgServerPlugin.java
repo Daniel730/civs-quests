@@ -106,6 +106,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private HideHeartsPackService hideHeartsPackService;
     private HeartStackService heartStackService;
     private HudMessageService hudMessageService;
+    private WeaponSheathService weaponSheathService;
     private SkillTreeManager skillTreeManager;
     private DiscoveryRegistry discoveryRegistry;
     private DiscoveryService discoveryService;
@@ -201,7 +202,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         heartStackService.start();
         hudMessageService = new HudMessageService(this);
         getServer().getPluginManager().registerEvents(hudMessageService, this);
-        getServer().getPluginManager().registerEvents(new WeaponSheathService(this), this);
+        weaponSheathService = new WeaponSheathService(this);
+        getServer().getPluginManager().registerEvents(weaponSheathService, this);
+        weaponSheathService.start();
 
         chestShopHook.enable();
         civsCustomMobHook.enable();
@@ -374,6 +377,9 @@ public final class RpgServerPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (weaponSheathService != null) {
+            weaponSheathService.stop();
+        }
         if (reforestationService != null) {
             reforestationService.stop();
         }

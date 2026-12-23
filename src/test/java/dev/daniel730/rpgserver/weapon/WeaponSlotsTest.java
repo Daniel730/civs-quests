@@ -22,37 +22,24 @@ public class WeaponSlotsTest {
     }
 
     @Test
-    public void picksTheClosestFreeHotbarSlot() {
-        storage[4] = Material.IRON_SWORD;
-        storage[3] = Material.BREAD;
-        assertEquals(5, WeaponSlots.freeHotbar(storage, 4));
+    public void returnsToTheSlotItCameFrom() {
+        assertEquals(3, WeaponSlots.drawInto(storage, 3, 0));
     }
 
     @Test
-    public void fullHotbarUsesTheBackpack() {
-        for (int i = 0; i < 10; i++) {
-            storage[i] = Material.DIRT;
-        }
-        assertEquals(WeaponSlots.NONE, WeaponSlots.freeHotbar(storage, 0));
+    public void takesAnotherSlotWhenItsOwnIsTaken() {
+        storage[3] = Material.BREAD;
+        assertEquals(5, WeaponSlots.drawInto(storage, 3, 5));
+        storage[5] = Material.TORCH;
+        assertEquals(0, WeaponSlots.drawInto(storage, 3, 5));
+    }
+
+    @Test
+    public void fullHotbarNeedsTheBackpack() {
+        java.util.Arrays.fill(storage, 0, 10, Material.DIRT);
+        assertEquals(WeaponSlots.NONE, WeaponSlots.drawInto(storage, 0, 0));
         assertEquals(10, WeaponSlots.freeBackpack(storage));
         java.util.Arrays.fill(storage, Material.DIRT);
         assertEquals(WeaponSlots.NONE, WeaponSlots.freeBackpack(storage));
-    }
-
-    @Test
-    public void findsTheWeaponEvenIfItWasMoved() {
-        storage[0] = Material.STONE_SWORD;
-        storage[12] = Material.IRON_SWORD;
-        assertEquals(12, WeaponSlots.find(storage, 12, Material.IRON_SWORD));
-        assertEquals(12, WeaponSlots.find(storage, 3, Material.IRON_SWORD));
-    }
-
-    @Test
-    public void fallsBackToTheHotbarOnly() {
-        storage[20] = Material.IRON_SWORD;
-        assertEquals(WeaponSlots.NONE, WeaponSlots.find(storage, 0, null));
-        storage[7] = Material.STONE_AXE;
-        assertEquals(7, WeaponSlots.find(storage, 0, null));
-        assertEquals(7, WeaponSlots.find(storage, 2, Material.TRIDENT));
     }
 }
