@@ -354,6 +354,13 @@ final class CivsDesignMenu {
                         designer.planner().choose(player, s.job());
                     });
         }
+        if (s.job() == null && s.building() != null) {
+            button(holder, 14, item(Material.PISTON, "§aMudar de lugar", List.of("§7Leva o que você construiu à mão,",
+                    "§7com o que passa da área dela.", "§7Dá para desfazer.")), shift -> {
+                        player.closeInventory();
+                        designer.planner().choose(player, s.building());
+                    });
+        }
         if (s.job() != null) {
             button(holder, 16, item(Material.TNT, "§cDesmontar", List.of("§7Tira a construção e devolve tudo o que",
                     "§7foi pago, mais o que está nos baús.")), shift -> openDismantle(player, s.job()));

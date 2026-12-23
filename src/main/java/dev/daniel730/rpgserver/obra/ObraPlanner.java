@@ -17,15 +17,15 @@ import java.util.Set;
 
 /**
  * Draws a town anew: first room for the big works that are missing, then the other buildings in rows along streets,
- * neighbours by trade. Houses on steep ground stay, because rows do not climb hills. It only reads the terrain, so it
+ * neighbours by trade. Houses on steep ground stay, because rows do not climb hills, unless they cut into it. It only reads the terrain, so it
  * can run away from the main thread.
  */
 final class ObraPlanner {
 
     /** Free columns between two buildings in a row and across a street. */
     static final int STREET = 3;
-    private static final int GENTLE = 8;       // height difference that a building in a row may have under it
-    private static final int STEEP = 14;       // the same for a wide building
+    private static final int GENTLE = 5;       // height difference that a building in a row may have under it
+    private static final int STEEP = 8;        // the same for a wide building
     private static final int AROUND = 6;       // ground that the hill needs to come down to the house
     private static final int SCAR = 9;          // how much higher or lower the ground may be there
     private static final int HALF = 4;         // most buildings are nine wide
@@ -34,12 +34,38 @@ final class ObraPlanner {
     private static final int[] TRIES = {8, 4, 4};             // places compared for each big work, largest first
     private static final double HOMELESS = 60;
     private static final double CUT_OFF = 25;  // nobody walks up there from the middle of the town
+    private static final double OPENING = 2;   // its road goes through a railing
     private static final int MOST_YIELDING = 60; // more than two towers and what lies around
     private static final int CORNER = 4;       // columns of a wall that a great work may have right next to it
     private static final int STEP = 2;         // height that a road climbs from one block to the next
+    private static final int SLOPE = 9;        // height difference under a building that stands alone
+    private static final int DOORSTEP = 3;     // height between the road and the floor
+    private static final int HIGH = 8;         // blocks that most buildings reach over the ground
+    private static final double LEVEL = 1.6;   // blocks to dig or fill in each column of a place in a row
+    /** More digging or filling than this under a building is a wound in the hill, which heals when it leaves. */
+    static final double WOUND = 3.2;
+    private static final int COVER = 4;        // height of the hill over the floor of a building inside it
+    private static final int PORCH = 3;
+    private static final double UPHILL = 0.2;  // for each block above or below the middle of the town
+    private static final double SHELTER = 0.5; // a hollow leaves the plain free for the big works
+    private static final int HOLLOW = 12;
+    private static final int FAR_UP = 16;      // from here on each one is a real detour
+    private static final int UNEVEN = 4;       // ground before a cave that can still be made level
+    private static final Set<String> OUTDOORS = Set.of("campo", "luzes");
 
-    /** A finished building: half its width, its trade, where it stands. */
-    record Piece(String id, int radius, String group, Spot at) {
+    /**
+     * A finished building: half its width with everything that sticks out of it, the same without that ({@code core}),
+     * its trade, where it stands.
+     */
+    record Piece(String id, int radius, int core, String group, Spot at) {
+        Piece(String id, int radius, String group, Spot at) {
+            this(id, radius, radius, group, at);
+        }
+
+        Rect walls() {
+            return square(at, core);
+        }
+
         Rect rect(Spot spot) {
             return new Rect(spot.x() - radius, spot.z() - radius, spot.x() + radius, spot.z() + radius);
         }
@@ -67,7 +93,8 @@ final class ObraPlanner {
         }
     }
 
-    record Step(Piece piece, Spot to) {
+    /** {@code inside}: it goes into the hill, at the height of the spot, with its front in the open. */
+    record Step(Piece piece, Spot to, boolean inside) {
     }
 
     /** {@code steps} in the order they can be made: every place is free when its turn comes. */
@@ -84,10 +111,13 @@ final class ObraPlanner {
     private final int height;
     private final List<Piece> pieces;
     private final Set<Long> walked;
+    private final Set<Long> closed;          // the same through the railings
     private List<Rect> kept = new ArrayList<>();
     private Set<String> evicted = Set.of();
     private Set<Long> yielding = Set.of();
     private Set<Long> fence = Set.of();
+    private final Map<String, List<Site>> sites = new HashMap<>();
+    private final Set<Spot> inside = new HashSet<>();
     private int origin;
 
     /**
@@ -100,7 +130,8 @@ final class ObraPlanner {
         this.radius = radius;
         this.pieces = pieces;
         this.height = land.fit(cx - 8, cz - 8, cx + 8, cz + 8).level() + 1;
-        this.walked = walk();
+        this.walked = walk(false);
+        this.closed = walk(true);
     }
 
     /** These buildings stand where they must not, such as on the way of a wall, and always move. */
@@ -116,6 +147,25 @@ final class ObraPlanner {
     ObraPlanner yielding(Set<Long> columns, Set<Long> walls) {
         yielding = Set.copyOf(columns);
         fence = Set.copyOf(walls);
+        return this;
+    }
+
+    /** Streets that stay free; whatever stands on them moves. */
+    ObraPlanner streets(Set<Long> columns) {
+        Set<String> away = new HashSet<>(evicted);
+        for (Piece p : pieces) {
+            Rect r = p.walls();
+            for (int x = r.minX(); x <= r.maxX(); x++) {
+                for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                    if (columns.contains(ObraTerraform.columnKey(x, z))) {
+                        away.add(p.id);
+                    }
+                }
+            }
+        }
+        evicted = Set.copyOf(away);
+        columns.forEach(c -> land.take(ObraTerraform.columnX(c), ObraTerraform.columnZ(c), ObraTerraform.columnX(c),
+                ObraTerraform.columnZ(c)));
         return this;
     }
 
@@ -146,14 +196,14 @@ final class ObraPlanner {
         return fence.contains(ObraTerraform.columnKey(x, z)) ? 1 : 0;
     }
 
-    /** Everywhere a road from the middle of the town can go. */
-    private Set<Long> walk() {
+    /** Everywhere a road from the middle of the town can go, or could if it opened {@code rails}. */
+    private Set<Long> walk(boolean rails) {
         Set<Long> seen = new HashSet<>();
         Deque<int[]> queue = new ArrayDeque<>();
         for (int d = 0; d <= radius / 2 && queue.isEmpty(); d++) {
             for (int x = cx - d; x <= cx + d; x++) {
                 for (int z = cz - d; z <= cz + d; z++) {
-                    if (!land.taken(x, z) && seen.add(ObraTerraform.columnKey(x, z))) {
+                    if (land.open(x, z) && seen.add(ObraTerraform.columnKey(x, z))) {
                         queue.add(new int[]{x, z});
                     }
                 }
@@ -164,7 +214,7 @@ final class ObraPlanner {
             for (int[] step : ObraGrid.STEP) {
                 int x = at[0] + step[0];
                 int z = at[1] + step[1];
-                if (!land.taken(x, z) && Math.abs(land.surface(x, z) - land.surface(at[0], at[1])) <= STEP
+                if ((land.open(x, z) || rails && land.rail(x, z)) && Math.abs(land.surface(x, z) - land.surface(at[0], at[1])) <= STEP
                         && seen.add(ObraTerraform.columnKey(x, z))) {
                     queue.add(new int[]{x, z});
                 }
@@ -173,14 +223,28 @@ final class ObraPlanner {
         return seen;
     }
 
-    /** A road gets to the front of the rectangle. */
-    private boolean reached(Rect r, int turns) {
+    private double earth(Rect r, int level) {
+        return ObraTerraform.earth(r, level, land, HIGH);
+    }
+
+    /** It was cut into a slope that would be better off without it. */
+    private boolean wound(Piece p) {
+        return p.radius > 1 && earth(p.rect(p.at), p.at.y() - 1) > WOUND;
+    }
+
+    /** A road gets to the front of the rectangle, at the height of its door. */
+    private boolean reached(Rect r, int turns, int level) {
+        return reached(r, turns, level, walked);
+    }
+
+    private boolean reached(Rect r, int turns, int level, Set<Long> walked) {
         int[] front = ObraGrid.STEP[Math.floorMod(turns, 4)];
         int x = (r.minX() + r.maxX()) / 2 + front[0] * ((r.maxX() - r.minX()) / 2 + 3);
         int z = (r.minZ() + r.maxZ()) / 2 + front[1] * ((r.maxZ() - r.minZ()) / 2 + 3);
         for (int dx = -2; dx <= 2; dx++) {
             for (int dz = -2; dz <= 2; dz++) {
-                if (walked.contains(ObraTerraform.columnKey(x + dx, z + dz))) {
+                if (Math.abs(land.surface(x + dx, z + dz) - level) <= DOORSTEP
+                        && walked.contains(ObraTerraform.columnKey(x + dx, z + dz))) {
                     return true;
                 }
             }
@@ -218,7 +282,7 @@ final class ObraPlanner {
         Draft best = null;
         for (Candidate c : room(lot, next < TRIES.length ? TRIES[next] : 1)) {
             kept = new ArrayList<>(before);
-            kept.add(lot.rect(c.spot).grow(STREET - 1));
+            kept.add(lot.rect(c.spot).grow(STREET));
             Map<String, Spot> with = new LinkedHashMap<>(places);
             with.put(lot.category, c.spot);
             Draft one = draft(lots, next + 1, with, cost + c.score, tidy);
@@ -241,7 +305,7 @@ final class ObraPlanner {
         kept = new ArrayList<>(before);
         List<Piece> going = new ArrayList<>();
         for (Piece p : pieces) {
-            if (evicted.contains(p.id) || before.stream().anyMatch(r -> touch(r, p.rect(p.at))) || tidy && !steep(p)) {
+            if (evicted.contains(p.id) || before.stream().anyMatch(r -> touch(r, p.rect(p.at))) || (tidy && !steep(p)) || wound(p)) {
                 going.add(p);
             } else {
                 kept.add(p.rect(p.at).grow(1));
@@ -256,7 +320,9 @@ final class ObraPlanner {
                 without.add(p.id);
                 total += HOMELESS;
             } else {
-                total += (reached(p.rect(spot), spot.turns()) ? 0 : CUT_OFF / 2) + (steep(p.rect(spot)) ? CUT_OFF / 2 : 0) + Math.max(0, Math.abs(spot.y() - height) - 6) * 0.8 + (spot.x() == p.at.x() && spot.z() == p.at.z() ? 0 : 1.5);
+                total += (reached(p.rect(spot), spot.turns(), spot.y() - 1, closed) ? 0 : CUT_OFF / 2)
+                        + (inside.contains(spot) ? 0 : earth(p.rect(spot), spot.y() - 1) * 3)
+                        + Math.max(0, Math.abs(spot.y() - height) - 10) * 0.4 + (spot.x() == p.at.x() && spot.z() == p.at.z() ? 0 : 1.5);
             }
         }
         kept = before;
@@ -287,7 +353,7 @@ final class ObraPlanner {
                 }
                 long moved = pieces.stream().filter(p -> touch(r, p.rect(p.at))).count();
                 found.add(new Candidate(new Spot(x, fit.level() + 1, z, turns), fit.spread() * 2 + fit.water() * 0.6
-                        + moved * 1.5 + (reached(r, turns) ? 0 : CUT_OFF) + Math.max(0, out) * 0.35 + Math.abs(fit.level() + 1 - height) * 0.7
+                        + earth(r, fit.level()) * 3 + moved * 1.5 + (reached(r, turns, fit.level()) ? 0 : CUT_OFF) + Math.max(0, out) * 0.35 + Math.abs(fit.level() + 1 - height) * 0.7
                         + Math.hypot(cx - x, cz - z) * 0.1));
             }
         }
@@ -345,26 +411,124 @@ final class ObraPlanner {
         }
         Spot best = null;
         double least = Double.MAX_VALUE;
-        for (int x = cx - radius; x <= cx + radius; x++) {
-            for (int z = cz - radius; z <= cz + radius; z++) {
-                double far = Math.hypot(x - p.at.x(), z - p.at.z()) * 0.3;
-                int turns = facing(x, z);
-                Rect r = p.rect(new Spot(x, 0, z, turns));
-                if (far >= least || !fits(r)) {
-                    continue;
-                }
-                ObraTerrain.Fit fit = land.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
-                double score = far + (reached(r, turns) ? 0 : CUT_OFF) + (steep(r) ? CUT_OFF : 0) + fit.spread() * 2 + fit.water() * 0.5 + Math.abs(fit.level() + 1 - height) * 0.5;
-                if (fit.spread() <= ObraTerraform.MAX_SPREAD && score < least) {
-                    least = score;
-                    best = new Spot(x, fit.level() + 1, z, turns);
-                }
+        for (Site site : sites.computeIfAbsent(p.radius + (OUTDOORS.contains(p.group) ? "o" : ""), k -> sites(p))) {
+            if (site.score >= least) {
+                break;
+            }
+            Rect r = p.rect(site.spot);
+            double score = site.score + Math.hypot(site.spot.x() - p.at.x(), site.spot.z() - p.at.z()) * 0.25;
+            if (score < least && kept.stream().noneMatch(k -> touch(k, r))) {
+                least = score;
+                best = site.spot;
             }
         }
         if (best != null) {
             kept.add(p.rect(best).grow(1));
         }
         return best;
+    }
+
+    private double climb(int y) {
+        int far = Math.abs(y - height);
+        return (y < height ? -Math.min(far, HOLLOW) * SHELTER : far * UPHILL) + Math.max(0, far - FAR_UP);
+    }
+
+    /** A place for buildings of one size, whatever else moves. */
+    private record Site(Spot spot, double score) {
+    }
+
+    /** Every place that the ground allows, best first: level ones, gentle slopes and the sides of hills. */
+    private List<Site> sites(Piece p) {
+        List<Site> out = new ArrayList<>();
+        for (int x = cx - radius + p.radius; x <= cx + radius - p.radius; x++) {
+            for (int z = cz - radius + p.radius; z <= cz + radius - p.radius; z++) {
+                Rect r = square(new Spot(x, 0, z, 0), p.radius);
+                if (land.takenIn(r.minX(), r.minZ(), r.maxX(), r.maxZ()) > 0) {
+                    continue;
+                }
+                boolean free = clear(r);
+                ObraTerrain.Fit fit = land.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
+                double earth = earth(r, fit.level());
+                Site best = null;
+                for (int turns = 0; turns < 4; turns++) {
+                    double turned = turns == facing(x, z) ? 0 : 2;
+                    if (free && fit.spread() <= SLOPE && earth <= WOUND) {
+                        best = better(best, new Spot(x, fit.level() + 1, z, turns), turned + fit.spread() + earth * 5
+                                + fit.water() * 0.5 + (p.radius <= 1 || reached(r, turns, fit.level()) ? 0
+                                : reached(r, turns, fit.level(), closed) ? OPENING : CUT_OFF)
+                                + climb(fit.level() + 1));
+                    }
+                    Integer floor = OUTDOORS.contains(p.group) ? null : porch(r, turns);
+                    if (floor != null) {
+                        Spot spot = new Spot(x, floor + 1, z, turns);
+                        Site before = best;
+                        best = better(best, spot, 3 + turned + (reached(r, turns, floor) ? 0 : OPENING) + climb(floor + 1));
+                        if (best != before) {
+                            inside.add(spot);
+                        }
+                    }
+                }
+                if (best != null) {
+                    out.add(best);
+                }
+            }
+        }
+        out.sort(Comparator.comparingDouble(Site::score));
+        return out;
+    }
+
+    /** Nothing stands right next to it but a railing. */
+    private boolean clear(Rect r) {
+        if (land.takenIn(r.minX() - 1, r.minZ() - 1, r.maxX() + 1, r.maxZ() + 1) == 0) {
+            return true;
+        }
+        for (int x = r.minX() - 1; x <= r.maxX() + 1; x++) {
+            for (int z = r.minZ() - 1; z <= r.maxZ() + 1; z++) {
+                if (land.taken(x, z) && !land.rail(x, z)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static Site better(Site best, Spot spot, double score) {
+        return best == null || score < best.score ? new Site(spot, score) : best;
+    }
+
+    /** Height of the open ground before a place in the side of a hill, or null when it is not one. */
+    private Integer porch(Rect r, int turns) {
+        int[] out = ObraGrid.STEP[turns];
+        int[] heights = new int[PORCH * (r.maxX() - r.minX() + 1)];
+        int n = 0;
+        for (int far = 1; far <= PORCH; far++) {
+            for (int side = 0; side <= r.maxX() - r.minX(); side++) {
+                int x = out[0] == 0 ? r.minX() + side : out[0] > 0 ? r.maxX() + far : r.minX() - far;
+                int z = out[1] == 0 ? r.minZ() + side : out[1] > 0 ? r.maxZ() + far : r.minZ() - far;
+                if (land.water(x, z)) {
+                    return null;
+                }
+                heights[n++] = land.surface(x, z);
+            }
+        }
+        java.util.Arrays.sort(heights);
+        int floor = heights[n / 2];
+        if (heights[n - 1 - n / 6] - heights[n / 6] > UNEVEN || !reached(r, turns, floor, closed)) {
+            return null;
+        }
+        int covered = 0;
+        int hanging = 0;
+        int opened = 0;
+        for (int x = r.minX(); x <= r.maxX(); x++) {
+            for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                int over = land.surface(x, z) - floor;
+                covered += over >= COVER ? 1 : 0;
+                hanging += over < -2 ? 1 : 0;
+                opened += over > 1 && over <= HIGH + ObraTerraform.ROOF ? 1 : 0;
+            }
+        }
+        int all = (r.maxX() - r.minX() + 1) * (r.maxZ() - r.minZ() + 1);
+        return covered * 2 >= all && hanging * 10 <= all && opened * 2 <= all ? floor : null;
     }
 
     private int facing(int x, int z) {
@@ -437,7 +601,8 @@ final class ObraPlanner {
             return null;
         }
         ObraTerrain.Fit fit = land.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
-        return fit.spread() > gentle || fit.water() > water || !reached(r, spot.turns()) || steep(r) ? null
+        return fit.spread() > gentle || fit.water() > water || !reached(r, spot.turns(), fit.level())
+                || earth(r, fit.level()) > LEVEL || steep(r) ? null
                 : new Cell(new Spot(spot.x(), fit.level() + 1, spot.z(), spot.turns()), fit.spread());
     }
 
@@ -538,12 +703,12 @@ final class ObraPlanner {
             Piece ready = left.keySet().stream().filter(p -> clear(p, left.get(p), now)).findFirst().orElse(null);
             if (ready != null) {
                 Spot spot = left.remove(ready);
-                steps.add(new Step(ready, spot));
+                steps.add(new Step(ready, spot, inside.contains(spot)));
                 now.put(ready, spot);
                 continue;
             }
             Step aside = left.keySet().stream().filter(p -> !parked.contains(p)).sorted(Comparator.comparingInt(
-                    p -> p.radius)).map(p -> new Step(p, park(p, now, left, works))).filter(s -> s.to != null).findFirst()
+                    p -> p.radius)).map(p -> new Step(p, park(p, now, left, works), false)).filter(s -> s.to != null).findFirst()
                     .orElse(null);
             if (aside == null) {
                 break;

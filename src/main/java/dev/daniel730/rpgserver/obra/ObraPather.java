@@ -62,6 +62,8 @@ final class ObraPather {
     static final int DEFAULT_MAX_DISTANCE = 64;
     static final int MAX_EXPANDED_NODES = 12_000;
     static final int MAX_WATER_SPAN = 12;
+    private static final double OPENS = 30;     // a way round a railing is better than a hole in it
+    private static final int BANK = 2;         // more than this next to a road is a hillside or a drop
 
     private static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
@@ -93,8 +95,9 @@ final class ObraPather {
 
         boolean startedOnRoad = nearRoad(terrain, start, 3);
         int expanded = 0;
+        int most = maxDistance > DEFAULT_MAX_DISTANCE ? terrain.size * terrain.size : MAX_EXPANDED_NODES;
         Point end = null;
-        while (!open.isEmpty() && expanded < MAX_EXPANDED_NODES) {
+        while (!open.isEmpty() && expanded < most) {
             Node current = open.poll();
             if (!closed.add(current.pt)) {
                 continue;
@@ -123,12 +126,13 @@ final class ObraPather {
                     continue;
                 }
                 boolean nearEndpoint = manhattan(next, start) <= 1 || nearWithin(next, goals, 1);
-                if (terrain.taken(nx, nz) && !nearEndpoint) {
+                boolean rail = terrain.rail(nx, nz);
+                if (!terrain.open(nx, nz) && !rail && !nearEndpoint) {
                     continue;
                 }
                 int nextY = terrain.surface(nx, nz);
                 int dy = Math.abs(nextY - curY);
-                if (dy > 2) {
+                if (dy > 3) {
                     continue;
                 }
                 boolean isWater = terrain.water(nx, nz);
@@ -137,11 +141,16 @@ final class ObraPather {
                     continue;
                 }
 
-                double step = terrain.road(nx, nz) ? 0.3 : 1.0;
+                double step = terrain.road(nx, nz) ? 0.3 : terrain.paved(nx, nz) ? 0.6 : 1.0;
                 if (dy == 1) {
                     step += 2.5;
                 } else if (dy == 2) {
                     step += 6.0;
+                } else if (dy == 3) {
+                    step += 14.0; // the road gets cut into the slope
+                }
+                if (rail) {
+                    step += OPENS;
                 }
                 if (isWater) {
                     step += 8.0;
@@ -176,6 +185,12 @@ final class ObraPather {
      */
     static ObraModel network(ObraTerrain terrain, List<Point> roots, Map<Point, Style> doors, int maxDistance,
                              boolean fresh, List<Point> unreached) {
+        return network(terrain, roots, List.of(), doors, maxDistance, fresh, unreached);
+    }
+
+    /** {@code gates}: the ones whose roads are the wide main streets, drawn before any other. */
+    static ObraModel network(ObraTerrain terrain, List<Point> roots, List<Point> gates, Map<Point, Style> doors,
+                             int maxDistance, boolean fresh, List<Point> unreached) {
         if (fresh) {
             terrain.forgetRoads();
         }
@@ -183,8 +198,8 @@ final class ObraPather {
         Set<Point> net = new HashSet<>();
         Point middle = roots.get(0);
         List<Point> ends = new ArrayList<>(roots);
-        for (Point door : doors.keySet().stream().sorted(Comparator.comparingInt((Point p) -> manhattan(p, middle))
-                .thenComparingInt(Point::x).thenComparingInt(Point::z)).toList()) {
+        for (Point door : doors.keySet().stream().sorted(Comparator.comparing((Point p) -> !gates.contains(p))
+                .thenComparingInt(p -> manhattan(p, middle)).thenComparingInt(Point::x).thenComparingInt(Point::z)).toList()) {
             List<Point> near = net.stream().filter(p -> manhattan(p, door) <= 4).toList();
             if (near.stream().anyMatch(p -> manhattan(p, door) <= 1)) {
                 continue;
@@ -196,7 +211,13 @@ final class ObraPather {
                 ends.add(door); // its neighbours may still get to it
                 continue;
             }
-            pave(path, terrain, doors.get(door), 1).blocks().forEach(all::putIfAbsent);
+            Map<Pos, String> road = pave(path, terrain, doors.get(door), gates.contains(door) ? 2 : 1).blocks();
+            road.forEach((p, state) -> { // the roads after it meet it at its height
+                if (!state.equals(ObraGrid.AIR) && !state.equals("oak_fence")) {
+                    terrain.setGround(p.x(), p.z(), p.y());
+                }
+            });
+            all.putAll(road);
             for (Point p : path) {
                 net.add(p);
                 terrain.setRoad(p.x, p.z, true);
@@ -218,43 +239,41 @@ final class ObraPather {
         Set<Point> centerSet = new HashSet<>(center);
         Set<Point> waterEdgeCandidates = new HashSet<>();
 
-        for (int i = 0; i < center.size(); i++) {
-            Point p = center.get(i);
-            for (int dx = -halfWidth; dx <= halfWidth; dx++) {
-                for (int dz = -halfWidth; dz <= halfWidth; dz++) {
-                    int x = p.x + dx;
-                    int z = p.z + dz;
-                    if (!terrain.inside(x, z) || terrain.taken(x, z)) {
-                        continue;
-                    }
-                    int y = terrain.surface(x, z);
-                    boolean water = terrain.water(x, z);
-                    String surface = water ? deck : pickBlock(x, z, style);
-                    blocks.put(new Pos(x, y, z), surface);
-                    for (int up = 1; up <= 3; up++) {
-                        blocks.put(new Pos(x, y + up, z), ObraGrid.AIR);
-                    }
-                    if (water && halfWidth > 0 && !centerSet.contains(new Point(x, z))) {
-                        waterEdgeCandidates.add(new Point(x, z));
-                    }
-                }
-            }
-            if (i + 1 < center.size()) {
-                Point next = center.get(i + 1);
-                int py = terrain.surface(p.x, p.z);
-                int ny = terrain.surface(next.x, next.z);
-                if (Math.abs(ny - py) == 2) {
-                    Point low = py < ny ? p : next;
-                    int stepY = Math.min(py, ny) + 1;
-                    if (terrain.inside(low.x, low.z) && !terrain.taken(low.x, low.z)) {
-                        blocks.put(new Pos(low.x, stepY, low.z), pickBlock(low.x, low.z, style));
-                        for (int up = 1; up <= 3; up++) {
-                            blocks.put(new Pos(low.x, stepY + up, low.z), ObraGrid.AIR);
+        int[] heights = heights(center, terrain);
+        Map<Point, Integer> nearest = new LinkedHashMap<>();
+        for (int far = 0; far <= halfWidth; far++) { // across its width the road is as high as in the middle
+            for (int i = 0; i < center.size(); i++) {
+                for (int dx = -far; dx <= far; dx++) {
+                    for (int dz = -far; dz <= far; dz++) {
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) == far) {
+                            nearest.putIfAbsent(new Point(center.get(i).x + dx, center.get(i).z + dz), i);
                         }
                     }
                 }
             }
         }
+        nearest.forEach((at, i) -> {
+            int x = at.x;
+            int z = at.z;
+            int y = heights[i];
+            int ground = terrain.surface(x, z);
+            boolean middle = centerSet.contains(at);
+            if (!terrain.inside(x, z) || terrain.taken(x, z) && !(middle && terrain.rail(x, z))
+                    || !middle && Math.abs(ground - y) > BANK) {
+                return; // the side of a hill stays
+            }
+            boolean water = terrain.water(x, z);
+            for (int fill = ground + 1; fill < y && !water; fill++) {
+                blocks.put(new Pos(x, fill, z), "dirt");
+            }
+            blocks.put(new Pos(x, y, z), water ? deck : pickBlock(x, z, style));
+            for (int up = y + 1; up <= Math.max(y, ground) + 3; up++) {
+                blocks.put(new Pos(x, up, z), ObraGrid.AIR);
+            }
+            if (water && halfWidth > 0 && !middle) {
+                waterEdgeCandidates.add(at);
+            }
+        });
         if (!waterEdgeCandidates.isEmpty()) {
             Set<Long> pavedColumns = new HashSet<>();
             for (Pos pos : blocks.keySet()) {
@@ -269,11 +288,31 @@ final class ObraPather {
                     }
                 }
                 if (outerEdge && Math.floorMod(wp.x + wp.z, 2) == 0) {
-                    blocks.put(new Pos(wp.x, terrain.surface(wp.x, wp.z) + 1, wp.z), "oak_fence");
+                    blocks.put(new Pos(wp.x, heights[nearest.get(wp)] + 1, wp.z), "oak_fence");
                 }
             }
         }
         return ObraGrid.model(List.of(blocks));
+    }
+
+    /** Heights along the road, halfway between digging and filling, so that it never jumps more than one block. */
+    private static int[] heights(List<Point> center, ObraTerrain terrain) {
+        int n = center.size();
+        int[] high = new int[n];
+        int[] low = new int[n];
+        for (int i = 0; i < n; i++) {
+            int y = terrain.surface(center.get(i).x, center.get(i).z);
+            high[i] = i == 0 ? y : Math.max(y, high[i - 1] - 1);
+            low[i] = i == 0 ? y : Math.min(y, low[i - 1] + 1);
+        }
+        int[] out = new int[n];
+        for (int i = n - 1; i >= 0; i--) {
+            high[i] = i == n - 1 ? high[i] : Math.max(high[i], high[i + 1] - 1);
+            low[i] = i == n - 1 ? low[i] : Math.min(low[i], low[i + 1] + 1);
+            int y = Math.floorDiv(high[i] + low[i], 2);
+            out[i] = terrain.water(center.get(i).x, center.get(i).z) ? high[i] : y;
+        }
+        return out;
     }
 
     static String pickBlock(int x, int z, Style style) {

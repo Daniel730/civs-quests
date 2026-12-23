@@ -26,7 +26,14 @@ final class ObraItems {
             Material.MAGMA_BLOCK, Material.OBSIDIAN, Material.BEE_NEST, Material.SUGAR_CANE, Material.PUMPKIN,
             Material.MELON, Material.CACTUS, Material.BROWN_MUSHROOM, Material.RED_MUSHROOM,
             Material.PINK_PETALS, Material.TORCH, Material.WALL_TORCH, Material.LILY_PAD, Material.KELP,
-            Material.KELP_PLANT, Material.SEAGRASS, Material.TALL_SEAGRASS, Material.DIRT_PATH);
+            Material.KELP_PLANT, Material.SEAGRASS, Material.TALL_SEAGRASS, Material.DIRT_PATH,
+            Material.BAMBOO, Material.BAMBOO_SAPLING, Material.SWEET_BERRY_BUSH, Material.AZALEA,
+            Material.FLOWERING_AZALEA, Material.BIG_DRIPLEAF, Material.BIG_DRIPLEAF_STEM, Material.SMALL_DRIPLEAF,
+            Material.SPORE_BLOSSOM, Material.CAVE_VINES, Material.CAVE_VINES_PLANT, Material.COCOA, Material.COBWEB,
+            Material.BROWN_MUSHROOM_BLOCK, Material.RED_MUSHROOM_BLOCK, Material.MUSHROOM_STEM,
+            Material.MANGROVE_ROOTS, Material.MUDDY_MANGROVE_ROOTS, Material.CACTUS_FLOWER, Material.WILDFLOWERS,
+            Material.FIREFLY_BUSH, Material.LEAF_LITTER, Material.PALE_MOSS_BLOCK, Material.PALE_MOSS_CARPET,
+            Material.PALE_HANGING_MOSS, Material.CREAKING_HEART);
 
     private static final Set<Material> GROWN = Set.of(Material.SUGAR_CANE, Material.CACTUS, Material.BAMBOO,
             Material.KELP, Material.KELP_PLANT, Material.NETHER_WART, Material.COCOA, Material.SWEET_BERRY_BUSH,

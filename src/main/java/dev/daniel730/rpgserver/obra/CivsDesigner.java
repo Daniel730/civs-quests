@@ -371,7 +371,7 @@ public final class CivsDesigner {
             }
         }
         for (Job job : state.jobs.values()) {
-            if (types == null && !job.active() && (job.player.equals(player.getUniqueId())
+            if (types == null && !job.active() && !job.hand && (job.player.equals(player.getUniqueId())
                     || ObraSmall.is(job.type) && obras.mayChoose(player, job.town))
                     && Bukkit.getWorld(job.world) != null && civs().buildingAt(mark(job)) == null) {
                 out.add(new Standing(null, job));
@@ -389,7 +389,7 @@ public final class CivsDesigner {
     /** Ready-made Civs buildings that stand in a town. */
     int models(String town) {
         return state == null ? 0 : (int) state.jobs.values().stream().filter(j -> !j.active()
-                && !ObraSmall.is(j.type) && Bukkit.getWorld(j.world) != null && civs().buildingAt(mark(j)) != null
+                && !j.hand && !ObraSmall.is(j.type) && Bukkit.getWorld(j.world) != null && civs().buildingAt(mark(j)) != null
                 && town.equalsIgnoreCase(civs().townNameAt(mark(j)))).count();
     }
 
@@ -424,7 +424,7 @@ public final class CivsDesigner {
     }
 
     private Job jobAt(Location mark) {
-        return state.jobs.values().stream().filter(j -> j.at(mark)).reduce((a, b) -> b).orElse(null);
+        return state.jobs.values().stream().filter(j -> !j.hand && j.at(mark)).reduce((a, b) -> b).orElse(null);
     }
 
     Job job(String id) {
@@ -869,7 +869,7 @@ public final class CivsDesigner {
             ObraTerraform.Plan tfPlan = null;
             if (job.terraform) {
                 tfPlan = ObraTerraform.planInWorld(shape.rect(at), at.y() - 1, world, terrain, ObraTerraform.MARGIN,
-                        shape.maxY() + 4, cave != null,
+                        shape.maxY() + 4, cave != null, at.turns(),
                         b -> ObraItems.natural(b.getType()) && !civs().isInRegion(b.getLocation()));
                 tfPlan.targetHeights().forEach((k, targetY) ->
                         terrain.setGround(ObraTerraform.columnX(k), ObraTerraform.columnZ(k), targetY));
@@ -1308,7 +1308,7 @@ public final class CivsDesigner {
     }
 
     void index(Job job) {
-        ObraModel model = model(job);
+        ObraModel model = job.hand ? null : model(job); // whoever built it may still change it
         if (model == null) {
             return;
         }
@@ -1340,7 +1340,7 @@ public final class CivsDesigner {
         int checked = 0;
         int modelsUpdated = 0;
         for (Job job : List.copyOf(state.jobs.values())) {
-            if (job.active()) {
+            if (job.active() || job.hand) {
                 continue;
             }
             World world = Bukkit.getWorld(job.world);

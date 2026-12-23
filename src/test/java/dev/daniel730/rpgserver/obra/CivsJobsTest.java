@@ -37,6 +37,7 @@ public class CivsJobsTest {
         UUID owner = UUID.randomUUID();
         Job job = new Job("casa", owner, "@casa");
         job.name = "Casa";
+        job.hand = true;
         job.world = "world";
         job.place(NEW);
         jobs.jobs.put(job.id, job);
@@ -47,6 +48,7 @@ public class CivsJobsTest {
         Batch batch = new Batch("lote", "Vila", owner, 7);
         batch.stage = Batch.MOVING;
         batch.todo.add(new Next("casa", 3, -4, 1));
+        batch.todo.add(new Next("casa", 3, 61, -4, 2));
         batch.lots.add("castelo");
         batch.oldRoads.add("path-vila-1");
         CivsJobs.Trip castle = new CivsJobs.Trip("castelo", new ObraShape.Spot(1, 64, 2, 3),

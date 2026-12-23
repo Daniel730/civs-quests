@@ -414,6 +414,13 @@ public final class ObraPlacement implements Listener {
         }
         ObraTerrain.Fit fit = a.terrain.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
         if (fit.taken() > 0) {
+            for (int x = r.minX(); x <= r.maxX(); x++) {
+                for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                    if (a.terrain.taken(x, z)) {
+                        return "já há construção neste espaço, em " + x + ", " + z;
+                    }
+                }
+            }
             return "já há construção neste espaço";
         }
         boolean embedded = a.terrain.overhead(at.x(), at.z())

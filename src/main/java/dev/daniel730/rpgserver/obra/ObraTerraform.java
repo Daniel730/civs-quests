@@ -24,6 +24,10 @@ final class ObraTerraform {
     static final int MARGIN = 4;
     static final int MAX_SPREAD = 14;
     static final int MAX_FILL_DEPTH = 14;
+    static final int ANY_SIDE = -1;
+    /** Rock left over a building in a hill has to be this thick. */
+    static final int ROOF = 3;
+    private static final int SOIL = 3;         // cuts and fills no deeper than this get grass
 
     record Drop(Material material, int amount) {
     }
@@ -55,7 +59,8 @@ final class ObraTerraform {
 
     /**
      * Plans cuts and fills across {@code footprint} grown by {@code margin}.
-     * Inside the footprint every free column is leveled to {@code groundY}; outside it blends at a 1:1 slope.
+     * Only the footprint is leveled to {@code groundY}. Around it a gentle slope blends in, and where the hill is too
+     * high or falls away too deep for that it stays as it is: the building leans on the rock or shows its foundation.
      */
     static Plan plan(Rect footprint, int groundY, ObraTerrain terrain, int margin, int clearAbove) {
         return plan(footprint, groundY, terrain, margin, clearAbove, false);
@@ -67,6 +72,12 @@ final class ObraTerraform {
      */
     static Plan plan(Rect footprint, int groundY, ObraTerrain terrain, int margin, int clearAbove,
                      boolean preserveCeiling) {
+        return plan(footprint, groundY, terrain, margin, clearAbove, preserveCeiling, ANY_SIDE);
+    }
+
+    /** {@code front}: quarter turns of the side with the door, where the ground is always made walkable. */
+    static Plan plan(Rect footprint, int groundY, ObraTerrain terrain, int margin, int clearAbove,
+                     boolean preserveCeiling, int front) {
         Map<Pos, String> blocks = new LinkedHashMap<>();
         Map<Long, Integer> targetHeights = new LinkedHashMap<>();
         int filledDirt = 0;
@@ -108,23 +119,35 @@ final class ObraTerraform {
                     continue;
                 }
 
-                int targetY = (d == 0) ? groundY : Math.clamp(natSurface, groundY - d, groundY + d);
+                int targetY = d == 0 ? groundY : slope(footprint, groundY, terrain, effMargin, front, x, z);
+                boolean soil = Math.abs(natSurface - targetY) <= SOIL;
                 if (natSurface > targetY) {
-                    int top = Math.max(natSurface + 4, d == 0 ? groundY + clearAbove : natSurface + 4);
+                    boolean roof = d == 0 && natSurface > groundY + clearAbove + ROOF;
+                    int top = roof ? groundY + clearAbove : Math.max(natSurface + 4, d == 0 ? groundY + clearAbove : 0);
                     for (int y = targetY + 1; y <= top; y++) {
                         blocks.put(new Pos(x, y, z), ObraGrid.AIR);
                     }
-                    if (d > 0) {
+                    if (d > 0 && soil) { // deeper cuts show the rock that is there
                         blocks.put(new Pos(x, targetY, z), "grass_block");
                     }
                     changed = true;
                 }
 
                 if (natFloor < targetY) {
+                    int open = targetY; // the foundation shows above this height
+                    for (int[] step : d == 0 ? ObraGrid.STEP : new int[0][]) {
+                        int nx = x + step[0];
+                        int nz = z + step[1];
+                        if (!inside(footprint, nx, nz)) {
+                            open = Math.min(open, slope(footprint, groundY, terrain, effMargin, front, nx, nz));
+                        }
+                    }
                     int bottom = Math.max(natFloor + 1, targetY - MAX_FILL_DEPTH);
                     for (int y = bottom; y <= targetY; y++) {
-                        blocks.put(new Pos(x, y, z), (d > 0 && y == targetY) ? "grass_block" : "dirt");
-                        filledDirt++;
+                        boolean shows = y > open;
+                        blocks.put(new Pos(x, y, z), d > 0 && y == targetY ? "grass_block" : shows ? wall(x, y, z)
+                                : "dirt");
+                        filledDirt += shows ? 0 : 1;
                     }
                     changed = true;
                 }
@@ -137,20 +160,73 @@ final class ObraTerraform {
         return new Plan(blocks, filledDirt, targetHeights);
     }
 
+    private static boolean inside(Rect r, int x, int z) {
+        return x >= r.minX() && x <= r.maxX() && z >= r.minZ() && z <= r.maxZ();
+    }
+
+    private static String wall(int x, int y, int z) {
+        return switch (Math.floorMod(x * 31 + y * 17 + z * 13, 7)) {
+            case 0 -> "mossy_cobblestone";
+            case 1, 2 -> "andesite";
+            default -> "cobblestone";
+        };
+    }
+
+    /** Height of a column next to the footprint once the building stands. */
+    private static int slope(Rect r, int groundY, ObraTerrain terrain, int margin, int front, int x, int z) {
+        int here = terrain.surface(x, z);
+        int dx = x < r.minX() ? x - r.minX() : Math.max(0, x - r.maxX());
+        int dz = z < r.minZ() ? z - r.minZ() : Math.max(0, z - r.maxZ());
+        int d = Math.max(Math.abs(dx), Math.abs(dz));
+        if (d > margin) {
+            return here;
+        }
+        if (front != ANY_SIDE) {
+            int[] out = ObraGrid.STEP[Math.floorMod(front, 4)];
+            if (out[0] * dx + out[1] * dz > 0 && (out[0] == 0 ? dx : dz) == 0) {
+                int free = Math.max(0, d - 2); // room to step out of the door
+                return Math.clamp(here, groundY - free, groundY + free);
+            }
+        }
+        int ox = dx == 0 ? x : dx < 0 ? r.minX() - margin - 1 : r.maxX() + margin + 1;
+        int oz = dz == 0 ? z : dz < 0 ? r.minZ() - margin - 1 : r.maxZ() + margin + 1;
+        int rise = Math.max(Math.abs(terrain.surface(ox, oz) - groundY), Math.abs(here - groundY) - d);
+        if (rise > 2 * margin + 1) {
+            return here;
+        }
+        int most = rise > margin + 1 ? 2 * d : d;
+        return Math.clamp(here, groundY - most, groundY + most);
+    }
+
+    /**
+     * Blocks of hill that go away or have to be brought for a building there, by column of its footprint: 0 on level
+     * ground. A tall hill over it only loses the room for the building.
+     */
+    static double earth(Rect r, int groundY, ObraTerrain terrain, int clearAbove) {
+        long sum = 0;
+        for (int x = r.minX(); x <= r.maxX(); x++) {
+            for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                int over = terrain.surface(x, z) - groundY;
+                sum += over > clearAbove + ROOF ? clearAbove / 3 : Math.min(Math.abs(over), MAX_FILL_DEPTH);
+            }
+        }
+        return (double) sum / ((r.maxX() - r.minX() + 1) * (r.maxZ() - r.minZ() + 1));
+    }
+
     /**
      * When {@code preserveCeiling} is true, inspects 3D world blocks directly inside
      * {@code [groundY - MAX_FILL_DEPTH .. groundY + clearAbove]} so natural roofs above mountains/ravines
      * are preserved untouched and only solid natural blocks inside the building volume are excavated.
      */
     static Plan planInWorld(Rect footprint, int groundY, World world, ObraTerrain terrain, int margin,
-                            int clearAbove, boolean preserveCeiling, Predicate<Block> replaceable) {
+                            int clearAbove, boolean preserveCeiling, int front, Predicate<Block> replaceable) {
         if (!preserveCeiling || world == null) {
-            return plan(footprint, groundY, terrain, margin, clearAbove, preserveCeiling);
+            return plan(footprint, groundY, terrain, margin, clearAbove, preserveCeiling, front);
         }
         Map<Pos, String> blocks = new LinkedHashMap<>();
         Map<Long, Integer> targetHeights = new LinkedHashMap<>();
         int filledDirt = 0;
-        int effMargin = Math.min(2, margin);
+        int effMargin = Math.min(1, margin);
 
         for (int x = footprint.minX() - effMargin; x <= footprint.maxX() + effMargin; x++) {
             for (int z = footprint.minZ() - effMargin; z <= footprint.maxZ() + effMargin; z++) {
