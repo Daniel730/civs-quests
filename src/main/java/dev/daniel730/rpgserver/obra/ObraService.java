@@ -507,21 +507,71 @@ public final class ObraService {
 
     /** Where the roads of the great buildings start. */
     List<ObraPather.Point> entrances(String town) {
-        List<ObraPather.Point> out = new ArrayList<>();
+        return entranceDetails(town).stream().map(ObraPather.Entrance::at).toList();
+    }
+
+    /** Real door position, doorstep ground height, and facing direction for each great building in {@code town}. */
+    List<ObraPather.Entrance> entranceDetails(String town) {
+        List<ObraPather.Entrance> out = new ArrayList<>();
         for (Work work : state.works(town)) {
             ObraDefinition obra = obra(work.id);
             if (obra != null && obra.wall() && work.done > 0) {
-                posts(work, ObraWalls.ROAD).forEach(l -> out.add(new ObraPather.Point(l.getBlockX(), l.getBlockZ())));
+                posts(work, ObraWalls.ROAD).forEach(l -> out.add(new ObraPather.Entrance(
+                        new ObraPather.Point(l.getBlockX(), l.getBlockZ()), l.getBlockY() - 1, 0, 0)));
             }
             if (obra != null && work.placed && work.done > 0 && !obra.wall() && obra.fixedTown() == null) {
                 try {
-                    Rect r = ObraShape.of(builder.model(obra.model())).rect(spot(work));
-                    out.add(ObraPather.entrance(work.x, work.z, Math.max(r.maxX() - r.minX(), r.maxZ() - r.minZ()) / 2,
-                            work.turns));
+                    ObraModel placed = standing(work, obra);
+                    ObraShape shape = ObraShape.of(builder.model(obra.model()));
+                    Rect r = shape.rect(spot(work));
+                    int halfSpan = Math.max(r.maxX() - r.minX(), r.maxZ() - r.minZ()) / 2;
+                    out.add(ObraPather.entranceOf(placed, work.x, work.z, halfSpan, work.turns, work.y, null));
                 } catch (IOException e) {
                     plugin.getLogger().warning("Obra " + obra.id() + ": " + e.getMessage());
                 }
             }
+        }
+        return out;
+    }
+
+    /** Protected village NPC point of interest (Master Builder, Civs guide NPCs, or great-work NPCs). */
+    record NpcPoi(String id, String name, String roleLabel, Location at, int reserveRadius, boolean plaza) {
+    }
+
+    /** Collects village NPC POIs within {@code radius} of {@code (cx, cz)} in {@code world}. */
+    List<NpcPoi> townNpcPois(String town, World world, int cx, int cz, int radius) {
+        List<NpcPoi> out = new ArrayList<>();
+        if (world == null) {
+            return out;
+        }
+        Location masterLoc = master(town);
+        if (masterLoc != null && world.equals(masterLoc.getWorld())
+                && Math.abs(masterLoc.getBlockX() - cx) <= radius + 8
+                && Math.abs(masterLoc.getBlockZ() - cz) <= radius + 8) {
+            out.add(new NpcPoi("master", "Mestre de Obras", "Obras e Plano da Vila", masterLoc, 2, true));
+        }
+        for (dev.daniel730.rpgserver.hook.CivsHook.GuideNpc guide
+                : plugin.getCivsHook().guideNpcsNear(world, cx, cz, radius + 8)) {
+            String role = switch (guide.archetype() == null ? "" : guide.archetype().toLowerCase(Locale.ROOT)) {
+                case "warrior" -> "Guia de Guerreiro";
+                case "merchant" -> "Guia de Mercador";
+                case "builder" -> "Guia de Construtor";
+                default -> "Guia da Vila";
+            };
+            out.add(new NpcPoi("guide-" + guide.id(), guide.name(), role, guide.at(), 2, true));
+        }
+        for (Work work : state.works(town)) {
+            ObraDefinition obra = obra(work.id);
+            if (obra == null || work.done == 0 || obra.wall()) {
+                continue;
+            }
+            obra.npcs().headMap(obra.level(work.done), true).forEach((level, npc) -> {
+                Location at = point(work, obra, npc.at());
+                if (at != null && world.equals(at.getWorld())) {
+                    out.add(new NpcPoi("work-" + work.id + "-" + level, npc.name(),
+                            kind(obra.category()).level(level).title(), at, 1, false));
+                }
+            });
         }
         return out;
     }
@@ -1599,7 +1649,8 @@ public final class ObraService {
             try {
                 ObraShape shape = obra.fixedTown() != null ? null : ObraShape.of(builder.model(obra.model()));
                 int r = shape == null ? 6 : Math.max(shape.maxX() - shape.minX(), shape.maxZ() - shape.minZ()) / 2;
-                ObraPather.Point entry = ObraPather.entrance(work.x, work.z, r, work.turns);
+                ObraModel placed = obra.fixedTown() != null ? null : standing(work, obra);
+                ObraPather.Point entry = ObraPather.entranceOf(placed, work.x, work.z, r, work.turns, work.y, null).at();
                 connectPath(null, world(), work.town, entry, ObraPather.Style.forPalette(work.palette));
             } catch (IOException e) {
                 plugin.getLogger().warning("Caminho automático de " + work.key() + ": " + e.getMessage());
@@ -2135,7 +2186,23 @@ public final class ObraService {
                 }
             });
         }
-        people.label(world(), signs);
+        World w = world();
+        if (w != null) {
+            for (TownSnapshot town : towns()) {
+                int cx = town.center().getBlockX();
+                int cz = town.center().getBlockZ();
+                for (NpcPoi poi : townNpcPois(town.name(), w, cx, cz, town.radius())) {
+                    if (!poi.plaza() || poi.at() == null) {
+                        continue;
+                    }
+                    Location signLoc = poi.at().clone().add(0, 2.65, 0);
+                    String text = "§6★ " + poi.name() + "\n§e" + poi.roleLabel();
+                    signs.put("npc-poi|" + town.name() + "|" + poi.id(),
+                            new ObraPeople.Sign(new ObraDefinition.Label(text, "", 0.85f), signLoc));
+                }
+            }
+        }
+        people.label(w, signs);
     }
 
     private void sign(Map<String, ObraPeople.Sign> signs, String key, Work work, ObraDefinition obra,

@@ -108,20 +108,28 @@ final class ObraMasterPlan {
     static Result build(ObraTerrain cleanTerrain, int cx, int cz, int radius, List<Piece> pieces,
                         List<Lot> bigLots, Collection<ObraAvenues.Gate> gates, Set<String> evicted,
                         Set<Long> yielding, Set<Long> fence) {
+        return build(cleanTerrain, cx, cz, radius, pieces, bigLots, gates, evicted, yielding, fence, List.of());
+    }
+
+    static Result build(ObraTerrain cleanTerrain, int cx, int cz, int radius, List<Piece> pieces,
+                        List<Lot> bigLots, Collection<ObraAvenues.Gate> gates, Set<String> evicted,
+                        Set<Long> yielding, Set<Long> fence, Collection<Point> npcPois) {
         List<Lot> standingFirst = bigLots.stream().sorted(Comparator.comparing((Lot l) -> !l.standing())
                 .thenComparingInt(l -> -l.width() * l.depth())).toList();
         List<Lot> largestFirst = bigLots.stream().sorted(Comparator.comparingInt(l -> -l.width() * l.depth())).toList();
-        Result first = lay(cleanTerrain, cx, cz, radius, pieces, standingFirst, gates, evicted, yielding, fence);
+        Result first = lay(cleanTerrain, cx, cz, radius, pieces, standingFirst, gates, evicted, yielding, fence,
+                npcPois);
         if (first.plan().lots().size() == bigLots.size() || largestFirst.equals(standingFirst)) {
             return first;
         }
-        Result second = lay(cleanTerrain, cx, cz, radius, pieces, largestFirst, gates, evicted, yielding, fence);
+        Result second = lay(cleanTerrain, cx, cz, radius, pieces, largestFirst, gates, evicted, yielding, fence,
+                npcPois);
         return second.plan().lots().size() > first.plan().lots().size() ? second : first;
     }
 
     private static Result lay(ObraTerrain cleanTerrain, int cx, int cz, int radius, List<Piece> pieces,
                               List<Lot> orderedLots, Collection<ObraAvenues.Gate> gates, Set<String> evicted,
-                              Set<Long> yielding, Set<Long> fence) {
+                              Set<Long> yielding, Set<Long> fence, Collection<Point> npcPois) {
         // Phase 1: Analyze clean terrain on an isolated simulation copy.
         ObraTerrain sim = cleanTerrain.copy();
         int baseY = sim.fit(cx - 8, cz - 8, cx + 8, cz + 8).level() + 1;
@@ -129,6 +137,11 @@ final class ObraMasterPlan {
 
         List<Terrace> terraces = new ArrayList<>();
         List<Rect> reservedTerraces = new ArrayList<>();
+        if (npcPois != null) {
+            for (Point poi : npcPois) {
+                reservedTerraces.add(new Rect(poi.x() - 2, poi.z() - 2, poi.x() + 2, poi.z() + 2));
+            }
+        }
         Map<String, Spot> placedLots = new LinkedHashMap<>();
         List<String> without = new ArrayList<>();
         int nextId = 1;
@@ -232,6 +245,13 @@ final class ObraMasterPlan {
                     default -> ObraPather.Style.STONE;
                 };
                 doors.put(entry, style);
+            }
+        }
+        if (npcPois != null) {
+            for (Point poi : npcPois) {
+                if (sim.inside(poi.x(), poi.z())) {
+                    doors.put(poi, ObraPather.Style.STONE);
+                }
             }
         }
         if (!doors.isEmpty()) {
@@ -462,6 +482,13 @@ final class ObraMasterPlan {
                         continue;
                     }
                     int targetY = Math.max(minAllowed, Math.min(maxAllowed, fit.level()));
+                    Integer adjacentY = perimeterLevel(sim, area);
+                    if (adjacentY != null && targetY == adjacentY + 1 && fit.spread() <= 4
+                            && adjacentY >= minAllowed) {
+                        targetY = adjacentY;
+                    } else if (targetY == townGroundY + 1 && fit.spread() <= 3 && townGroundY >= minAllowed) {
+                        targetY = townGroundY;
+                    }
                     int carve = maxSurface(sim, area) - targetY;
                     int fill = targetY - minSurface(sim, area);
                     if (allowHeavyTerraform && (carve > MAX_CARVE_DEPTH || fill > MAX_FILL_HEIGHT)) {
@@ -721,6 +748,39 @@ final class ObraMasterPlan {
             case 1, 2 -> "andesite";
             default -> "stone";
         };
+    }
+
+    /** Returns the target ground Y of the terrace containing {@code (x, z)}, or null if outside all terraces. */
+    static Integer terraceGroundYAt(List<Terrace> terraces, int x, int z) {
+        if (terraces == null) {
+            return null;
+        }
+        for (Terrace t : terraces) {
+            Rect a = t.area;
+            if (x >= a.minX() && x <= a.maxX() && z >= a.minZ() && z <= a.maxZ()) {
+                return t.targetY;
+            }
+        }
+        return null;
+    }
+
+    /** Lower median surface height of free non-water columns 1-2 blocks outside {@code area}, or null. */
+    private static Integer perimeterLevel(ObraTerrain terrain, Rect area) {
+        List<Integer> heights = new ArrayList<>();
+        for (int x = area.minX() - 2; x <= area.maxX() + 2; x++) {
+            for (int z = area.minZ() - 2; z <= area.maxZ() + 2; z++) {
+                boolean inside = x >= area.minX() && x <= area.maxX() && z >= area.minZ() && z <= area.maxZ();
+                if (inside || !terrain.inside(x, z) || terrain.taken(x, z) || terrain.water(x, z)) {
+                    continue;
+                }
+                heights.add(terrain.surface(x, z));
+            }
+        }
+        if (heights.isEmpty()) {
+            return null;
+        }
+        heights.sort(Integer::compareTo);
+        return heights.get((heights.size() - 1) / 2);
     }
 
     private static int maxSurface(ObraTerrain terrain, Rect r) {

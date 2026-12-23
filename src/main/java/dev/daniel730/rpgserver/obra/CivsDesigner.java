@@ -305,6 +305,12 @@ public final class CivsDesigner {
         return out;
     }
 
+    ObraPather.Entrance entranceOf(Job job, ObraTerrain terrain) {
+        ObraModel m = model(job);
+        int floor = m != null ? CivsMover.floor(job, m) : job.y;
+        return ObraPather.entranceOf(m, job.x, job.z, job.radius, job.turns, floor, terrain);
+    }
+
     List<ObraPather.Point> buildingEntrances(World world, String town, ObraPather.Point exclude) {
         if (state == null || world == null) {
             return List.of();
@@ -317,7 +323,7 @@ public final class CivsDesigner {
             if (town != null && !town.isEmpty() && job.town != null && !town.equalsIgnoreCase(job.town)) {
                 continue;
             }
-            ObraPather.Point p = ObraPather.entrance(job.x, job.z, job.radius, job.turns);
+            ObraPather.Point p = entranceOf(job, null).at();
             if (!p.equals(exclude) && Math.hypot(p.x() - exclude.x(), p.z() - exclude.z()) >= 6) {
                 out.add(p);
             }
@@ -992,7 +998,7 @@ public final class CivsDesigner {
         obras.smallChanged(job.town, true);
         if (job.autoPath && !"@poste".equalsIgnoreCase(job.type)) {
             obras.connectPath(player, Bukkit.getWorld(job.world), job.town,
-                    ObraPather.entrance(job.x, job.z, job.radius, job.turns), pathStyle(job));
+                    entranceOf(job, null).at(), pathStyle(job));
         }
     }
 
@@ -1137,7 +1143,7 @@ public final class CivsDesigner {
         }
         if (job.autoPath && !"@poste".equalsIgnoreCase(job.type)) {
             obras.connectPath(player, mark.getWorld(), town != null ? town : job.town,
-                    ObraPather.entrance(job.x, job.z, job.radius, job.turns), pathStyle(job));
+                    entranceOf(job, null).at(), pathStyle(job));
         }
     }
 

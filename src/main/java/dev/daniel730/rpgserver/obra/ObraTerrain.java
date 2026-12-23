@@ -454,8 +454,8 @@ final class ObraTerrain {
         int[] sorted = heights.stream().mapToInt(Integer::intValue).toArray();
         Arrays.sort(sorted);
         int n = sorted.length;
-        // a few odd columns (a hole, a boulder) do not make the place uneven
-        return new Fit(sorted[n / 2], sorted[n - 1 - n / 20] - sorted[n / 20], wet * 100 / n,
+        // a few odd columns (a hole, a boulder) do not make the place uneven; lower median avoids +1 bias
+        return new Fit(sorted[(n - 1) / 2], sorted[n - 1 - n / 20] - sorted[n / 20], wet * 100 / n,
                 takenIn(minX, minZ, maxX, maxZ));
     }
 

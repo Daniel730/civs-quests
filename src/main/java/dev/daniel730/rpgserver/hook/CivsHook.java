@@ -9,6 +9,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.redcastlemedia.multitallented.civs.mobs.CustomMobManager;
+import org.redcastlemedia.multitallented.civs.npc.GuideNpcDefinition;
+import org.redcastlemedia.multitallented.civs.npc.GuideNpcManager;
 import org.bukkit.inventory.Inventory;
 import org.redcastlemedia.multitallented.civs.BlockLogger;
 import org.redcastlemedia.multitallented.civs.Civs;
@@ -1555,6 +1557,28 @@ public final class CivsHook {
                     + ": " + error.getClass().getSimpleName() + " — " + error.getMessage());
             return false;
         }
+    }
+
+    /** Static guide NPC registered in Civs ({@code npc/guides.yml}). */
+    public record GuideNpc(String id, String name, String archetype, org.bukkit.Location at) {
+    }
+
+    public List<GuideNpc> guideNpcsNear(org.bukkit.World world, int cx, int cz, int radius) {
+        if (!ensureCivsReady() || world == null) {
+            return List.of();
+        }
+        return withCivs(() -> {
+            List<GuideNpc> out = new ArrayList<>();
+            for (GuideNpcDefinition g : GuideNpcManager.getInstance().getAllGuides()) {
+                org.bukkit.Location loc = g.toLocation();
+                if (loc != null && world.equals(loc.getWorld())
+                        && Math.abs(loc.getBlockX() - cx) <= radius
+                        && Math.abs(loc.getBlockZ() - cz) <= radius) {
+                    out.add(new GuideNpc(g.getId(), g.getDisplayName(), g.getArchetype(), loc));
+                }
+            }
+            return out;
+        }, List.of());
     }
 
     public static String territorialModifierId(String perkId) {
