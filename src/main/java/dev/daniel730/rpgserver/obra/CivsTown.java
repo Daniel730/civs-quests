@@ -311,6 +311,9 @@ final class CivsTown {
             loose.removeIf(c -> terrain.taken(ObraTerraform.columnX(c), ObraTerraform.columnZ(c)));
             loose.forEach(c -> terrain.take(ObraTerraform.columnX(c), ObraTerraform.columnZ(c),
                     ObraTerraform.columnX(c), ObraTerraform.columnZ(c)));
+            // Align planner with CivsMover: clear non-protected player scrap directly in terrain (stays taken=false).
+            Set<Long> scrapCleared = clearScrap(world, terrain, cx, cz, town.radius());
+            loose.addAll(scrapCleared);
             Map<String, List<ObraLots.Design>> kinds = new LinkedHashMap<>();
             obras.unplacedKinds(name).forEach(k -> kinds.put(k, obras.designs(name, k)));
             kinds.values().removeIf(List::isEmpty);
@@ -413,6 +416,49 @@ final class CivsTown {
             }
         }
         return out;
+    }
+
+    /** Clears non-protected player scrap/paving/rubble columns directly in {@code terrain} so plan and mover agree. */
+    private Set<Long> clearScrap(World world, ObraTerrain terrain, int cx, int cz, int radius) {
+        Set<Long> cleared = new HashSet<>();
+        Material ring = plugin.getCivsHook().townRing();
+        ObraSiteJudge.BlockLookup lookup = new ObraSiteJudge.BlockLookup() {
+            @Override
+            public Material at(int x, int y, int z) {
+                return world.isChunkLoaded(x >> 4, z >> 4) ? world.getType(x, y, z) : Material.AIR;
+            }
+
+            @Override
+            public boolean protectedAt(int x, int y, int z) {
+                if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+                    return true;
+                }
+                Block b = world.getBlockAt(x, y, z);
+                return !obras.free(b) || designer.taken(b) || plugin.getCivsHook().isInRegion(b.getLocation());
+            }
+        };
+        for (int x = cx - radius; x <= cx + radius; x++) {
+            for (int z = cz - radius; z <= cz + radius; z++) {
+                long col = ObraTerraform.columnKey(x, z);
+                if (!terrain.taken(x, z) || !world.isChunkLoaded(x >> 4, z >> 4)) {
+                    continue;
+                }
+                int highest = world.getHighestBlockYAt(x, z);
+                int low = Math.max(world.getMinHeight() + 1, terrain.floor(x, z) - 2);
+                ObraSiteJudge.Report report = ObraSiteJudge.judge(new Rect(x, z, x, z), low, highest, lookup);
+                if (report.verdict() == ObraSiteJudge.Verdict.CLEAR_SCRAP && !report.scrap().isEmpty()) {
+                    Set<Pos> scrap = report.scrap();
+                    int cx0 = x;
+                    int cz0 = z;
+                    terrain.reread(x, z, y -> scrap.contains(new Pos(cx0, y, cz0))
+                            ? Material.AIR : world.getType(cx0, y, cz0), world.getMinHeight(), highest, ring);
+                    if (!terrain.taken(x, z)) {
+                        cleared.add(col);
+                    }
+                }
+            }
+        }
+        return cleared;
     }
 
     /** Room for the largest design of each kind; the ones that do not fit try again with the next design. */
@@ -1112,10 +1158,11 @@ final class CivsTown {
         }
     }
 
-    /** Whether a terrace terraform edit may modify this block: natural, paving, or replaceable ground outside Civs regions. */
+    /** Whether a terrace terraform edit may modify this block: natural, paving, loose, or replaceable ground outside Civs regions. */
     private boolean terraceFree(Block b) {
         return obras.free(b) && !plugin.getCivsHook().isInRegion(b.getLocation())
-                && (ObraItems.natural(b.getType()) || ObraItems.paving(b.getType()) || builder.free(b));
+                && (ObraItems.natural(b.getType()) || ObraItems.paving(b.getType())
+                || ObraItems.loose(b.getType()) || builder.free(b));
     }
 
     /** Rolls back terrace terraforming during {@code Desfazer} after buildings returned to their old spots. */
@@ -1297,7 +1344,12 @@ final class CivsTown {
 
     private String done(Batch batch, int moved) {
         if (moved == 0 && batch.trips.isEmpty()) {
-            return "§a⚒ Pronto! Os caminhos de " + batch.town + " foram refeitos.";
+            if (batch.roadsOnly) {
+                return "§a⚒ Pronto! Os caminhos de " + batch.town + " foram refeitos.";
+            }
+            return batch.terraceSite != null
+                    ? "§e⚒ Nenhuma construção pôde mudar de lugar (platôs e caminhos atualizados)."
+                    : "§e⚒ Nenhuma construção mudou de lugar.";
         }
         if (!batch.trips.isEmpty()) {
             return "§a⚒ Pronto! " + names(batch) + (moved == 0 ? "" : " e mais " + moved + (moved == 1
@@ -1311,9 +1363,11 @@ final class CivsTown {
         boolean undone = batch.undoing();
         batch.stage = null;
         batch.todo.clear();
-        boolean moved = !batch.trips.isEmpty() || batch.terraceSite != null
+        boolean actuallyMoved = !batch.trips.isEmpty()
                 || state.moves.stream().anyMatch(m -> batch.id.equals(m.batch));
-        if (undone || !moved && batch.oldRoads.isEmpty() && batch.newRoads.isEmpty()) {
+        boolean undoable = actuallyMoved || batch.terraceSite != null
+                || !batch.oldRoads.isEmpty() || !batch.newRoads.isEmpty();
+        if (undone || !undoable) {
             if (batch.terraceSite != null) {
                 builder.dropInstance(batch.terraceSite);
                 builder.dropBackup(batch.terraceSite, 0);
@@ -1326,12 +1380,14 @@ final class CivsTown {
         tell(batch, message);
         Player player = Bukkit.getPlayer(batch.player);
         if (player != null) {
-            player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.1f);
-            if (!undone && (moved || !batch.newRoads.isEmpty())) {
+            if (undone || actuallyMoved || batch.roadsOnly) {
+                player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.1f);
+            }
+            if (!undone && undoable) {
                 player.sendMessage(Component.text("§7Não gostou? §b§n[Desfazer]§7 põe tudo de volta.").clickEvent(
                         ClickEvent.runCommand("/obra reorganizar desfazer")));
             }
-            if (!undone && !batch.roadsOnly && moved) {
+            if (!undone && !batch.roadsOnly && actuallyMoved) {
                 TownSnapshot town = obras.town(batch.town);
                 if (town != null) {
                     obras.cinematic().play(player, town.center(),

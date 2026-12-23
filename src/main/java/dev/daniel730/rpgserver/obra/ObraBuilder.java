@@ -217,6 +217,11 @@ final class ObraBuilder {
     /** {@code over}: the place was cleared for it, so whatever stands there gives way. */
     void build(String obra, ObraModel model, int stage, World world, int perTick, Location evacuation, boolean over,
                Runnable whenDone) {
+        build(obra, model, stage, world, perTick, evacuation, block -> over || replaceable(block), whenDone);
+    }
+
+    void build(String obra, ObraModel model, int stage, World world, int perTick, Location evacuation,
+               Predicate<Block> allowed, Runnable whenDone) {
         List<ObraModel.Entry> entries = model.stages().get(stage);
         Set<Long> ours = new HashSet<>();
         for (int i = 0; i < stage; i++) {
@@ -229,7 +234,7 @@ final class ObraBuilder {
                 saveBackup(backup, world, entries);
             }
             place(world, entries, states(model), perTick, evacuation,
-                    block -> over || ours.contains(block.getBlockKey()) || replaceable(block), () -> {
+                    block -> ours.contains(block.getBlockKey()) || allowed.test(block), () -> {
                         release.run();
                         whenDone.run();
                     });
@@ -242,6 +247,11 @@ final class ObraBuilder {
      */
     void prepare(String site, ObraModel model, Set<Pos> later, Set<Pos> beyond, World world, int perTick,
                  Location evacuation, Runnable whenDone) {
+        prepare(site, model, later, beyond, world, perTick, evacuation, this::replaceable, whenDone);
+    }
+
+    void prepare(String site, ObraModel model, Set<Pos> later, Set<Pos> beyond, World world, int perTick,
+                 Location evacuation, Predicate<Block> allowed, Runnable whenDone) {
         List<ObraModel.Entry> all = new ArrayList<>(model.stages().get(0));
         beyond.forEach(p -> all.add(new ObraModel.Entry(p.x(), p.y(), p.z(), 0)));
         String air = "minecraft:air";
@@ -252,7 +262,7 @@ final class ObraBuilder {
             if (!backup.isFile()) {
                 saveBackup(backup, world, all);
             }
-            place(world, now, states(model), perTick, evacuation, this::replaceable, () -> {
+            place(world, now, states(model), perTick, evacuation, allowed, () -> {
                 release.run();
                 whenDone.run();
             });

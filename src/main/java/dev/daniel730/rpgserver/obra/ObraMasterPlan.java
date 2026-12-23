@@ -669,8 +669,8 @@ final class ObraMasterPlan {
                         for (int y = targetY + 1; y <= nat + 2; y++) {
                             blocks.put(new Pos(x, y, z), ObraGrid.AIR);
                         }
-                        boolean deepCut = nat - targetY > SOIL_DEPTH;
-                        blocks.put(new Pos(x, targetY, z), deepCut ? retainingBlock(x, targetY, z) : "grass_block");
+                        boolean slopeCut = d > 0 && nat - targetY > SOIL_DEPTH;
+                        blocks.put(new Pos(x, targetY, z), slopeCut ? retainingBlock(x, targetY, z) : "grass_block");
                     } else if (nat < targetY) {
                         int bottom = Math.max(clean.floor(x, z) + 1, targetY - MAX_FILL_HEIGHT);
                         for (int y = bottom; y <= targetY; y++) {
@@ -687,9 +687,9 @@ final class ObraMasterPlan {
 
     private static String retainingBlock(int x, int y, int z) {
         return switch (Math.floorMod(x * 31 + y * 17 + z * 13, 7)) {
-            case 0 -> "mossy_cobblestone";
+            case 0 -> "tuff";
             case 1, 2 -> "andesite";
-            default -> "cobblestone";
+            default -> "stone";
         };
     }
 

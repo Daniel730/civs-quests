@@ -134,8 +134,27 @@ public class ObraMasterPlanTest {
         // 4) Roads non-empty.
         assertFalse("Expected non-empty road network connecting terraces", result.roads().isEmpty());
 
-        // 5) Terraforming model non-empty.
+        // 5) Terraforming model non-empty and uses strictly natural ground blocks (no cobblestone blocking builds).
         assertFalse("Expected non-empty terraforming model", result.terraformingModel().blocks().isEmpty());
+        result.terraformingModel().blocks().forEach((pos, block) -> {
+            assertFalse("Terrace terraform must never place cobblestone at " + pos + ": " + block,
+                    block.contains("cobblestone"));
+            assertTrue("Terrace terraform block must be natural ground/air at " + pos + ": " + block,
+                    block.equals(ObraGrid.AIR) || block.equals("grass_block") || block.equals("dirt")
+                            || block.equals("stone") || block.equals("andesite") || block.equals("tuff"));
+        });
+        for (Terrace t : result.terraces()) {
+            Rect a = t.area();
+            for (int x = a.minX(); x <= a.maxX(); x++) {
+                for (int z = a.minZ(); z <= a.maxZ(); z++) {
+                    String top = result.terraformingModel().blocks().get(new ObraGrid.Pos(x, t.targetY(), z));
+                    if (top != null) {
+                        assertEquals("Terrace buildable floor (d==0) must be grass_block at " + x + "," + z,
+                                "grass_block", top);
+                    }
+                }
+            }
+        }
 
         // 6) No two final building footprints overlap each other or the castle lot.
         Rect castleRect = bigLots.getFirst().rect(castleSpot);
