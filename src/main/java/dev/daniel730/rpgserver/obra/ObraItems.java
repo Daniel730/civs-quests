@@ -151,6 +151,11 @@ final class ObraItems {
         return isUtilityDrop(m) || harvest(m);
     }
 
+    /** Small things that people leave on the ground; a great work that needs the place gives them back. */
+    static boolean loose(Material m) {
+        return m == Material.CRAFTING_TABLE || m == Material.TORCH || m == Material.SCAFFOLDING;
+    }
+
     /** Terrain that a building may replace. Anything else is treated as somebody's work and kept. */
     static boolean natural(Material m) {
         return m.isAir() || m == Material.WATER || m == Material.LAVA || Tag.REPLACEABLE.isTagged(m)

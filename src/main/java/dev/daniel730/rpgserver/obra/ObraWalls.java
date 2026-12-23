@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Wall around a town that follows its terrain: a walkway that never climbs more than one block per step,
@@ -25,6 +26,8 @@ class ObraWalls {
     static final String ROUND = "redonda";
     static final String SQUARE = "quadrada";
     private static final int REACH = 4;
+    /** Width of the slope on each side of a road that cuts into a hill. */
+    private static final int BANK = 6;
     /** Half of the widest building there may be on the way. */
     private static final int WIDEST = 24;
 
@@ -33,6 +36,11 @@ class ObraWalls {
     static final String TOWER = "torre";
     /** Post that is not a person: the name on a gate, "letreiro stage|scale|text|x,y,z,yaw". */
     static final String SIGN = "letreiro";
+    /** Where the road of a gate meets the ground on the town side: "estrada x,y,z,yaw". */
+    static final String ROAD = "estrada";
+    /** A gatehouse this close to a tower takes its place. */
+    private static final int CROWDED = 13;
+    private static final int BULGE = 5;        // half the width of a tower with its roof
     /** Style of {@link SeireiteiWalls}. */
     static final String SEIREITEI = "seireitei";
 
@@ -41,7 +49,8 @@ class ObraWalls {
     }
 
     /** {@code posts}: "capitao|guarda|torre x,y,z,yaw" for whoever works on the wall, and its signs. */
-    record Wall(ObraModel model, List<String> posts) {
+    /** {@code yielding}: columns where a tower sticks out, which it gives up for something that stands. */
+    record Wall(ObraModel model, List<String> posts, Set<Long> yielding) {
     }
 
     record Column(int x, int z) {
@@ -83,7 +92,7 @@ class ObraWalls {
 
     /** Radius of terrain that has to be known around the centre. */
     static int reach(int r) {
-        return r + 12;
+        return r + ObraGates.ROAD + 4;
     }
 
     static Wall generate(ObraTerrain terrain, int cx, int cz, int r, String shape, String style,
@@ -96,7 +105,7 @@ class ObraWalls {
         w.signs();
         stages.add(w.added(() -> w.openings.forEach(w::sentries)));
         stages.add(w.added(() -> w.towers.forEach(w::arm)));
-        return new Wall(ObraGrid.model(stages), w.posts);
+        return new Wall(ObraGrid.model(stages), w.posts, w.yielding());
     }
 
     /** Blocks that a drawing step puts on the finished wall. */
@@ -262,10 +271,16 @@ class ObraWalls {
             int z = dz * r + (dx != 0 ? g.shift : 0);
             openings.add(new Opening(dx, dz, x, z, g.halfWidth, ground(x, z), index(x, z)));
         }
+        towers.removeIf(t -> crowded(t, r, round, c -> terrain.taken(c.x + cx, c.z + cz)));
+        towers.removeIf(t -> openings.stream().anyMatch(o -> distance(index(t.x, t.z), o.index) < CROWDED));
         walkway();
         body();
         towers.forEach(t -> tower(t.x, t.z));
         openings.forEach(this::gatehouse);
+        for (Opening o : openings) {
+            road(o, -1);
+            road(o, 1);
+        }
     }
 
     /** Height of the walkway: above the ground everywhere, level at towers and gates, one step at a time. */
@@ -449,6 +464,47 @@ class ObraWalls {
             }
         }
         return y + k;
+    }
+
+    /** Something stands where the tower sticks out of the wall on either side. Corners always have their tower. */
+    private static boolean crowded(Column t, int r, boolean round, Predicate<Column> taken) {
+        return bulge(t, r, round).stream().anyMatch(taken);
+    }
+
+    /** Columns of a tower that the wall alone would not take. */
+    private static List<Column> bulge(Column t, int r, boolean round) {
+        List<Column> out = new ArrayList<>();
+        if (!round && Math.abs(t.x) == Math.abs(t.z)) {
+            return out;
+        }
+        for (int x = t.x - BULGE; x <= t.x + BULGE; x++) {
+            for (int z = t.z - BULGE; z <= t.z + BULGE; z++) {
+                double far = round ? Math.hypot(x, z) : Math.max(Math.abs(x), Math.abs(z));
+                if (Math.abs(far - r) >= 4) {
+                    out.add(new Column(x, z));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The wall itself, without towers and gatehouses. */
+    static void reserve(ObraTerrain terrain, int cx, int cz, int r, String shape) {
+        for (int x = -r - 3; x <= r + 3; x++) {
+            for (int z = -r - 3; z <= r + 3; z++) {
+                double far = ROUND.equals(shape) ? Math.hypot(x, z) : Math.max(Math.abs(x), Math.abs(z));
+                if (Math.abs(far - r) <= 3.5) {
+                    terrain.take(cx + x, cz + z, cx + x, cz + z);
+                }
+            }
+        }
+    }
+
+    /** Where the towers stick out; the wall does without a tower when something else stands there. */
+    Set<Long> yielding() {
+        Set<Long> out = new HashSet<>();
+        towers.forEach(t -> bulge(t, r, round).forEach(c -> out.add(ObraTerraform.columnKey(c.x + cx, c.z + cz))));
+        return out;
     }
 
     private void tower(int px, int pz) {
@@ -641,6 +697,91 @@ class ObraWalls {
         }
         gateRoom(o, t, m + 3, alongZ, depth);
         gateFront(o);
+    }
+
+    // ---- roads through the gates --------------------------------------------
+
+    /**
+     * The road from one side of a gate to the ground there: steps down on a causeway, or up through a cutting whose
+     * banks lean back. {@code face} is 1 on the outer side.
+     */
+    private void road(Opening o, int face) {
+        int dx = o.dx * face;
+        int dz = o.dz * face;
+        ObraGates.Road road = ObraGates.road(terrain, o.x + cx, o.z + cz, dx, dz, o.half, o.ground);
+        if (!road.arrives()) {
+            return;
+        }
+        int away = ObraGrid.side(dx > 0 ? "east" : dx < 0 ? "west" : dz > 0 ? "south" : "north");
+        int last = o.ground;
+        for (int i = 0; i < road.heights().length; i++) {
+            int far = ObraGates.DOOR + i;
+            int h = road.heights()[i];
+            for (int a = -o.half - 1; a <= o.half + 1; a++) {
+                paving(roadside(o, face, a, far), a, far, h, h - last, Math.abs(a) > o.half, away);
+            }
+            for (int side : new int[]{-1, 1}) {
+                rail(roadside(o, face, side * (o.half + 1), far), roadside(o, face, side * (o.half + 2), far),
+                        Math.max(h, last), far);
+                for (int j = 1; j <= BANK; j++) {
+                    bank(roadside(o, face, side * (o.half + 1 + j), far), h + j);
+                }
+            }
+            last = h;
+        }
+        if (face < 0) {
+            Column end = roadside(o, face, 0, road.end() + 1);
+            post(ROAD, end.x, last + 1, end.z, dx, dz);
+        }
+    }
+
+    private static Column roadside(Opening o, int face, int a, int far) {
+        return before(o, a, far * face);
+    }
+
+    private void paving(Column c, int a, int far, int h, int climb, boolean edge, int away) {
+        int g = ground(c.x, c.z);
+        for (int y = g + 1; y < h; y++) {
+            set(c.x, y, c.z, edge ? masonry(far + 60, y, g) : "stone_bricks");
+        }
+        String stone = edge ? "polished_andesite" : Math.floorMod(a + far, 2) == 1 ? "stone_bricks" : "andesite";
+        int top = h;
+        if (climb > 0) {
+            set(c.x, h, c.z, stairs("stone_brick_stairs", away, "bottom"));
+        } else {
+            set(c.x, h, c.z, stone);
+            if (climb < 0) {
+                top = h + 1;
+                set(c.x, top, c.z, stairs("stone_brick_stairs", (away + 2) % 4, "bottom"));
+            }
+        }
+        for (int y = top + 1; y <= Math.max(h + 7, g + 1); y++) {
+            set(c.x, y, c.z, ObraGrid.AIR);
+        }
+    }
+
+    /** Keeps people from falling off a causeway. */
+    private void rail(Column edge, Column beyond, int h, int far) {
+        if (h - ground(beyond.x, beyond.z) < 2) {
+            return;
+        }
+        set(edge.x, h, edge.z, "polished_andesite");
+        set(edge.x, h + 1, edge.z, "stone_brick_wall");
+        if (far % 5 == 0) {
+            set(edge.x, h + 2, edge.z, "lantern");
+        }
+    }
+
+    /** The hill next to a cutting comes down to height {@code h}. */
+    private void bank(Column c, int h) {
+        int g = ground(c.x, c.z);
+        if (g <= h || terrain.taken(c.x + cx, c.z + cz) || grid.get(c.x + cx, h, c.z + cz) != null) {
+            return;
+        }
+        set(c.x, h, c.z, "grass_block");
+        for (int y = h + 1; y <= g + 1; y++) {
+            set(c.x, y, c.z, ObraGrid.AIR);
+        }
     }
 
     String[] gateColours(Opening o) {

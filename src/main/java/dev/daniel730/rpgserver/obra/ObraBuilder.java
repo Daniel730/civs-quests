@@ -230,7 +230,11 @@ final class ObraBuilder {
     }
 
     boolean hasBackup(String site) {
-        return backupFile(site, 0).isFile();
+        return hasBackup(site, 0);
+    }
+
+    boolean hasBackup(String site, int stage) {
+        return backupFile(site, stage).isFile();
     }
 
     /** Works of this kind that can still be undone, oldest first; their names end with the time they were made. */

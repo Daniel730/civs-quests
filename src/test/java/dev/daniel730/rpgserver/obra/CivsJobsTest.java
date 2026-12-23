@@ -19,6 +19,7 @@ import java.util.UUID;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 /** Buildings that change place, and what the server has to remember about it. */
 public class CivsJobsTest {
@@ -48,6 +49,12 @@ public class CivsJobsTest {
         batch.todo.add(new Next("casa", 3, -4, 1));
         batch.lots.add("castelo");
         batch.oldRoads.add("path-vila-1");
+        CivsJobs.Trip castle = new CivsJobs.Trip("castelo", new ObraShape.Spot(1, 64, 2, 3),
+                new ObraShape.Spot(-5, 66, 7, 0), 7, null);
+        castle.packed = true;
+        CivsJobs.Trip wall = new CivsJobs.Trip("muralha", new ObraShape.Spot(0, 0, 0, 0), null, 4, "north:3:2");
+        wall.oldPosts.add("guarda 1,2,3,90");
+        batch.trips.addAll(List.of(wall, castle));
         jobs.batches.put(batch.id, batch);
         jobs.save();
 
@@ -63,6 +70,13 @@ public class CivsJobsTest {
         assertEquals(batch.todo, plan.todo);
         assertEquals(List.of("castelo"), plan.lots);
         assertEquals(List.of("path-vila-1"), plan.oldRoads);
+        assertNull(plan.trips.get(0).to);
+        assertEquals("north:3:2", plan.trips.get(0).gates);
+        assertEquals(wall.oldPosts, plan.trips.get(0).oldPosts);
+        assertEquals(castle.from, plan.trips.get(1).from);
+        assertEquals(castle.to, plan.trips.get(1).to);
+        assertEquals(7, plan.trips.get(1).done);
+        assertTrue(plan.trips.get(1).packed);
     }
 
     @Test
