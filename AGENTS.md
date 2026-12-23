@@ -17,6 +17,7 @@ Paper plugin powering the **Taverna dos Amigos** RPG layer: quests, progression,
 - `village/`: the "Avisos" tab of the hub (`/avisos`) lists what waits to be done in the player's villages (stopped farms, missing blocks, power, housing, deliveries). New reminders about a village belong there, not in the chat.
 - `storage/`: `/baus` keeps village chests sorted. Chests of shops and producing buildings are never touched; every move is journaled first, and code that moves chests must call `VillageStorageService.chestsMoved(...)`. `VillageCrafting` lets the town's crafting tables use those chests through the recipe book and gives back what is not used.
 - `food/` & `hud/`: Valheim-style meals, layered hearts (`HeartStackService` with optional `coracoes.zip` pack), HUD composer.
+- `weapon/`: the swap-hands key (F) puts the weapon away and draws it (sneak+F is the normal swap). It only moves the weapon inside the inventory; a fight draws it.
 - `light/`: per-player `/leve` mode for weak PCs.
 - `music/`: positional zone music (`TavernMusicService`, `/musica`) using `addResourcePack` with a dedicated UUID so it coexists with `coracoes.zip`. Audio packs live in GitHub Releases (`taverna-sounds-v2`), **not** as `.ogg` binaries in git.
 - `hook/CivsHook.java`: single boundary to `Civs`. Use safe reflection for new `Civs` methods until the companion PR is merged so CI stays green.

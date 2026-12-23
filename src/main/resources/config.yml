@@ -34,6 +34,10 @@ portals:
 
 # Mundo vivo: natureza e regras que funcionam mesmo sem jogadores online.
 # Config nova: no servidor, copie este bloco para plugins/RPGServer/config.yml (o jar não atualiza o config).
+# Tecla F (trocar de mão): guarda a arma e saca de novo. Agachado, a troca normal.
+weapon-sheath:
+  enabled: true
+
 # /leve: cada jogador liga para si, sem mods. Os outros não notam nada.
 light-mode:
   enabled: true

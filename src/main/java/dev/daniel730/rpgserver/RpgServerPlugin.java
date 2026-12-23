@@ -65,6 +65,7 @@ import dev.daniel730.rpgserver.storage.VillageStorageService;
 import dev.daniel730.rpgserver.tracker.TrackerCommand;
 import dev.daniel730.rpgserver.tracker.WaypointTrackerService;
 import dev.daniel730.rpgserver.util.MessageUtil;
+import dev.daniel730.rpgserver.weapon.WeaponSheathService;
 import dev.daniel730.rpgserver.world.AbandonmentService;
 import dev.daniel730.rpgserver.world.NewcomerService;
 import dev.daniel730.rpgserver.world.PortalService;
@@ -195,6 +196,7 @@ public final class RpgServerPlugin extends JavaPlugin {
         heartStackService.start();
         hudMessageService = new HudMessageService(this);
         getServer().getPluginManager().registerEvents(hudMessageService, this);
+        getServer().getPluginManager().registerEvents(new WeaponSheathService(this), this);
 
         chestShopHook.enable();
         civsCustomMobHook.enable();
