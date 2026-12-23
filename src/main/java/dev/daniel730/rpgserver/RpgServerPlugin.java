@@ -217,7 +217,6 @@ public final class RpgServerPlugin extends JavaPlugin {
         registerIntegrationListeners();
 
         reforestationService = new ReforestationService(this);
-        getServer().getPluginManager().registerEvents(reforestationService, this);
         reforestationService.start();
         pvpToggleService = new PvpToggleService(this);
         getServer().getPluginManager().registerEvents(pvpToggleService, this);
