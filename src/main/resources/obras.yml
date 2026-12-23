@@ -734,6 +734,9 @@ basket: {WHEAT: 12, CARROT: 8, POTATO: 8, BEETROOT: 6}
 
 # Guardas e torres: alcance em blocos e dano de cada tiro (um a cada 2 segundos).
 guard: {reach: 16, damage: 6}
+# Rotina de quem mora e trabalha na vila (falas e quem luta ou foge: life.yml, dentro do plugin).
+# damage: dano de um golpe de quem luta. walkers: quantos passeiam ao mesmo tempo. enabled: false deixa todos parados.
+life: {enabled: true, damage: 5, walkers: 10}
 tower: {reach: 40, damage: 8}
 
 # Experiência extra dentro da vila com um monumento de nível 3.

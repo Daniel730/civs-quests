@@ -1,0 +1,91 @@
+# Jeito e falas de quem mora e trabalha nas vilas. Vem dentro do plugin, como o skins.yml.
+# jeito: "luta" corre para cima dos monstros, "foge" sai correndo deles. Sem jeito, vale a profissão.
+# golpe: dano de um golpe (sem isso vale life.damage do obras.yml).
+# Falas de cada momento: oi (alguém chega), ferido (alguém chega machucado), foge, luta, vence (monstro caiu),
+# chuva, apanha (um jogador bateu), volta (cliente à espera no balcão), come, dorme, susto (explosão), festa.
+todos:
+  oi: ["Olá!", "Bom te ver por aqui!", "E aí, tudo bem?", "Que dia bonito, né?"]
+  ferido: ["Você está sangrando!", "Nossa, o que fizeram com você?", "Senta um pouco, você está mal!"]
+  foge: ["SOCORRO!", "Monstro! MONSTRO!", "Pernas, para que te quero!", "Aaaaaah!", "Alguém faz alguma coisa!"]
+  luta: ["Na minha vila, não!", "Deixa comigo!", "Vem, então!"]
+  vence: ["E não volte mais!", "Próximo?", "Vila segura."]
+  chuva: ["Está chovendo! Para dentro!", "Lá se vai o meu passeio..."]
+  apanha: ["Ai!", "Ei! O que foi que eu fiz?", "Isso doeu!"]
+  volta: ["Já vou, já vou!", "Cliente! Estou chegando!", "Um minutinho!"]
+  come: ["Que delícia...", "Estava com fome!"]
+  dorme: ["zzz...", "zZz...", "...só mais cinco minutos..."]
+  susto: ["O QUE FOI ISSO?!", "Explodiu! Explodiu!"]
+  festa: ["Viva!", "Que banquete!", "Um brinde à vila!"]
+gente:
+  Mestre de Obras:
+    jeito: foge
+    foge: ["Isso não estava na planta!", "Obra parada! CORRAM!"]
+    susto: ["As minhas paredes!"]
+  Teuchi:
+    jeito: foge
+    foge: ["O lámen vai queimar!", "Salvem o caldo!"]
+  Ayame: {jeito: foge, foge: ["Paaai! Monstro!"]}
+  Choji:
+    jeito: foge
+    foge: ["Espera, a minha carne!", "Eu não sou comida!"]
+    come: ["Só mais um... ou dez.", "Você vai comer isso aí?"]
+  Urahara: {jeito: luta, luta: ["Ara, ara... sem pagar não entra.", "Acorde, Benihime."], vence: ["Volte sempre! Ou melhor, não."]}
+  Tessai: {jeito: luta, golpe: 8, luta: ["Pelo gerente!"]}
+  Yoruichi: {jeito: luta, luta: ["Miau?", "Lento demais."], oi: ["Miau."], dorme: ["prrr..."], foge: ["MIAU!"]}
+  Mestre Kame: {jeito: luta, golpe: 8, luta: ["Ka... me... ha... me..."], vence: ["Ainda estou em forma!"]}
+  Kuririn: {jeito: luta, luta: ["Kienzan!", "Por que sempre eu?!"]}
+  Mr. Satan:
+    jeito: foge
+    foge: ["Eu, o campeão, vou... ali buscar ajuda!", "Ai, a minha barriga! Hoje não luto!", "É truque! É tudo truque!"]
+    vence: ["Viram? Fui eu!"]
+    oi: ["Autógrafo? Fila ali, por favor."]
+  Sanji: {jeito: luta, golpe: 7, luta: ["Diable Jambe!", "Fora da minha cozinha!"]}
+  Zeff: {jeito: luta, luta: ["Pirralho mal-educado!"]}
+  Brook: {jeito: foge, foge: ["Yohoho! Quase morri! Se bem que já morri!", "Que susto! O meu coração parou! Ah, não tenho."]}
+  Lawrence: {jeito: foge, foge: ["Mau negócio! Péssimo negócio!"]}
+  Beedle: {jeito: foge, foge: ["Oooooh, nããão!", "Fechado para balanço!"], volta: ["Oooooh, um cliente!"]}
+  Holo: {jeito: foge, foge: ["Uma loba sábia sabe quando correr!"], come: ["Maçãs!"]}
+  Yamamoto: {jeito: luta, golpe: 12, luta: ["Reduza tudo a cinzas, Ryujin Jakka."], dorme: ["...não estou dormindo... zzz"]}
+  Rukia: {jeito: luta, luta: ["Dance, Sode no Shirayuki!"], vence: ["Descanse em paz."]}
+  Kenpachi: {jeito: luta, golpe: 9, luta: ["Finalmente! Divirta-me!", "HAHAHA! Venha!"], vence: ["Já acabou? Que sem graça."]}
+  Shikamaru: {jeito: foge, foge: ["Que saco... correr cansa."], dorme: ["As nuvens... zzz"], oi: ["Que saco... oi."]}
+  Winry: {jeito: luta, luta: ["Cuidado com a chave inglesa!"]}
+  Nami: {jeito: foge, foge: ["O dinheiro primeiro! CORRAM!", "Luffy! Zoro! Façam alguma coisa!"]}
+  Kenshin: {jeito: luta, golpe: 7, luta: ["Este servo vai protegê-los."], vence: ["Oro?"], susto: ["Orooo!"]}
+  Haganezuka: {jeito: luta, luta: ["VOCÊ QUEBROU UMA ESPADA?!"], volta: ["Se for espada quebrada, eu te mato!"]}
+  Kakuzu: {jeito: foge, foge: ["Morrer não dá lucro."]}
+  Capitão Levi: {jeito: luta, golpe: 10, luta: ["Tch. Que sujeira."], vence: ["Agora alguém limpa isso."]}
+  Capitão Hitsugaya: {jeito: luta, golpe: 9, luta: ["Sente-se nos céus gelados, Hyorinmaru!"]}
+  Iruka: {jeito: foge, foge: ["Crianças, para dentro! Eu vou... junto!"]}
+  Dende: {jeito: foge, foge: ["Senhor Piccolo!"], ferido: ["Fique parado, vou ver esses machucados."]}
+  Comandante Erwin: {jeito: luta, golpe: 9, luta: ["Entreguem os seus corações!", "Avancem!"]}
+  Capitão Byakuya: {jeito: luta, golpe: 9, luta: ["Dispersem-se, Senbonzakura."], apanha: ["Que falta de modos."]}
+  Tanjiro: {jeito: luta, luta: ["Respiração da Água!", "Senti o cheiro de vocês de longe!"]}
+  Nezuko: {jeito: luta, golpe: 7, luta: ["HMMMM!"], vence: ["Hmm!"], oi: ["Hm-hmm!"], apanha: ["Hmpf!"], foge: ["Hmm?!"], volta: ["Hm! Hm!"], ferido: ["Hmmm?!"], chuva: ["Hmm..."]}
+  Luffy: {jeito: luta, golpe: 7, luta: ["Gomu Gomu no... PISTOL!"], vence: ["Deu fome! CARNE!"], come: ["CARNEEE!"]}
+  Zoro: {jeito: luta, golpe: 8, luta: ["Santoryu!", "Achei... era por aqui mesmo."], volta: ["A loja estava aqui agora há pouco..."], dorme: ["ZZZZZ!"]}
+  Saitama: {jeito: luta, golpe: 100, luta: ["Soco normal."], vence: ["Droga. Foi um soco só.", "Hoje é dia de promoção!"]}
+  Gon: {jeito: luta, luta: ["Jajanken... PEDRA!"]}
+  Killua: {jeito: luta, golpe: 6, luta: ["Kanmuru."], vence: ["Moleza."]}
+  Anya: {jeito: foge, foge: ["Waku waku... NÃO!", "Papaaaa!"], oi: ["Waku waku!"], susto: ["Anya não fez nada!"]}
+  Frieren: {jeito: luta, golpe: 9, luta: ["Zoltraak."], vence: ["Que feitiço sem graça."], dorme: ["...acorde-me daqui a dez anos..."]}
+  Senku: {jeito: foge, foge: ["Dez bilhões por cento de chance de morrer!", "A ciência manda correr!"]}
+  Kiki: {jeito: foge, foge: ["Jiji, corre!"], volta: ["Entrega chegando!"]}
+  L: {jeito: foge, foge: ["Há 98% de chance de isso me morder."], come: ["O açúcar ajuda a pensar."]}
+  Samwise: {jeito: luta, luta: ["Pelo senhor Frodo!"], come: ["Ba-ta-tas."]}
+  Sasha: {jeito: foge, foge: ["A minha batata não!"], come: ["Eu não estava comendo!"]}
+  Thorfinn: {jeito: foge, foge: ["Eu não tenho inimigos. Mas tenho pernas!"], apanha: ["Eu não tenho inimigos."]}
+  Professora Sprout: {jeito: foge, foge: ["Para a estufa, já!"]}
+  Linus: {jeito: foge, foge: ["Hora de voltar para a barraca!"]}
+  Vó Pinako: {jeito: foge, foge: ["Já não tenho idade para isto!"], ferido: ["Que magreza, e ainda machucado!"]}
+conversas:
+  - ["Ouviu aquele barulho ontem à noite?", "Ouvi. Fingi que dormia.", "Eu também."]
+  - ["Dizem que vão construir mais uma obra.", "E quem carrega as pedras?", "Os aventureiros, ora!"]
+  - ["Que preço está o pão?", "Mais caro que ontem.", "E mais barato que amanhã..."]
+  - ["Vi um creeper perto do portão.", "E o que você fez?", "Corri até aqui."]
+  - ["Você acredita no Shenlong?", "Se ele trouxer chuva para a horta, acredito."]
+  - ["Os baús da vila andam arrumados.", "Milagre!", "Ou alguém com muito tempo livre."]
+  - ["Bom dia para um passeio.", "Se não aparecer nenhum zumbi.", "Você tinha que falar!"]
+  - ["Aquele aventureiro passou correndo de novo.", "Ninguém mais anda nesta vila?"]
+  - ["Vai ao banquete?", "Tem comida?", "É um banquete.", "Então já estou lá."]
+  - ["Você já saiu dos muros?", "Uma vez. Foi o bastante."]

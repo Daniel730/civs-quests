@@ -50,6 +50,7 @@ final class ObraWatch implements Listener {
     private final RpgServerPlugin plugin;
     private final ObraService service;
     private final NamespacedKey shotKey;
+    private final ObraLife life;
     private final List<BukkitTask> tasks = new ArrayList<>();
     private List<Reach> calm = List.of();
     private List<Reach> fountains = List.of();
@@ -58,6 +59,7 @@ final class ObraWatch implements Listener {
         this.plugin = plugin;
         this.service = service;
         this.shotKey = new NamespacedKey(plugin, "obra_shot");
+        this.life = new ObraLife(plugin, service, this);
     }
 
     void start() {
@@ -65,9 +67,11 @@ final class ObraWatch implements Listener {
         tasks.add(Bukkit.getScheduler().runTaskTimer(plugin, this::patrol, 130L, 40L));
         tasks.add(Bukkit.getScheduler().runTaskTimer(plugin, () ->
                 service.people().turn(service.world().getPlayers()), 130L, 10L));
+        life.start();
     }
 
     void stop() {
+        life.stop();
         tasks.forEach(BukkitTask::cancel);
         tasks.clear();
         calm = List.of();
@@ -153,12 +157,18 @@ final class ObraWatch implements Listener {
                     from.getZ() + step.getZ() * i, 1, 0, 0, 0, 0);
         }
         world.playSound(from, Sound.ENTITY_ARROW_SHOOT, 1f, 0.9f);
-        target.getPersistentDataContainer().set(shotKey, PersistentDataType.BYTE, (byte) 1);
-        target.damage(damage);
+        hurt(target, damage);
         return target;
     }
 
-    private boolean hostile(LivingEntity one) {
+    /** Damage from the town itself. */
+    void hurt(LivingEntity target, double damage) {
+        target.getPersistentDataContainer().set(shotKey, PersistentDataType.BYTE, (byte) 1);
+        target.damage(damage);
+    }
+
+    /** Monsters that the town deals with. */
+    boolean hostile(LivingEntity one) {
         if (!(one instanceof Enemy) || one.isDead() || service.arena().owns(one)
                 || one.getAttribute(Attribute.MAX_HEALTH) == null
                 || one.getAttribute(Attribute.MAX_HEALTH).getValue() > TOUGH) {
