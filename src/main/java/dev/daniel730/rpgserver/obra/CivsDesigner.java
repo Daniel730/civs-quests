@@ -338,11 +338,15 @@ public final class CivsDesigner {
             return;
         }
         int reach = Math.max(old.radiusX(), old.radiusZ()) + 6;
-        ObraTerrain.scan(plugin, world, old.at().getBlockX(), old.at().getBlockZ(), reach, terrain -> {
+        Integer ref = ObraTerrain.reference(old.at());
+        ObraTerrain.scan(plugin, world, old.at().getBlockX(), old.at().getBlockZ(), reach, ref, terrain -> {
             if (terrain == null || !player.isOnline()) {
                 return;
             }
             int ground = CivsSalvage.groundAround(terrain, box, old.at()) + 1;
+            if (Math.abs(ground - old.at().getBlockY()) > old.radiusY() + 2) {
+                ground = old.at().getBlockY();
+            }
             then.accept(begin(player, new CivsDraft(blueprint, looks, old, ground, standing(old, ground))));
         });
     }
@@ -840,6 +844,11 @@ public final class CivsDesigner {
             ItemStack stored = draft.reform() ? civs().storedBlueprint(draft.old.at()) : null;
             if (stored != null) {
                 job.reused.add(stored);
+            }
+            Job handJob = state.jobs.values().stream().filter(j -> j.hand && j.at(draft.old.at())).findFirst()
+                    .orElse(null);
+            if (handJob != null) {
+                job.old = handJob.id;
             }
         } else {
             Map<Long, Material> known = built.getOrDefault(job.world, Map.of());

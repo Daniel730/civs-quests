@@ -1,0 +1,699 @@
+package dev.daniel730.rpgserver.obra;
+
+import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
+import dev.daniel730.rpgserver.obra.ObraPather.Point;
+import dev.daniel730.rpgserver.obra.ObraPlanner.Lot;
+import dev.daniel730.rpgserver.obra.ObraPlanner.Piece;
+import dev.daniel730.rpgserver.obra.ObraPlanner.Plan;
+import dev.daniel730.rpgserver.obra.ObraPlanner.Step;
+import dev.daniel730.rpgserver.obra.ObraShape.Rect;
+import dev.daniel730.rpgserver.obra.ObraShape.Spot;
+import org.bukkit.Material;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Pure 6-phase town master planner operating solely on {@link ObraTerrain} (safe to run off the main thread):
+ * <ol>
+ *   <li>Analyze clean terrain without movable buildings</li>
+ *   <li>Plan tiered natural terraces (carving mountains or filling slopes as needed)</li>
+ *   <li>Reserve &amp; terraform big-work spots first</li>
+ *   <li>Connect avenues &amp; 1:1 paths across the already-terraformed terraces</li>
+ *   <li>Delegate functional districts (all farms together) &amp; compute scalable usable space</li>
+ *   <li>Emit deadlock-free ordered placement steps</li>
+ * </ol>
+ */
+final class ObraMasterPlan {
+
+    private static final int APRON = 4;
+    private static final int SOIL_DEPTH = 3;
+    private static final int BIG_LOT_PAD = 2;
+    private static final int INTERNAL_STREET = ObraPlanner.STREET;
+    private static final int MAX_CARVE_DEPTH = 14;
+    private static final int MAX_FILL_HEIGHT = 12;
+    private static final int MOST_YIELDING = 60;
+    private static final int CORNER = 4;
+    private static final List<DistrictKind> DISTRICT_ORDER = List.of(
+            DistrictKind.AGRICOLA, DistrictKind.COMERCIO, DistrictKind.OFICINAS, DistrictKind.RESIDENCIAL);
+
+    enum DistrictKind {
+        OBRAS_MAIORES("Obras Maiores", "§6", Material.GOLD_BLOCK),
+        AGRICOLA("Agrícola", "§e", Material.YELLOW_CONCRETE),
+        COMERCIO("Comércio", "§b", Material.LIGHT_BLUE_CONCRETE),
+        OFICINAS("Oficinas", "§6", Material.ORANGE_CONCRETE),
+        RESIDENCIAL("Residencial", "§a", Material.LIME_CONCRETE);
+
+        private final String label;
+        private final String color;
+        private final Material previewMaterial;
+
+        DistrictKind(String label, String color, Material previewMaterial) {
+            this.label = label;
+            this.color = color;
+            this.previewMaterial = previewMaterial;
+        }
+
+        String label() {
+            return label;
+        }
+
+        String color() {
+            return color;
+        }
+
+        Material previewMaterial() {
+            return previewMaterial;
+        }
+
+        static DistrictKind fromGroup(String group) {
+            return switch (group) {
+                case "campo" -> AGRICOLA;
+                case "comercio" -> COMERCIO;
+                case "casas" -> RESIDENCIAL;
+                default -> OFICINAS;
+            };
+        }
+    }
+
+    record Terrace(int id, DistrictKind kind, Rect area, int targetY, int apron, boolean carvedMountain,
+                   boolean raisedFill) {
+    }
+
+    record DistrictReport(DistrictKind kind, Terrace terrace, int buildings, int capacity, int usableArea,
+                          int freeSlots) {
+    }
+
+    record Result(Plan plan, List<Terrace> terraces, List<DistrictReport> districts, Set<Long> roads,
+                  Map<String, DistrictKind> pieceDistrict, ObraModel terraformingModel) {
+    }
+
+    private record TerraceLayout(int width, int depth, int cols, int rows, int pitch, boolean horizontal, int capacity) {
+    }
+
+    private record Slot(Spot spot, Rect rect) {
+    }
+
+    private ObraMasterPlan() {
+    }
+
+    static Result build(ObraTerrain cleanTerrain, int cx, int cz, int radius, List<Piece> pieces,
+                        List<Lot> bigLots, Collection<ObraAvenues.Gate> gates, Set<String> evicted,
+                        Set<Long> yielding, Set<Long> fence) {
+        // Phase 1: Analyze clean terrain on an isolated simulation copy.
+        ObraTerrain sim = cleanTerrain.copy();
+        int baseY = sim.fit(cx - 8, cz - 8, cx + 8, cz + 8).level() + 1;
+        int townGroundY = baseY - 1;
+
+        List<Terrace> terraces = new ArrayList<>();
+        List<Rect> reservedTerraces = new ArrayList<>();
+        Map<String, Spot> placedLots = new LinkedHashMap<>();
+        List<String> without = new ArrayList<>();
+        int nextId = 1;
+
+        // Phase 2 & 3: Reserve big works first and simulate their terraformed plateaus.
+        List<Lot> orderedLots = bigLots.stream()
+                .sorted(Comparator.comparing((Lot l) -> !l.standing())
+                        .thenComparingInt(l -> -l.width() * l.depth()))
+                .toList();
+        for (Lot lot : orderedLots) {
+            Candidate big = findBigLot(sim, cx, cz, radius, townGroundY, lot, reservedTerraces, yielding, fence);
+            if (big == null) {
+                without.add(lot.category());
+                continue;
+            }
+            placedLots.put(lot.category(), big.spot);
+            Rect lotRect = lot.rect(big.spot);
+            Rect terraceArea = lotRect.grow(BIG_LOT_PAD);
+            int targetY = big.spot.y() - 1;
+            Terrace t = makeTerrace(nextId++, DistrictKind.OBRAS_MAIORES, terraceArea, targetY, sim);
+            terraces.add(t);
+            applyTerrace(sim, t);
+            reservedTerraces.add(terraceArea.grow(ObraPlanner.STREET));
+        }
+
+        // Partition regular buildings into functional districts (lamps placed separately after roads).
+        Map<DistrictKind, List<Piece>> byDistrict = new EnumMap<>(DistrictKind.class);
+        List<Piece> lamps = new ArrayList<>();
+        for (Piece p : pieces) {
+            if ("luzes".equals(p.group())) {
+                lamps.add(p);
+            } else {
+                byDistrict.computeIfAbsent(DistrictKind.fromGroup(p.group()), k -> new ArrayList<>()).add(p);
+            }
+        }
+
+        // Phase 2 (continued): Allocate & terraform tiered district terraces with scalable growth reserve.
+        Map<DistrictKind, Terrace> districtTerrace = new EnumMap<>(DistrictKind.class);
+        Map<DistrictKind, TerraceLayout> districtLayout = new EnumMap<>(DistrictKind.class);
+        for (DistrictKind kind : DISTRICT_ORDER) {
+            List<Piece> groupPieces = byDistrict.getOrDefault(kind, List.of());
+            if (groupPieces.isEmpty()) {
+                continue;
+            }
+            int needed = groupPieces.size();
+            int growthReserve = Math.max(2, (needed + 3) / 4);
+            int targetSlots = needed + growthReserve;
+            int maxR = groupPieces.stream().mapToInt(Piece::radius).max().orElse(4);
+            int pitch = maxR * 2 + 2;
+
+            List<TerraceLayout> layouts = candidateLayouts(needed, targetSlots, pitch);
+            TerraceChoice choice = findDistrictTerrace(sim, cx, cz, radius, townGroundY, kind, layouts,
+                    reservedTerraces, false);
+            if (choice == null) {
+                choice = findDistrictTerrace(sim, cx, cz, radius, townGroundY, kind, layouts,
+                        reservedTerraces, true);
+            }
+            if (choice != null) {
+                Terrace t = makeTerrace(nextId++, kind, choice.area, choice.targetY, sim);
+                terraces.add(t);
+                districtTerrace.put(kind, t);
+                districtLayout.put(kind, choice.layout);
+                applyTerrace(sim, t);
+                reservedTerraces.add(choice.area.grow(ObraPlanner.STREET));
+            }
+        }
+
+        // Phase 4: Connect avenues and 1:1 paths on the already-terraformed simulation terrain.
+        Set<Long> roads = new HashSet<>(ObraAvenues.plan(sim, gates, new Point(cx, cz), List.of()));
+        List<Point> gatePoints = gates.stream().map(ObraAvenues.Gate::at).toList();
+        List<Point> roots = new ArrayList<>();
+        roots.add(new Point(cx, cz));
+        roots.addAll(gatePoints);
+        Map<Point, ObraPather.Style> doors = new LinkedHashMap<>();
+        for (Terrace t : terraces) {
+            Point entry = terraceEntry(t, cx, cz);
+            if (sim.inside(entry.x(), entry.z())) {
+                ObraPather.Style style = switch (t.kind) {
+                    case AGRICOLA, RESIDENCIAL -> ObraPather.Style.VILLAGE;
+                    default -> ObraPather.Style.STONE;
+                };
+                doors.put(entry, style);
+            }
+        }
+        if (!doors.isEmpty()) {
+            ObraModel net = ObraPather.network(sim, roots, gatePoints, doors, radius * 3, true, new ArrayList<>());
+            net.blocks().forEach((pos, st) -> {
+                if (!ObraGrid.AIR.equals(st)) {
+                    roads.add(ObraTerraform.columnKey(pos.x(), pos.z()));
+                }
+            });
+        }
+
+        // Phase 5: Delegate districts, compute usable space & assign buildings.
+        Map<Piece, Spot> assigned = new LinkedHashMap<>();
+        Map<String, DistrictKind> pieceDistrict = new LinkedHashMap<>();
+        List<DistrictReport> reports = new ArrayList<>();
+        List<Rect> occupiedRects = new ArrayList<>();
+        for (Lot lot : orderedLots) {
+            Spot sp = placedLots.get(lot.category());
+            if (sp != null) {
+                occupiedRects.add(lot.rect(sp).grow(1));
+            }
+        }
+        List<Piece> overflow = new ArrayList<>();
+
+        for (DistrictKind kind : DISTRICT_ORDER) {
+            List<Piece> groupPieces = new ArrayList<>(byDistrict.getOrDefault(kind, List.of()));
+            if (groupPieces.isEmpty()) {
+                continue;
+            }
+            Terrace t = districtTerrace.get(kind);
+            TerraceLayout layout = districtLayout.get(kind);
+            if (t == null || layout == null) {
+                overflow.addAll(groupPieces);
+                continue;
+            }
+            List<Slot> slots = enumerateSlots(t, layout, sim, cx, cz);
+            List<Slot> available = new ArrayList<>(slots);
+            groupPieces.sort(Comparator.comparingInt((Piece p) -> -p.radius()).thenComparing(Piece::id));
+            int placedInDistrict = 0;
+            for (Piece p : groupPieces) {
+                Slot chosenSlot = pickNearestSlot(p, available, occupiedRects);
+                if (chosenSlot == null) {
+                    overflow.add(p);
+                    continue;
+                }
+                available.remove(chosenSlot);
+                Rect placed = p.rect(chosenSlot.spot);
+                occupiedRects.add(placed.grow(1));
+                assigned.put(p, chosenSlot.spot);
+                pieceDistrict.put(p.id(), kind);
+                placedInDistrict++;
+            }
+            int usableArea = (t.area.maxX() - t.area.minX() + 1) * (t.area.maxZ() - t.area.minZ() + 1);
+            int capacity = slots.size();
+            reports.add(new DistrictReport(kind, t, placedInDistrict, capacity, usableArea,
+                    Math.max(0, capacity - placedInDistrict)));
+        }
+
+        // Place any overflow buildings on remaining open ground (avoiding already-assigned rectangles).
+        for (Piece p : overflow.stream().sorted(Comparator.comparingInt(q -> -q.radius())).toList()) {
+            Spot fallback = findFallbackSpot(sim, cx, cz, radius, townGroundY, p, occupiedRects, roads);
+            if (fallback != null) {
+                assigned.put(p, fallback);
+                pieceDistrict.put(p.id(), DistrictKind.fromGroup(p.group()));
+                occupiedRects.add(p.rect(fallback).grow(1));
+            } else {
+                without.add(p.id());
+            }
+        }
+
+        // Place lamps along roads or near buildings without blocking doors.
+        for (Piece lamp : lamps) {
+            if (!evicted.contains(lamp.id()) && occupiedRects.stream().noneMatch(r -> ObraPlanner.touch(r, lamp.rect(lamp.at())))) {
+                assigned.put(lamp, lamp.at());
+                occupiedRects.add(lamp.rect(lamp.at()));
+                continue;
+            }
+            Spot lampSpot = findLampSpot(sim, cx, cz, radius, lamp, roads, occupiedRects);
+            if (lampSpot != null) {
+                assigned.put(lamp, lampSpot);
+                occupiedRects.add(lamp.rect(lampSpot));
+            }
+        }
+
+        // Compute terraforming model against the original clean terrain.
+        ObraModel terraformingModel = buildTerraformModel(terraces, cleanTerrain);
+
+        // Phase 6: Build deadlock-free ordered step sequence.
+        List<Rect> workRects = new ArrayList<>();
+        for (Lot lot : orderedLots) {
+            Spot sp = placedLots.get(lot.category());
+            if (sp != null) {
+                workRects.add(lot.rect(sp).grow(1));
+            }
+        }
+        List<Step> steps = ObraPlanner.orderSteps(pieces, assigned, workRects, Set.of(), sim, cx, cz, radius);
+        assigned.forEach((p, spot) -> {
+            Spot last = steps.stream().filter(s -> s.piece() == p).map(Step::to).reduce((a, b) -> b).orElse(p.at());
+            if (spot != null && (last.x() != spot.x() || last.z() != spot.z())) {
+                without.add(p.id());
+            }
+        });
+        return new Result(new Plan(placedLots, steps, without), terraces, reports, roads, pieceDistrict,
+                terraformingModel);
+    }
+
+    // ---- Phase 2 & 3 helpers ------------------------------------------------
+
+    private record Candidate(Spot spot, double score) {
+    }
+
+    private record TerraceChoice(Rect area, int targetY, TerraceLayout layout, double score) {
+    }
+
+    private static Candidate findBigLot(ObraTerrain sim, int cx, int cz, int radius, int townGroundY, Lot lot,
+                                        List<Rect> reserved, Set<Long> yielding, Set<Long> fence) {
+        Candidate best = null;
+        int step = lot.standing() ? 1 : 2;
+        for (int x = cx - radius; x <= cx + radius; x += step) {
+            for (int z = cz - radius; z <= cz + radius; z += step) {
+                for (int turns = 0; turns < 4; turns++) {
+                    Rect r = lot.rect(new Spot(x, 0, z, turns)).grow(lot.standing() ? 0 : 1);
+                    int out = Math.max(Math.max(cx - r.minX(), r.maxX() - cx), Math.max(cz - r.minZ(), r.maxZ() - cz))
+                            - radius;
+                    if (out > lot.out() || overlapsAny(reserved, r) || blockedBigLot(sim, lot, r, yielding, fence)) {
+                        continue;
+                    }
+                    ObraTerrain.Fit fit = sim.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
+                    if (fit.spread() > ObraTerraform.MAX_SPREAD) {
+                        continue;
+                    }
+                    double score = fit.spread() * 1.5 + fit.water() * 0.6
+                            + Math.abs(fit.level() - townGroundY) * 0.8 + Math.hypot(x - cx, z - cz) * 0.12
+                            + Math.max(0, out) * 0.3;
+                    if (best == null || score < best.score) {
+                        best = new Candidate(new Spot(x, fit.level() + 1, z, turns), score);
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    private static boolean blockedBigLot(ObraTerrain land, Lot lot, Rect r, Set<Long> yielding, Set<Long> fence) {
+        int n = land.takenIn(r.minX(), r.minZ(), r.maxX(), r.maxZ());
+        if (!lot.standing() || n > MOST_YIELDING) {
+            return n > 0;
+        }
+        for (int x = r.minX(); n > 0 && x <= r.maxX(); x++) {
+            for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                if (land.taken(x, z) && !yielding.contains(ObraTerraform.columnKey(x, z))) {
+                    return true;
+                }
+            }
+        }
+        int side = 0;
+        for (int x = r.minX(); x <= r.maxX(); x++) {
+            side += (fence.contains(ObraTerraform.columnKey(x, r.minZ() - 1)) ? 1 : 0)
+                    + (fence.contains(ObraTerraform.columnKey(x, r.maxZ() + 1)) ? 1 : 0);
+        }
+        for (int z = r.minZ(); z <= r.maxZ(); z++) {
+            side += (fence.contains(ObraTerraform.columnKey(r.minX() - 1, z)) ? 1 : 0)
+                    + (fence.contains(ObraTerraform.columnKey(r.maxX() + 1, z)) ? 1 : 0);
+        }
+        return side > CORNER;
+    }
+
+    private static List<TerraceLayout> candidateLayouts(int needed, int targetSlots, int pitch) {
+        List<TerraceLayout> out = new ArrayList<>();
+        for (int slots = targetSlots; slots >= needed; slots--) {
+            if (slots >= 3) {
+                int cols = (slots + 1) / 2;
+                int w = cols * pitch;
+                int d = 2 * pitch + INTERNAL_STREET;
+                out.add(new TerraceLayout(w, d, cols, 2, pitch, true, cols * 2));
+                out.add(new TerraceLayout(d, w, cols, 2, pitch, false, cols * 2));
+            }
+            int w1 = slots * pitch;
+            int d1 = pitch;
+            out.add(new TerraceLayout(w1, d1, slots, 1, pitch, true, slots));
+            if (slots > 1) {
+                out.add(new TerraceLayout(d1, w1, slots, 1, pitch, false, slots));
+            }
+        }
+        return out;
+    }
+
+    private static TerraceChoice findDistrictTerrace(ObraTerrain sim, int cx, int cz, int radius, int townGroundY,
+                                                       DistrictKind kind, List<TerraceLayout> layouts,
+                                                       List<Rect> reserved, boolean allowHeavyTerraform) {
+        TerraceChoice best = null;
+        int minAllowed = townGroundY - (kind == DistrictKind.RESIDENCIAL ? 4 : 6);
+        int maxAllowed = townGroundY + (kind == DistrictKind.RESIDENCIAL ? 14 : 6);
+        int maxSpread = allowHeavyTerraform ? MAX_CARVE_DEPTH + MAX_FILL_HEIGHT : 8;
+        int step = 3;
+
+        for (TerraceLayout layout : layouts) {
+            int hw = layout.width / 2;
+            int hd = layout.depth / 2;
+            for (int x = cx - radius + hw + 1; x <= cx + radius - hw - 1; x += step) {
+                for (int z = cz - radius + hd + 1; z <= cz + radius - hd - 1; z += step) {
+                    Rect area = new Rect(x - hw, z - hd, x - hw + layout.width - 1, z - hd + layout.depth - 1);
+                    if (area.minX() < cx - radius || area.maxX() > cx + radius
+                            || area.minZ() < cz - radius || area.maxZ() > cz + radius
+                            || overlapsAny(reserved, area)
+                            || sim.takenIn(area.minX(), area.minZ(), area.maxX(), area.maxZ()) > 0) {
+                        continue;
+                    }
+                    ObraTerrain.Fit fit = sim.fit(area.minX(), area.minZ(), area.maxX(), area.maxZ());
+                    if (fit.spread() > maxSpread) {
+                        continue;
+                    }
+                    int targetY = Math.max(minAllowed, Math.min(maxAllowed, fit.level()));
+                    int carve = maxSurface(sim, area) - targetY;
+                    int fill = targetY - minSurface(sim, area);
+                    if (allowHeavyTerraform && (carve > MAX_CARVE_DEPTH || fill > MAX_FILL_HEIGHT)) {
+                        continue;
+                    }
+                    double dist = Math.hypot(x - cx, z - cz);
+                    double elevPenalty = switch (kind) {
+                        case AGRICOLA -> Math.abs(targetY - townGroundY) * 1.4 + fit.spread() * 1.8;
+                        case COMERCIO -> dist * 0.6 + Math.abs(targetY - townGroundY) * 1.1;
+                        case OFICINAS -> Math.abs(targetY - townGroundY) * 1.0 + dist * 0.2;
+                        case RESIDENCIAL -> Math.max(0, targetY - townGroundY - 2) * 0.25 + dist * 0.15;
+                        case OBRAS_MAIORES -> dist * 0.15;
+                    };
+                    double score = fit.spread() * 0.8 + fit.water() * 0.5 + elevPenalty
+                            - layout.capacity * 2.5 - (layout.rows == 2 ? 3.0 : 0.0);
+                    if (best == null || score < best.score) {
+                        best = new TerraceChoice(area, targetY, layout, score);
+                    }
+                }
+            }
+            if (best != null && layout.capacity >= layouts.getFirst().capacity - 1) {
+                return best; // keep generous scalable capacity when found
+            }
+        }
+        return best;
+    }
+
+    private static Terrace makeTerrace(int id, DistrictKind kind, Rect area, int targetY, ObraTerrain sim) {
+        int maxS = maxSurface(sim, area);
+        int minS = minSurface(sim, area);
+        return new Terrace(id, kind, area, targetY, APRON, maxS - targetY >= 4, targetY - minS >= 4);
+    }
+
+    private static void applyTerrace(ObraTerrain sim, Terrace t) {
+        Rect a = t.area;
+        for (int x = a.minX() - t.apron; x <= a.maxX() + t.apron; x++) {
+            for (int z = a.minZ() - t.apron; z <= a.maxZ() + t.apron; z++) {
+                if (!sim.inside(x, z) || sim.taken(x, z)) {
+                    continue;
+                }
+                int dx = Math.max(0, Math.max(a.minX() - x, x - a.maxX()));
+                int dz = Math.max(0, Math.max(a.minZ() - z, z - a.maxZ()));
+                int d = Math.max(dx, dz);
+                if (d == 0) {
+                    sim.setGround(x, z, t.targetY);
+                } else if (Math.hypot(dx, dz) <= t.apron + 0.5) {
+                    double frac = Math.min(1.0, Math.hypot(dx, dz) / (t.apron + 1.0));
+                    int nat = sim.surface(x, z);
+                    int blended = (int) Math.round(t.targetY * (1.0 - frac) + nat * frac);
+                    sim.setGround(x, z, blended);
+                }
+            }
+        }
+    }
+
+    // ---- Phase 4 & 5 helpers ------------------------------------------------
+
+    private static Point terraceEntry(Terrace t, int cx, int cz) {
+        int tx = (t.area.minX() + t.area.maxX()) / 2;
+        int tz = (t.area.minZ() + t.area.maxZ()) / 2;
+        int dx = cx - tx;
+        int dz = cz - tz;
+        if (Math.abs(dx) > Math.abs(dz)) {
+            return new Point(dx > 0 ? t.area.maxX() + 1 : t.area.minX() - 1, tz);
+        }
+        return new Point(tx, dz > 0 ? t.area.maxZ() + 1 : t.area.minZ() - 1);
+    }
+
+    private static List<Slot> enumerateSlots(Terrace t, TerraceLayout layout, ObraTerrain sim, int cx, int cz) {
+        List<Slot> out = new ArrayList<>();
+        Rect a = t.area;
+        int halfLot = (layout.pitch - 2) / 2;
+        int y = t.targetY + 1;
+        if (layout.horizontal) {
+            if (layout.rows == 2) {
+                int z0 = a.minZ() + halfLot;
+                int z1 = a.minZ() + layout.pitch + INTERNAL_STREET + halfLot;
+                for (int c = 0; c < layout.cols; c++) {
+                    int x = a.minX() + c * layout.pitch + halfLot + 1;
+                    addSlot(out, sim, x, y, z0, 2, halfLot); // north row faces south onto street
+                    addSlot(out, sim, x, y, z1, 0, halfLot); // south row faces north onto street
+                }
+            } else {
+                int z = (a.minZ() + a.maxZ()) / 2;
+                int turns = cz > z ? 2 : 0;
+                for (int c = 0; c < layout.cols; c++) {
+                    int x = a.minX() + c * layout.pitch + halfLot + 1;
+                    addSlot(out, sim, x, y, z, turns, halfLot);
+                }
+            }
+        } else {
+            if (layout.rows == 2) {
+                int x0 = a.minX() + halfLot;
+                int x1 = a.minX() + layout.pitch + INTERNAL_STREET + halfLot;
+                for (int c = 0; c < layout.cols; c++) {
+                    int z = a.minZ() + c * layout.pitch + halfLot + 1;
+                    addSlot(out, sim, x0, y, z, 1, halfLot); // west row faces east onto street
+                    addSlot(out, sim, x1, y, z, 3, halfLot); // east row faces west onto street
+                }
+            } else {
+                int x = (a.minX() + a.maxX()) / 2;
+                int turns = cx > x ? 1 : 3;
+                for (int c = 0; c < layout.cols; c++) {
+                    int z = a.minZ() + c * layout.pitch + halfLot + 1;
+                    addSlot(out, sim, x, y, z, turns, halfLot);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static void addSlot(List<Slot> out, ObraTerrain sim, int x, int y, int z, int turns, int halfLot) {
+        Rect r = new Rect(x - halfLot, z - halfLot, x + halfLot, z + halfLot);
+        if (sim.inside(r.minX(), r.minZ()) && sim.inside(r.maxX(), r.maxZ())
+                && sim.takenIn(r.minX(), r.minZ(), r.maxX(), r.maxZ()) == 0) {
+            out.add(new Slot(new Spot(x, y, z, turns), r));
+        }
+    }
+
+    private static Slot pickNearestSlot(Piece p, List<Slot> available, List<Rect> occupied) {
+        Slot best = null;
+        double least = Double.MAX_VALUE;
+        for (Slot s : available) {
+            Rect pr = p.rect(s.spot);
+            if (overlapsAny(occupied, pr)) {
+                continue;
+            }
+            double dist = Math.hypot(s.spot.x() - p.at().x(), s.spot.z() - p.at().z());
+            if (dist < least) {
+                least = dist;
+                best = s;
+            }
+        }
+        return best;
+    }
+
+    private static Spot findFallbackSpot(ObraTerrain sim, int cx, int cz, int radius, int townGroundY, Piece p,
+                                         List<Rect> occupied, Set<Long> roads) {
+        Spot best = null;
+        double least = Double.MAX_VALUE;
+        for (int x = cx - radius + p.radius(); x <= cx + radius - p.radius(); x += 2) {
+            for (int z = cz - radius + p.radius(); z <= cz + radius - p.radius(); z += 2) {
+                Rect r = p.rect(new Spot(x, 0, z, 0));
+                if (overlapsAny(occupied, r) || sim.takenIn(r.minX() - 1, r.minZ() - 1, r.maxX() + 1, r.maxZ() + 1) > 0) {
+                    continue;
+                }
+                ObraTerrain.Fit fit = sim.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
+                if (fit.spread() > ObraTerraform.MAX_SPREAD) {
+                    continue;
+                }
+                int bestTurns = 0;
+                double bestBonus = 0;
+                for (int turns = 0; turns < 4; turns++) {
+                    int[] f = ObraGrid.STEP[turns];
+                    long key = ObraTerraform.columnKey(x + f[0] * (p.radius() + 2), z + f[1] * (p.radius() + 2));
+                    if (roads.contains(key)) {
+                        bestTurns = turns;
+                        bestBonus = -6.0;
+                        break;
+                    }
+                }
+                double score = fit.spread() * 1.5 + Math.abs(fit.level() - townGroundY) * 0.5
+                        + Math.hypot(x - p.at().x(), z - p.at().z()) * 0.15 + bestBonus;
+                if (score < least) {
+                    least = score;
+                    best = new Spot(x, fit.level() + 1, z, bestTurns);
+                }
+            }
+        }
+        return best;
+    }
+
+    private static Spot findLampSpot(ObraTerrain sim, int cx, int cz, int radius, Piece lamp, Set<Long> roads,
+                                     List<Rect> occupied) {
+        Spot best = null;
+        double least = Double.MAX_VALUE;
+        for (int x = cx - radius + 1; x <= cx + radius - 1; x += 2) {
+            for (int z = cz - radius + 1; z <= cz + radius - 1; z += 2) {
+                if (sim.taken(x, z) || roads.contains(ObraTerraform.columnKey(x, z))) {
+                    continue;
+                }
+                Rect r = lamp.rect(new Spot(x, 0, z, 0));
+                if (overlapsAny(occupied, r)) {
+                    continue;
+                }
+                boolean nearRoad = false;
+                for (int[] d : ObraGrid.STEP) {
+                    if (roads.contains(ObraTerraform.columnKey(x + d[0], z + d[1]))) {
+                        nearRoad = true;
+                        break;
+                    }
+                }
+                if (!nearRoad) {
+                    continue;
+                }
+                double dist = Math.hypot(x - lamp.at().x(), z - lamp.at().z());
+                if (dist < least) {
+                    least = dist;
+                    best = new Spot(x, sim.surface(x, z) + 1, z, lamp.at().turns());
+                }
+            }
+        }
+        return best;
+    }
+
+    // ---- Terraforming model builder (for preview & Parte 2 execution) -------
+
+    private static ObraModel buildTerraformModel(List<Terrace> terraces, ObraTerrain clean) {
+        Map<Pos, String> blocks = new LinkedHashMap<>();
+        for (Terrace t : terraces) {
+            Rect a = t.area;
+            for (int x = a.minX() - t.apron; x <= a.maxX() + t.apron; x++) {
+                for (int z = a.minZ() - t.apron; z <= a.maxZ() + t.apron; z++) {
+                    if (!clean.inside(x, z) || clean.taken(x, z)) {
+                        continue;
+                    }
+                    int dx = Math.max(0, Math.max(a.minX() - x, x - a.maxX()));
+                    int dz = Math.max(0, Math.max(a.minZ() - z, z - a.maxZ()));
+                    int d = Math.max(dx, dz);
+                    if (d > 0 && Math.hypot(dx, dz) > t.apron + 0.5) {
+                        continue;
+                    }
+                    int nat = clean.surface(x, z);
+                    int targetY;
+                    if (d == 0) {
+                        targetY = t.targetY;
+                    } else {
+                        double frac = Math.min(1.0, Math.hypot(dx, dz) / (t.apron + 1.0));
+                        targetY = (int) Math.round(t.targetY * (1.0 - frac) + nat * frac);
+                    }
+                    if (nat > targetY) {
+                        for (int y = targetY + 1; y <= nat + 2; y++) {
+                            blocks.put(new Pos(x, y, z), ObraGrid.AIR);
+                        }
+                        boolean deepCut = nat - targetY > SOIL_DEPTH;
+                        blocks.put(new Pos(x, targetY, z), deepCut ? retainingBlock(x, targetY, z) : "grass_block");
+                    } else if (nat < targetY) {
+                        int bottom = Math.max(clean.floor(x, z) + 1, targetY - MAX_FILL_HEIGHT);
+                        for (int y = bottom; y <= targetY; y++) {
+                            boolean edgeWall = d == t.apron && targetY - nat > SOIL_DEPTH;
+                            blocks.put(new Pos(x, y, z), y == targetY && !edgeWall ? "grass_block"
+                                    : edgeWall ? retainingBlock(x, y, z) : "dirt");
+                        }
+                    }
+                }
+            }
+        }
+        return ObraGrid.model(List.of(blocks));
+    }
+
+    private static String retainingBlock(int x, int y, int z) {
+        return switch (Math.floorMod(x * 31 + y * 17 + z * 13, 7)) {
+            case 0 -> "mossy_cobblestone";
+            case 1, 2 -> "andesite";
+            default -> "cobblestone";
+        };
+    }
+
+    private static int maxSurface(ObraTerrain terrain, Rect r) {
+        int max = Integer.MIN_VALUE;
+        for (int x = r.minX(); x <= r.maxX(); x++) {
+            for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                max = Math.max(max, terrain.surface(x, z));
+            }
+        }
+        return max;
+    }
+
+    private static int minSurface(ObraTerrain terrain, Rect r) {
+        int min = Integer.MAX_VALUE;
+        for (int x = r.minX(); x <= r.maxX(); x++) {
+            for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                min = Math.min(min, terrain.surface(x, z));
+            }
+        }
+        return min;
+    }
+
+    private static boolean overlapsAny(List<Rect> rects, Rect candidate) {
+        for (Rect r : rects) {
+            if (ObraPlanner.touch(r, candidate)) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

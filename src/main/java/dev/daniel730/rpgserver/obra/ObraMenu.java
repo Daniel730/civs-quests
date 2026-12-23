@@ -305,10 +305,20 @@ final class ObraMenu {
                 + p.plan().lots().get(kind).x() + ", " + p.plan().lots().get(kind).z()));
         p.kinds(false).forEach(k ->
                 lore.add("§c✖ §7Não coube " + service.kind(k).one()));
+        if (p.master() != null) {
+            lore.add("§3Terraços: §f" + p.master().terraces().size() + " platôs");
+            p.master().districts().forEach(d -> lore.add(d.kind().color() + d.kind().label() + ": §f"
+                    + d.buildings() + " prédios (+" + d.freeSlots() + " vagas livres), Y=" + d.terrace().targetY()));
+        }
         holder.inventory.setItem(4, item(Material.FILLED_MAP, "§ePlano do mestre", lore));
-        button(holder, 11, item(Material.SPYGLASS, "§bVer no chão", List.of("§aVerde§7: lugar novo das construções",
-                "§6Ouro§7: lugar das obras grandes", "§bAzul§7: portões da muralha",
-                "§7Só você vê. Volte com §f/obra reorganizar plano")), shift -> {
+        List<String> previewLore = p.master() != null
+                ? List.of("§eAmarelo§7: Agrícola/Farms", "§6Laranja§7: Oficinas", "§bAzul§7: Comércio",
+                        "§aVerde§7: Residencial", "§6Ouro§7: Obras grandes", "§3Ciano§7: Platôs",
+                        "§7Só você vê. Volte com §f/obra reorganizar plano")
+                : List.of("§aVerde§7: lugar novo das construções",
+                        "§6Ouro§7: lugar das obras grandes", "§bAzul§7: portões da muralha",
+                        "§7Só você vê. Volte com §f/obra reorganizar plano");
+        button(holder, 11, item(Material.SPYGLASS, "§bVer no chão", previewLore), shift -> {
                     player.closeInventory();
                     plans.put(player.getUniqueId(), p);
                     planner.show(player, p);

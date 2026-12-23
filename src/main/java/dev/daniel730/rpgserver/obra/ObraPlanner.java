@@ -865,6 +865,16 @@ final class ObraPlanner {
         return best;
     }
 
+    /** Reuses the deadlock-free ordering/parking logic for external planners such as {@link ObraMasterPlan}. */
+    static List<Step> orderSteps(List<Piece> pieces, Map<Piece, Spot> to, List<Rect> works, Set<Spot> insideSpots,
+                                 ObraTerrain land, int cx, int cz, int radius) {
+        ObraPlanner planner = new ObraPlanner(land, cx, cz, radius, pieces);
+        if (insideSpots != null) {
+            planner.inside.addAll(insideSpots);
+        }
+        return planner.order(to, works);
+    }
+
     static boolean touch(Rect a, Rect b) {
         return a.minX() <= b.maxX() && b.minX() <= a.maxX() && a.minZ() <= b.maxZ() && b.minZ() <= a.maxZ();
     }

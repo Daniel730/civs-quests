@@ -456,4 +456,18 @@ final class ObraTerrain {
         return new Fit(sorted[n / 2], sorted[n - 1 - n / 20] - sorted[n / 20], wet * 100 / n,
                 takenIn(minX, minZ, maxX, maxZ));
     }
+
+    /** Deep copy so planning passes can simulate terraforming without mutating the scanned terrain. */
+    ObraTerrain copy() {
+        ObraTerrain copy = new ObraTerrain(x0, z0, size);
+        System.arraycopy(surface, 0, copy.surface, 0, surface.length);
+        System.arraycopy(floor, 0, copy.floor, 0, floor.length);
+        System.arraycopy(taken, 0, copy.taken, 0, taken.length);
+        System.arraycopy(road, 0, copy.road, 0, road.length);
+        System.arraycopy(paved, 0, copy.paved, 0, paved.length);
+        System.arraycopy(rail, 0, copy.rail, 0, rail.length);
+        System.arraycopy(overhead, 0, copy.overhead, 0, overhead.length);
+        copy.held.addAll(held);
+        return copy;
+    }
 }
