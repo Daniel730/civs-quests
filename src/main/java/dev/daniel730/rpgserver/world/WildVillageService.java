@@ -657,8 +657,8 @@ public final class WildVillageService implements Listener {
             news(b.attacker, "§7Os invasores de " + b.attacker.name + " foram embora.", null);
         }
         if (playersWon) {
-            ConfigurationSection reward = cfg().getConfigurationSection(
-                    b.kind == WildBattle.Kind.CONQUEST ? "conquest-reward" : "defense-reward");
+            ConfigurationSection reward = WorldRewards.section(plugin.getConfig(), "world-life.wild-villages."
+                    + (b.kind == WildBattle.Kind.CONQUEST ? "conquest-reward" : "defense-reward"));
             for (UUID id : b.helpers) {
                 Player p = Bukkit.getPlayer(id);
                 if (p != null) {

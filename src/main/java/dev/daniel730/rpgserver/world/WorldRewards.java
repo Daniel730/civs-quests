@@ -4,6 +4,7 @@ import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.hook.CivsHook;
 import dev.daniel730.rpgserver.hook.VaultHook;
 import org.bukkit.Material;
+import org.bukkit.configuration.Configuration;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -28,6 +29,16 @@ public final class WorldRewards {
 
     public WorldRewards(RpgServerPlugin plugin) {
         this.plugin = plugin;
+    }
+
+    /**
+     * The reward at {@code path}. A section that only exists in the jar's config reads as empty through the
+     * server's one, so an older config.yml would pay nothing: take it from the defaults instead.
+     */
+    static ConfigurationSection section(Configuration config, String path) {
+        Configuration defaults = config.getDefaults();
+        return config.isSet(path) || defaults == null ? config.getConfigurationSection(path)
+                : defaults.getConfigurationSection(path);
     }
 
     public List<String> grant(Player player, ConfigurationSection reward, double share, String townName) {
