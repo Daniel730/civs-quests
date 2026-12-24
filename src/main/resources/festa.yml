@@ -1,0 +1,20 @@
+# Festa de Natal na taverna do lobby. Vem no jar; uma cópia em plugins/RPGServer/festa.yml vale no lugar desta
+# (depois de mudar: /natal recarregar). Horas no relógio do servidor.
+enabled: true
+world: world
+origin: [2143, 64, -1846]     # ponto zero dos desenhos da taverna (o mesmo de tools/taverna)
+gate: [0, 0, 26, 180]         # onde chegam os convidados e quem usa /natal ir: x, y, z a partir de origin e para onde olham
+decor:                        # entre estas datas a taverna fica enfeitada; depois tudo volta a ser como era
+  from: "2026-12-24T00:00"
+  until: "2027-01-06T12:00"
+minutes: 45                   # duração de cada festa
+parties:
+  - "2026-12-24T20:00"
+  - "2026-12-24T23:30"        # passa pela meia-noite
+  - "2026-12-25T11:00"
+  - "2026-12-25T14:00"
+  - "2026-12-25T17:00"
+  - "2026-12-25T20:00"
+  - "2026-12-25T22:30"
+warn-minutes: [30, 10, 1]
+gift: ["COOKIE:8", "GOLDEN_APPLE:1", "SNOWBALL:16", "FIREWORK_ROCKET:3"]   # um presente por jogador em cada festa

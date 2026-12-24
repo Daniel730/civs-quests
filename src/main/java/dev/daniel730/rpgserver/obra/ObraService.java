@@ -28,6 +28,7 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
@@ -80,6 +81,7 @@ public final class ObraService {
     private final ObraFolk folk;
     private final ObraArena arena;
     private final ObraWatch watch;
+    private ObraParty party;
     private final ObraDragon dragon;
     private final ObraCinematic cinematic;
     /** Makes the little buildings. */
@@ -2340,7 +2342,52 @@ public final class ObraService {
             }
         }
         out.removeIf(p -> p.at() == null);
-        return out;
+        return party == null ? out : party.seat(out);
+    }
+
+    // ---- the party at the tavern --------------------------------------------
+
+    /**
+     * Everybody but the guards of the walls leaves the towns for these places, coming in through the gate; empty when
+     * the works are off. Returns how many places were taken.
+     */
+    public int partyBegins(List<Location> seats, Location gate) {
+        if (!enabled() || world() == null) {
+            return 0;
+        }
+        watch.life().release();
+        party = new ObraParty(seats, gate);
+        people.caps(true);
+        ensureNpcs();
+        return party.taken();
+    }
+
+    public void partyEnds() {
+        if (party == null) {
+            return;
+        }
+        watch.life().release();
+        party = null;
+        people.caps(false);
+        ensureNpcs();
+    }
+
+    /** The party that has everybody away from the towns, or null. */
+    ObraParty party() {
+        return party;
+    }
+
+    /** The effects of a town's feast, for this many seconds. */
+    public void feed(Player player, int seconds) {
+        applyEffects(player, ObraDefinition.section(config, "feast").getStringList("effects"), seconds);
+    }
+
+    public List<String> townNames() {
+        return towns().stream().map(TownSnapshot::name).toList();
+    }
+
+    public Mannequin visitor(Location at, String skin, String name, String about) {
+        return people.visitor(at, skin, name, about);
     }
 
     private List<Person> workers(Work work, ObraDefinition obra, ObraKind.Level does, Npc npc) {

@@ -239,6 +239,12 @@ final class ObraLife implements Listener {
                 soul = new Soul(person, body);
                 soul.nextStroll = now + random(100, 1200);
                 souls.put(person.tag(), soul);
+                if (service.party() != null && service.party().arrives(person)) {
+                    free(soul);
+                    soul.temper = lines.temper(person.role(), person.name());
+                    soul.person = person;
+                    place(soul, service.party().gate());
+                }
             }
             soul.person = person;
             soul.temper = lines.temper(person.role(), person.name());
@@ -262,6 +268,13 @@ final class ObraLife implements Listener {
         for (Soul soul : List.copyOf(souls.values())) {
             think(soul, players);
         }
+    }
+
+    /** Everybody back at their posts at once, because the posts are about to change. */
+    void release() {
+        new ArrayList<>(souls.values()).forEach(this::dismiss);
+        souls.clear();
+        searches.clear();
     }
 
     /** Back at the post at once: nobody is there to see it, or the body is about to go. */
@@ -350,8 +363,8 @@ final class ObraLife implements Listener {
             return;
         }
         if (soul.temper != Temper.GUARD && far > 5 && now >= soul.nextStroll) {
-            soul.nextStroll = now + random(400, 1000);
-            boolean feast = feast(soul);
+            soul.nextStroll = now + (service.party() != null ? random(200, 700) : random(400, 1000));
+            boolean feast = service.party() != null ? chance(0.35) : feast(soul);
             if (feast || act == Act.LUNCH || act == Act.STROLL) {
                 go(soul, act == Act.LUNCH || feast);
                 return;
@@ -367,6 +380,9 @@ final class ObraLife implements Listener {
 
     private Act plan(Soul soul) {
         World world = soul.body.getWorld();
+        if (service.party() != null) {
+            return soul.temper == Temper.GUARD ? Act.WORK : Act.STROLL;
+        }
         return LifePlan.act(world.getTime(), world.hasStorm(), soul.temper, soul.tag.hashCode());
     }
 
@@ -387,7 +403,7 @@ final class ObraLife implements Listener {
             home(soul, RUN);
             return;
         }
-        if (soul.body.getWorld().hasStorm()) {
+        if (soul.body.getWorld().hasStorm() && service.party() == null) {
             say(soul, "chuva");
             home(soul, RUN);
             return;
@@ -436,7 +452,7 @@ final class ObraLife implements Listener {
         }
         Location home = soul.person.at();
         List<Soul> friends = souls.values().stream().filter(s -> s != soul && s.mode == Mode.POST && !s.moving()
-                && s.person.town().equals(soul.person.town()) && s.at().distanceSquared(home) < VISIT * VISIT
+                && (service.party() != null || s.person.town().equals(soul.person.town())) && s.at().distanceSquared(home) < VISIT * VISIT
                 && open(soul, s.at())).toList();
         List<Soul> cooks = friends.stream().filter(s -> s.person.role().equals("cozinheiro")
                 || s.person.role().equals("banquete")).toList();
@@ -452,7 +468,7 @@ final class ObraLife implements Listener {
             to = pick(cooks).at();
         } else if (!friends.isEmpty() && (squares.isEmpty() || chance(0.6))) {
             soul.friend = pick(friends);
-            soul.talk.addAll(lines.talk());
+            soul.talk.addAll(lines.talk(service.party() != null));
             to = soul.friend.at();
         } else if (!squares.isEmpty()) {
             to = pick(squares);
@@ -507,7 +523,7 @@ final class ObraLife implements Listener {
     /** Awake, at home and with nothing to do, so that they can be sent on an errand from here. */
     boolean idle(Person person, Location from) {
         Soul soul = souls.get(person.tag());
-        return soul != null && soul.mode == Mode.POST && !soul.moving() && !soul.searching && !sleepy(soul)
+        return soul != null && service.party() == null && soul.mode == Mode.POST && !soul.moving() && !soul.searching && !sleepy(soul)
                 && !(soul.body instanceof Cat) && soul.body.getWorld().equals(from.getWorld())
                 && !soul.body.getWorld().hasStorm() && open(soul, from.clone().add(0.5, 0, 0.5));
     }
@@ -554,6 +570,13 @@ final class ObraLife implements Listener {
         if (!(soul.body instanceof Cat)) {
             soul.body.swingMainHand();
         }
+        if (service.party() != null) {
+            world.spawnParticle(Particle.HAPPY_VILLAGER, soul.body.getEyeLocation().add(0, 0.5, 0), 2, 0.3, 0.1, 0.3);
+            if (chance(0.25)) {
+                say(soul, "natal");
+            }
+            return;
+        }
         switch (soul.person.role()) {
             case "ferreiro" -> {
                 world.playSound(hands, Sound.BLOCK_ANVIL_USE, 0.15f, 1.3f);
@@ -591,7 +614,7 @@ final class ObraLife implements Listener {
         mouth.getWorld().playSound(mouth, Sound.ENTITY_GENERIC_EAT, 0.35f, 1f);
         soul.body.swingMainHand();
         if (chance(0.12)) {
-            say(soul, feast(soul) ? "festa" : "come");
+            say(soul, service.party() != null ? "natal" : feast(soul) ? "festa" : "come");
         }
     }
 
@@ -602,7 +625,7 @@ final class ObraLife implements Listener {
         soul.greeted.put(player.getUniqueId(), now + GREETING);
         boolean hurt = player.getHealth() < player.getAttribute(Attribute.MAX_HEALTH).getValue() * 0.4;
         soul.body.swingMainHand();
-        say(soul, hurt ? "ferido" : "oi");
+        say(soul, hurt ? "ferido" : service.party() != null ? "natal" : "oi");
     }
 
     // ---- monsters -----------------------------------------------------------

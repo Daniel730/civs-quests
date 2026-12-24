@@ -44,6 +44,7 @@ public final class TavernMusicService implements Listener {
 
     private MusicConfig config;
     private BukkitTask task;
+    private boolean hushed;
 
     private record PlaybackState(String zoneId, MusicTrack track, long nextStartMs) { }
 
@@ -78,6 +79,11 @@ public final class TavernMusicService implements Listener {
             }
         }
         playing.clear();
+    }
+
+    /** Silent while something else plays at the tavern. */
+    public void hush(boolean on) {
+        hushed = on;
     }
 
     public MusicConfig getConfig() {
@@ -152,7 +158,7 @@ public final class TavernMusicService implements Listener {
 
     private void tickPlayer(Player player, long now) {
         UUID uuid = player.getUniqueId();
-        if (config == null || !config.isEnabled() || isMuted(uuid)) {
+        if (config == null || !config.isEnabled() || hushed || isMuted(uuid)) {
             stopFor(player);
             return;
         }

@@ -69,6 +69,10 @@ commands:
     description: Baús da vila que se arrumam sozinhos
     usage: /baus [ligar|desligar|agora|privado|casa]
     aliases: [armazem]
+  natal:
+    description: Festa de Natal na taverna, horários e ida até lá
+    usage: /natal [ir]
+    aliases: [festa]
   trabalho:
     description: O que os moradores fazem pela vila
     usage: /trabalho [ligar|desligar|fora]
