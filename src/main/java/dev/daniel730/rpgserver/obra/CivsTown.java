@@ -2373,30 +2373,64 @@ final class CivsTown {
         }
     }
 
-    /** Where to work after a batch: around the old and the new place when it was one building, or in all the town. */
+    /** Where to work after a batch: only around what the batch touched, or the whole town for walls/districts. */
     private Zone zone(Batch batch, TownSnapshot town, boolean roads) {
-        List<Move> moves = state.moves.stream().filter(m -> batch.id.equals(m.batch)).toList();
-        Job job = moves.isEmpty() ? null : state.jobs.get(moves.get(0).job);
-        if (job == null || moves.stream().anyMatch(m -> !m.job.equals(job.id)) || batch.roadsOnly || batch.plotsOnly
-                || !batch.trips.isEmpty() || !batch.lots.isEmpty() || !batch.oldRoads.isEmpty()
-                || batch.terraceSite != null || !batch.plannedDistricts.isEmpty()) {
+        if (!batch.plannedDistricts.isEmpty() || batch.trips.stream().anyMatch(t -> t.gates != null)) {
             return new Zone(null, town.center().getBlockX(), town.center().getBlockZ(), town.radius());
         }
         Set<Long> out = new HashSet<>();
-        for (Move move : moves) {
+        for (Move move : state.moves) {
+            if (!batch.id.equals(move.batch)) {
+                continue;
+            }
+            Job job = state.jobs.get(move.job);
+            int reach = (job == null ? 6 : job.radius) + NEARBY;
             for (CivsJobs.Place place : List.of(move.from, move.to)) {
-                out.addAll(columns(around(new Point(place.x(), place.z()), job.radius + NEARBY)));
+                out.addAll(columns(around(new Point(place.x(), place.z()), reach)));
             }
         }
-        for (String road : roads ? batch.newRoads : List.<String>of()) {
+        if (!batch.lots.isEmpty()) {
+            out.addAll(lots(batch, 2));
+        }
+        for (CivsJobs.Trip trip : batch.trips) {
+            if (trip.gates != null) {
+                continue;
+            }
+            for (Spot spot : java.util.Arrays.asList(trip.from, trip.to)) {
+                if (spot != null) {
+                    out.addAll(columns(around(new Point(spot.x(), spot.z()), 16)));
+                }
+            }
+        }
+        if (batch.terraceSite != null) {
             try {
-                builder.instance(road).blocks().keySet().forEach(p ->
-                        out.addAll(columns(around(new Point(p.x(), p.z()), 2))));
+                ObraModel terrace = builder.instance(batch.terraceSite);
+                if (terrace != null) {
+                    terrace.blocks().keySet().forEach(p ->
+                            out.addAll(columns(around(new Point(p.x(), p.z()), 2))));
+                }
             } catch (IOException e) {
-                plugin.getLogger().warning("Caminho " + road + ": " + e.getMessage());
+                plugin.getLogger().warning("Terraço " + batch.terraceSite + ": " + e.getMessage());
             }
         }
-        return zone(out);
+        if (roads) {
+            List<String> allRoads = new ArrayList<>(batch.newRoads);
+            allRoads.addAll(batch.oldRoads);
+            for (String road : allRoads) {
+                try {
+                    ObraModel model = builder.instance(road);
+                    if (model != null) {
+                        model.blocks().keySet().forEach(p ->
+                                out.addAll(columns(around(new Point(p.x(), p.z()), 2))));
+                    }
+                } catch (IOException e) {
+                    plugin.getLogger().warning("Caminho " + road + ": " + e.getMessage());
+                }
+            }
+        }
+        return out.isEmpty()
+                ? new Zone(null, town.center().getBlockX(), town.center().getBlockZ(), town.radius())
+                : zone(out);
     }
 
     private static Zone zone(Set<Long> columns) {
@@ -2418,10 +2452,13 @@ final class CivsTown {
     /** Makes ledges of the upper floors that people laid in the air, and rock of the bare walls of earth. */
     private void shape(Batch batch, World world, Runnable then) {
         TownSnapshot town = obras.town(batch.town);
-        if (town == null) {
+        boolean noLandChange = state.moves.stream().noneMatch(m -> batch.id.equals(m.batch))
+                && batch.lots.isEmpty() && batch.trips.isEmpty() && batch.terraceSite == null;
+        if (town == null || batch.roadsOnly || noLandChange) {
             then.run();
             return;
         }
+        Zone zone = zone(batch, town, false);
         int cx = town.center().getBlockX();
         int cz = town.center().getBlockZ();
         int r = town.radius();
@@ -2442,6 +2479,7 @@ final class CivsTown {
                 ObraShelf.slivers(cx - r, cz - r, cx + r, cz + r, (x, z) -> !terrain.inside(x, z)
                         || lots.contains(ObraTerraform.columnKey(x, z)) || terrain.water(x, z) || ramps.at(x, terrain.surface(x, z), z) != ObraInspect.Kind.EARTH
                         ? null : Integer.valueOf(terrain.surface(x, z)), ramps, blocks);
+                blocks.keySet().removeIf(p -> !zone.has(p.x(), p.z()));
             } catch (RuntimeException e) {
                 plugin.getLogger().log(java.util.logging.Level.WARNING, "Forma do terreno de " + batch.town, e);
             }
@@ -2460,21 +2498,35 @@ final class CivsTown {
             return;
         }
         TownSnapshot town = obras.town(batch.town);
+        boolean fullTown = batch.roadsOnly || !batch.plannedDistricts.isEmpty() || !batch.oldRoads.isEmpty()
+                || state.moves.stream().filter(m -> batch.id.equals(m.batch)).map(m -> m.job).distinct().count() > 1
+                || batch.trips.stream().anyMatch(t -> t.gates != null);
+        Zone sweepZone = town == null || !fullTown ? (town == null ? null : zone(batch, town, true))
+                : new Zone(null, town.center().getBlockX(), town.center().getBlockZ(), town.radius());
         look(batch, world, round == 0, (blocks, found) -> {
-            if (round == ROUNDS || blocks.isEmpty()) {
-                List<String> bad = new ArrayList<>(new TreeSet<>(found.inside().keySet()));
-                found.around().keySet().stream().filter(n -> !bad.contains(n)).forEach(bad::add);
-                tell(batch, (batch.dug + hung == 0 ? "§a⚒ Vistoria: está tudo no lugar."
-                        : "§a⚒ Vistoria: tirei " + batch.dug + " blocos de terra e tronco que tapavam construções"
-                        + (hung == 0 ? "" : " e " + hung + " soltos no ar") + ".") + (bad.isEmpty() ? ""
-                        : " §eAinda há terra em: §f" + String.join("§7; §f", bad) + "§e."));
-                finish(batch, message);
+            if (round == ROUNDS || round > 0 && blocks.isEmpty()) {
+                finishReview(batch, found, hung, message);
                 return;
             }
-            batch.dug += found.dug();
-            sweep(world, zone(batch, town, true), blocks, swept ->
-                    dig(batch, world, blocks, () -> review(batch, world, message, round + 1, hung + swept.size())));
+            sweep(world, sweepZone, blocks, swept -> {
+                if (blocks.isEmpty()) {
+                    finishReview(batch, found, hung + swept.size(), message);
+                    return;
+                }
+                batch.dug += found.dug();
+                dig(batch, world, blocks, swept, () -> review(batch, world, message, round + 1, hung + swept.size()));
+            });
         }, () -> finish(batch, message));
+    }
+
+    private void finishReview(Batch batch, ObraInspect.Result found, int hung, String message) {
+        List<String> bad = new ArrayList<>(new TreeSet<>(found.inside().keySet()));
+        found.around().keySet().stream().filter(n -> !bad.contains(n)).forEach(bad::add);
+        tell(batch, (batch.dug + hung == 0 ? "§a⚒ Vistoria: está tudo no lugar."
+                : "§a⚒ Vistoria: tirei " + batch.dug + " blocos de terra e tronco que tapavam construções"
+                + (hung == 0 ? "" : " e " + hung + " soltos no ar") + ".") + (bad.isEmpty() ? ""
+                : " §eAinda há terra em: §f" + String.join("§7; §f", bad) + "§e."));
+        finish(batch, message);
     }
 
     /** Looks at one building that was just finished, and digs out what still covers it. */
@@ -2549,7 +2601,7 @@ final class CivsTown {
                             : bare(terrain, ground, x, z);
                     found = ObraInspect.look(buildings, ground, zone::has);
                     blocks.putAll(found.blocks());
-                    if (first) {
+                    if (first && !batch.roadsOnly) {
                         ObraInspect.even(cx - r, cz - r, cx + r, cz + r, open, ground, blocks);
                     }
                     ObraInspect.smooth(cx - r, cz - r, cx + r, cz + r, open, ground, blocks);
@@ -2679,6 +2731,10 @@ final class CivsTown {
     }
 
     private void dig(Batch batch, World world, Map<Pos, String> blocks, Runnable then) {
+        dig(batch, world, blocks, Set.of(), then);
+    }
+
+    private void dig(Batch batch, World world, Map<Pos, String> blocks, Set<Pos> swept, Runnable then) {
         if (blocks.isEmpty()) {
             then.run();
             return;
@@ -2691,7 +2747,8 @@ final class CivsTown {
             batch.inspections.add(site);
             designer.save();
             builder.buildPath(site, model, world, perTick(), null, b -> ObraItems.natural(b.getType())
-                    || ObraItems.paving(b.getType()), n -> then.run());
+                    || ObraItems.paving(b.getType())
+                    || swept.contains(new Pos(b.getX(), b.getY(), b.getZ())), n -> then.run());
         } catch (IOException e) {
             plugin.getLogger().warning("Vistoria de " + batch.town + ": " + e.getMessage());
             then.run();

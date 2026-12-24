@@ -95,4 +95,40 @@ public class ObraLooseTest {
         put(Kind.PAVING, 9, 2, 5, 9, 11, 5);
         assertEquals(Set.of(), swept());
     }
+
+    @Test
+    public void floatingLightningRodAndStoneWallPillarGoWhileAttachedStays() {
+        // Isolated lightning rod + 2-block stone pillar in mid-air
+        put(Kind.PAVING, 6, 15, 6, 6, 15, 6);
+        put(Kind.PAVING, 12, 14, 12, 12, 15, 12);
+        // Lightning rod sitting on top of a KEPT roof block
+        put(Kind.KEPT, 25, 12, 25, 25, 12, 25);
+        put(Kind.PAVING, 25, 13, 25, 25, 13, 25);
+        Set<Pos> out = swept();
+        assertEquals(Set.of(new Pos(6, 15, 6), new Pos(12, 14, 12), new Pos(12, 15, 12)), out);
+    }
+
+    @Test
+    public void floatingNarrowCatwalkAndFencesGoWhileWallAndPlatformStay() {
+        // 11 floating fences in a line
+        put(Kind.PAVING, 5, 15, 5, 15, 15, 5);
+        // Narrow 27-piece catwalk fragment (2 wide, max column vertical thickness 2, y climbs along x)
+        for (int x = 5; x <= 13; x++) {
+            int y = 20 + (x - 5) / 2;
+            put(Kind.PAVING, x, y, 10, x, y, 11);
+            if (x % 2 == 0 || x == 13) {
+                put(Kind.PAVING, x, y + 1, 10, x, y + 1, 10);
+            }
+        }
+        // Vertical 3x3 wall of planks (col span = 3) must stay
+        put(Kind.PAVING, 30, 10, 30, 30, 12, 32);
+        // Flat 3x3 platform of planks must stay
+        put(Kind.PAVING, 20, 15, 20, 22, 15, 22);
+
+        Set<Pos> out = swept();
+        assertTrue("11 floating fences should be swept", out.contains(new Pos(5, 15, 5)));
+        assertTrue("narrow floating catwalk should be swept", out.contains(new Pos(5, 20, 10)));
+        assertTrue("vertical 3x3 wall must stay", out.stream().noneMatch(p -> p.x() == 30));
+        assertTrue("flat 3x3 platform must stay", out.stream().noneMatch(p -> p.x() >= 20 && p.x() <= 22 && p.z() >= 20 && p.z() <= 22));
+    }
 }
