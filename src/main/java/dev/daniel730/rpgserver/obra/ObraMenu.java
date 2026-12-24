@@ -266,13 +266,16 @@ final class ObraMenu {
                     player.closeInventory();
                     planner.roads(player, town);
                 });
+        button(holder, 17, item(Material.GRASS_BLOCK, "§aPreparar lotes prontos", List.of(
+                "§7O mestre nivela terrenos livres,", "§7até embutidos no morro, e liga à rua.",
+                "§7Construções e ruas ficam onde estão.", "§8Clique para ver o plano")), shift -> lots(player, town));
         CivsJobs.Batch last = planner.last(town);
         if (last != null) {
-            String tail = last.roadsOnly ? "§7eram antes de refazer."
+            String tail = last.plotsOnly ? "§7era antes dos lotes." : last.roadsOnly ? "§7eram antes de refazer."
                     : last.terraceSite != null ? "§7estavam, com os platôs e caminhos antigos."
                     : "§7estavam, com os caminhos antigos.";
             button(holder, 15, item(Material.CLOCK, "§6Desfazer a última mudança", List.of(
-                    last.roadsOnly ? "§7As ruas voltam a ser como" : "§7" + planner.moved(last)
+                    last.plotsOnly ? "§7O terreno volta a ser como" : last.roadsOnly ? "§7As ruas voltam a ser como" : "§7" + planner.moved(last)
                             + " construções voltam para onde", tail)),
                     shift -> {
                         player.closeInventory();
@@ -290,6 +293,54 @@ final class ObraMenu {
                 openPlan(player, p);
             }
         });
+    }
+
+    private void lots(Player player, String town) {
+        player.closeInventory();
+        designer.planner().plots(player, town, p -> {
+            if (player.isOnline()) {
+                openPlots(player, p);
+            }
+        });
+    }
+
+    private void openPlots(Player player, CivsTown.PlotPlan p) {
+        CivsTown planner = designer.planner();
+        Holder holder = create("Lotes para " + p.town().name(), 27);
+        List<String> lore = new ArrayList<>();
+        Map<Integer, List<String>> sizes = new java.util.TreeMap<>(java.util.Comparator.reverseOrder());
+        p.plan().plots().forEach(t -> sizes.computeIfAbsent(ObraPlots.side(t), k -> new ArrayList<>()).add("§8"
+                + (t.area().minX() + t.area().maxX()) / 2 + ", " + (t.targetY() + 1) + ", "
+                + (t.area().minZ() + t.area().maxZ()) / 2));
+        sizes.forEach((side, places) -> {
+            lore.add("§a✔ §f" + places.size() + "§7 de " + side + "x" + side);
+            places.forEach(at -> lore.add("   " + at));
+        });
+        if (lore.isEmpty()) {
+            lore.add("§7Não achei mais terreno livre que dê um lote.");
+        }
+        if (!p.waiting().isEmpty()) {
+            lore.add("§b" + p.waiting().size() + "§7 que já estão prontos e livres ficam.");
+        }
+        holder.inventory.setItem(4, item(Material.FILLED_MAP, "§eLotes novos: " + p.plan().plots().size(), lore));
+        button(holder, 11, item(Material.SPYGLASS, "§bVer no chão", List.of("§aVerde§7: lotes novos",
+                "§bAzul§7: lotes que já estão prontos", "§7Só você vê. Volte com §f/obra reorganizar lotes")),
+                shift -> {
+                    player.closeInventory();
+                    planner.show(player, p);
+                });
+        if (!p.plan().plots().isEmpty()) {
+            button(holder, 13, item(Material.LIME_CONCRETE, "§a§lComeçar", List.of("§7Leva um ou dois minutos.",
+                    "§7Dá para desfazer tudo depois.")), shift -> {
+                        player.closeInventory();
+                        planner.accept(player, p);
+                    });
+        }
+        button(holder, 15, item(Material.RED_CONCRETE, "§cDeixar como está", List.of()), shift -> {
+            player.closeInventory();
+            planner.hide(player);
+        });
+        player.openInventory(holder.inventory);
     }
 
     private void openPlan(Player player, CivsTown.Proposal p) {
@@ -340,13 +391,15 @@ final class ObraMenu {
         player.openInventory(holder.inventory);
     }
 
-    /** "/obra reorganizar [plano | caminhos | desfazer]". */
+    /** "/obra reorganizar [plano | caminhos | lotes | desfazer]". */
     void tidy(Player player, String town, String word) {
         CivsTown.Proposal plan = plans.get(player.getUniqueId());
         if (word.equalsIgnoreCase("desfazer")) {
             designer.planner().undo(player, town);
         } else if (word.equalsIgnoreCase("caminhos")) {
             designer.planner().roads(player, town);
+        } else if (word.equalsIgnoreCase("lotes")) {
+            lots(player, town);
         } else if (word.equalsIgnoreCase("esconder")) {
             designer.planner().hide(player);
         } else if (word.equalsIgnoreCase("plano") && plan != null) {

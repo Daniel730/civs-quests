@@ -14,9 +14,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
 /**
  * Optional automatic road builder connecting a building's entrance to nearby buildings or existing roads.
@@ -120,6 +123,8 @@ final class ObraPather {
     private static final int SPREAD = 8;
     private static final int BRINKS = 24;
     private static final int DETOUR = 12;
+    /** Places at the foot of stairs that get tried. */
+    private static final int FEET = 6;
     /** How far a street may leave the heights of its part of the town when it has to. */
     private static final int ASIDE = 9;
     private static final int STEP = 5;          // this much between two doors, one above the other, parts a town
@@ -789,6 +794,13 @@ final class ObraPather {
      */
     static ObraModel network(ObraTerrain terrain, List<Point> roots, List<Point> gates, Map<Point, Style> doors,
                              Map<Point, Integer> doorHeights, int maxDistance, boolean fresh, List<Point> unreached) {
+        return network(terrain, roots, gates, doors, doorHeights, List.of(), maxDistance, fresh, unreached);
+    }
+
+    /** {@code stairs}: made by people, taken in {@code terrain}; one that leads to the high part is the way up. */
+    static ObraModel network(ObraTerrain terrain, List<Point> roots, List<Point> gates, Map<Point, Style> doors,
+                             Map<Point, Integer> doorHeights, List<ObraStairs.Stairs> stairs, int maxDistance,
+                             boolean fresh, List<Point> unreached) {
         if (fresh) {
             terrain.forgetRoads();
         }
@@ -797,7 +809,7 @@ final class ObraPather {
         Map<Point, Integer> level = new LinkedHashMap<>(); // how high the roads are so far
         Map<Point, Style> styles = new HashMap<>();
         Set<Point> net = new HashSet<>();
-        Map<Point, Integer> pinnedDoors = doorHeights == null ? Map.of() : new HashMap<>(doorHeights);
+        Map<Point, Integer> pinnedDoors = doorHeights == null ? new HashMap<>() : new HashMap<>(doorHeights);
         Point middle = roots.get(0);
         int centerY = terrain.inside(middle.x, middle.z) ? terrain.surface(middle.x, middle.z) : 64;
         List<Point> ends = new ArrayList<>(roots);
@@ -819,7 +831,24 @@ final class ObraPather {
                 .thenComparingInt(p -> manhattan(p, middle)).thenComparingInt(Point::x).thenComparingInt(Point::z)).toList());
         while (!queue.isEmpty()) {
             Route climb = null;
+            boolean foot = false; // it leads to stairs that are there already
             if (!climbed && up.test(queue.peek()) && !net.isEmpty()) {
+                climb = toStairs(terrain, stairs.stream().filter(s -> s.over(split)).toList(),
+                        main.isEmpty() ? net : main, level, maxDistance);
+                foot = climb != null;
+            }
+            if (foot) {
+                climbed = true;
+                Point start = climb.points().getFirst();
+                ObraStairs.End top = top(terrain, stairs.stream().filter(s -> s.over(split) && s.low().stream()
+                        .anyMatch(e -> e.at().equals(start))).findFirst().orElseThrow(), queue.stream().filter(up).toList());
+                all.put(new Pos(top.at().x, top.y(), top.at().z), pickBlock(top.at().x, top.at().z, Style.STONE));
+                level.put(top.at(), top.y());
+                styles.put(top.at(), Style.STONE);
+                pinnedDoors.put(top.at(), top.y());
+                net.add(top.at());
+                terrain.setRoad(top.at().x, top.at().z, true);
+            } else if (!climbed && up.test(queue.peek()) && !net.isEmpty()) {
                 climbed = true;
                 List<Point> streets = new ArrayList<>(main.isEmpty() ? net : main); // starts where it suits best
                 Map<Point, Integer> tops = brinks(terrain, queue.stream().filter(up).map(p ->
@@ -899,7 +928,7 @@ final class ObraPather {
                 level.putIfAbsent(door, doorY);
             }
             int hw = gates.contains(door) || climb != null ? 1 : ALLEY;
-            Style style = climb != null || band != null && up.test(door) ? Style.STONE : doors.get(door);
+            Style style = foot ? Style.VILLAGE : climb != null || band != null && up.test(door) ? Style.STONE : doors.get(door);
             Map<Pos, String> road = new LinkedHashMap<>(paveRoute(route, terrain, style, hw, level, false)
                     .blocks());
             road.keySet().removeIf(p -> level.containsKey(new Point(p.x(), p.z()))); // that one is paved already
@@ -942,7 +971,43 @@ final class ObraPather {
             terrain.setGround(p.x, p.z, before.surface(p.x, p.z));
         });
         steps(all, level, styles, terrain);
+        handrails(all, level, terrain, doors.keySet());
         return ObraGrid.model(List.of(all));
+    }
+
+    /** The shortest street to the foot of one of the {@code stairs}, starting there; null when none can be reached. */
+    private static Route toStairs(ObraTerrain terrain, List<ObraStairs.Stairs> stairs, Set<Point> streets,
+                                  Map<Point, Integer> level, int maxDistance) {
+        Route best = null;
+        for (ObraStairs.Stairs one : stairs) {
+            if (top(terrain, one, List.of()) == null) {
+                continue;
+            }
+            int foot = one.low().getFirst().y();
+            List<ObraStairs.End> ends = one.low().stream().filter(e -> e.y() <= foot + 1 && free(terrain, e))
+                    .sorted(Comparator.comparingInt(e -> streets.stream().mapToInt(p -> manhattan(p, e.at())).min()
+                            .orElse(0))).limit(FEET).toList();
+            for (ObraStairs.End end : ends) {
+                Route r = findRoute(terrain, end.at(), streets, maxDistance, Mode.GROUND, level, end.y(), Map.of());
+                if (!r.isEmpty() && (best == null || effort(r, terrain) < effort(best, terrain))) {
+                    best = r;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** Where the {@code stairs} arrive, as close to the {@code doors} up there as they get, or null. */
+    private static ObraStairs.End top(ObraTerrain terrain, ObraStairs.Stairs stairs, List<Point> doors) {
+        int high = stairs.high().getFirst().y();
+        return stairs.high().stream().filter(e -> e.y() >= high - 1 && free(terrain, e))
+                .min(Comparator.comparingInt(e -> doors.stream().mapToInt(p -> manhattan(p, e.at())).min().orElse(0)))
+                .orElse(null);
+    }
+
+    private static boolean free(ObraTerrain terrain, ObraStairs.End end) {
+        return terrain.open(end.at().x, end.at().z) && !terrain.water(end.at().x, end.at().z)
+                && Math.abs(terrain.surface(end.at().x, end.at().z) - end.y()) <= 1;
     }
 
     /** Heights that a road keeps to; {@code climb}: the one way up, wide and with few turns. */
@@ -1253,6 +1318,7 @@ final class ObraPather {
         return ObraGrid.model(List.of(road));
     }
 
+    private static final String[] SIDES = {"east", "west", "south", "north"}; // as in DIRS
     private static final Map<Style, String> STEPS = Map.of(Style.VILLAGE, "stone_brick_stairs", Style.STONE,
             "stone_brick_stairs", Style.DESERT, "sandstone_stairs");
 
@@ -1267,6 +1333,11 @@ final class ObraPather {
     static boolean step(org.bukkit.Material m) {
         return m == org.bukkit.Material.SPRUCE_STAIRS || m == org.bukkit.Material.STONE_BRICK_STAIRS
                 || m == org.bukkit.Material.SANDSTONE_STAIRS;
+    }
+
+    /** Steps, or what may stand beside them. */
+    static boolean flight(org.bukkit.Material m) {
+        return step(m) || m == org.bukkit.Material.STONE_BRICKS || m == org.bukkit.Material.STONE_BRICK_WALL;
     }
 
     /** Fills 1-block holes and places straight stairs ONLY on sustained steep climbs (never isolated bumps or corners). */
@@ -1292,7 +1363,6 @@ final class ObraPather {
                 terrain.setGround(p.x, p.z, y + 1);
             }
         }
-        String[] sides = {"east", "west", "south", "north"}; // as in DIRS
         level.forEach((p, y) -> {
             List<Integer> sustained = new ArrayList<>();
             for (int d = 0; d < 4; d++) {
@@ -1318,12 +1388,116 @@ final class ObraPather {
             }
             int d = sustained.get(0);
             road.put(at, STEPS.get(styles.getOrDefault(p, Style.VILLAGE))
-                    + "[facing=" + sides[d] + ",half=bottom,shape=straight,waterlogged=false]");
+                    + "[facing=" + SIDES[d] + ",half=bottom,shape=straight,waterlogged=false]");
             road.put(new Pos(p.x, y + 4, p.z), ObraGrid.AIR);
             if ("dirt_path".equals(road.get(new Pos(p.x, y, p.z)))) {
                 road.put(new Pos(p.x, y, p.z), "coarse_dirt"); // it would turn into dirt under them
             }
         });
+    }
+
+    private static final int FLIGHT = 4;    // steps in a row that make a flight, which gets handrails
+    private static final int STRINGER = 3;  // a side that hangs higher than this is not filled down to the ground
+
+    /** Stringers and handrails along the open sides of long flights, as people here build them. */
+    static void handrails(Map<Pos, String> road, Map<Point, Integer> level, ObraTerrain terrain, Set<Point> doors) {
+        Map<Pos, String> rails = new LinkedHashMap<>();
+        Set<Point> done = new HashSet<>();
+        for (Point first : level.keySet()) {
+            Integer d = climbs(road, level, first);
+            if (d == null || Objects.equals(climbs(road, level, behind(first, d)), d)
+                    && level.get(behind(first, d)) == level.get(first) - 1) {
+                continue; // not a step, or not the lowest one
+            }
+            List<Point> flight = new ArrayList<>();
+            for (Point p = first; Objects.equals(climbs(road, level, p), d)
+                    && level.get(p) == level.get(first) + flight.size(); p = behind(p, d ^ 1)) {
+                flight.add(p);
+            }
+            if (flight.size() < FLIGHT) {
+                continue;
+            }
+            for (int side = d < 2 ? 2 : 0, last = side + 2; side < last; side++) {
+                List<Point> beside = new ArrayList<>();
+                for (Point p : flight) {
+                    beside.add(behind(p, side));
+                }
+                long open = IntStream.range(0, flight.size()).filter(i -> clear(beside.get(i), level, terrain)
+                        && terrain.surface(beside.get(i).x, beside.get(i).z) < level.get(flight.get(i)) - 1).count();
+                for (int i = 0; open * 2 >= flight.size() && i < flight.size(); i++) {
+                    Point at = beside.get(i);
+                    int y = level.get(flight.get(i));
+                    int ground = terrain.surface(at.x, at.z);
+                    if (clear(at, level, terrain) && ground <= y && !crossed(at, flight, level, doors) && done.add(at)) {
+                        for (int fill = y - ground > STRINGER ? y : ground + 1; fill <= y + 1; fill++) {
+                            rails.put(new Pos(at.x, fill, at.z), "stone_bricks");
+                        }
+                        rails.put(new Pos(at.x, y + 1, at.z), "stone_bricks");
+                        rails.put(new Pos(at.x, y + 2, at.z), "stone_brick_wall");
+                    }
+                }
+            }
+        }
+        road.putAll(rails);
+    }
+
+    /** Keys in {@code road} of what {@link #handrails} put beside the steps. */
+    static void rails(Map<Pos, String> road, Consumer<Pos> out) {
+        road.forEach((p, state) -> {
+            if (!step(state)) {
+                return;
+            }
+            for (int[] d : DIRS) {
+                Pos top = new Pos(p.x() + d[0], p.y() + 1, p.z() + d[1]);
+                if ("stone_brick_wall".equals(name(road, top))
+                        && "stone_bricks".equals(name(road, new Pos(top.x(), p.y(), top.z())))) {
+                    out.accept(top);
+                    for (int y = p.y(); "stone_bricks".equals(name(road, new Pos(top.x(), y, top.z()))); y--) {
+                        out.accept(new Pos(top.x(), y, top.z()));
+                    }
+                }
+            }
+        });
+    }
+
+    private static String name(Map<Pos, String> road, Pos p) {
+        String state = road.get(p);
+        return state == null ? null : ObraGrid.name(state);
+    }
+
+    /** The way (index in {@link #DIRS}) that the step at {@code p} climbs; null when there is none. */
+    private static Integer climbs(Map<Pos, String> road, Map<Point, Integer> level, Point p) {
+        Integer y = level.get(p);
+        String state = y == null ? null : road.get(new Pos(p.x, y + 1, p.z));
+        if (state == null || !step(state)) {
+            return null;
+        }
+        for (int d = 0; d < 4; d++) {
+            if (state.contains("facing=" + SIDES[d])) {
+                return d;
+            }
+        }
+        return null;
+    }
+
+    private static Point behind(Point p, int d) {
+        return new Point(p.x - DIRS[d][0], p.z - DIRS[d][1]);
+    }
+
+    private static boolean clear(Point p, Map<Point, Integer> level, ObraTerrain terrain) {
+        return !level.containsKey(p) && terrain.inside(p.x, p.z) && !terrain.taken(p.x, p.z)
+                && !terrain.road(p.x, p.z) && !terrain.water(p.x, p.z);
+    }
+
+    /** Another street or a door is right there, so a rail would be in the way. */
+    private static boolean crossed(Point at, List<Point> flight, Map<Point, Integer> level, Set<Point> doors) {
+        for (int[] d : DIRS) {
+            Point n = new Point(at.x + d[0], at.z + d[1]);
+            if (doors.contains(n) || level.containsKey(n) && !flight.contains(n)) {
+                return true;
+            }
+        }
+        return doors.contains(at);
     }
 
     private static boolean higher(Map<Point, Integer> level, ObraTerrain terrain, Point p, int d, int y) {

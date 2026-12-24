@@ -19,6 +19,8 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
                  int maxZ) {
 
     private static final int DEEPEST_FOUNDATION = 14;
+    /** Free blocks over the roof. */
+    static final int AIR_OVER = 3;
 
     /** Where a building stands: its middle, the height right above the ground and its clockwise turns. */
     record Spot(int x, int y, int z, int turns) {
@@ -144,7 +146,7 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
             if (c[1] < at.y - 2 && c[1] != Integer.MIN_VALUE) {
                 continue; // a cellar leaves the surface as it is
             }
-            for (int y = at.y; y <= at.y + maxY + 3; y++) {
+            for (int y = at.y; y <= at.y + maxY + AIR_OVER; y++) {
                 Pos p = new Pos(c[2], y, c[3]);
                 if (!part.containsKey(p)) {
                     first.putIfAbsent(p, "minecraft:air");

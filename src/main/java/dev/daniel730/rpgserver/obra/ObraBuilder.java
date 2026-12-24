@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.bukkit.inventory.ItemStack;
@@ -42,6 +43,8 @@ final class ObraBuilder {
         this.plugin = plugin;
     }
 
+    private World keptIn;
+    private Set<Long> kept = Set.of();
     private Set<Long> steps; // of all roads, read when somebody asks
 
     void clearCache() {
@@ -96,7 +99,7 @@ final class ObraBuilder {
         }
     }
 
-    /** Block keys of the stairs in the roads that the master made; they give way like the rest of the road. */
+    /** Block keys of the stairs and handrails in the roads that the master made; they give way like the rest of the road. */
     Set<Long> steps() {
         if (steps == null) {
             Set<Long> all = new HashSet<>();
@@ -108,6 +111,7 @@ final class ObraBuilder {
                             all.add(key(p.x(), p.y(), p.z()));
                         }
                     });
+                    ObraPather.rails(model.blocks(), p -> all.add(key(p.x(), p.y(), p.z())));
                 } catch (IOException e) {
                     plugin.getLogger().warning("Caminho " + road + ": " + e.getMessage());
                 }
@@ -119,7 +123,17 @@ final class ObraBuilder {
     }
 
     boolean step(Block block) {
-        return ObraPather.step(block.getType()) && steps().contains(block.getBlockKey());
+        return ObraPather.flight(block.getType()) && steps().contains(block.getBlockKey());
+    }
+
+    /** Blocks that people put there and that no plan of a town may take, such as their stairs. */
+    void keep(World world, Set<Long> blocks) {
+        keptIn = world;
+        kept = Set.copyOf(blocks);
+    }
+
+    boolean kept(Block block) {
+        return kept.contains(block.getBlockKey()) && block.getWorld().equals(keptIn);
     }
 
     /** Lets go of the cached copy; the file stays. */
@@ -311,9 +325,11 @@ final class ObraBuilder {
 
     /**
      * Takes a road away where it still shows; where somebody dug, filled or built since, the ground stays as it is.
-     * The drawing of the road becomes what was there of it, to put it back like that.
+     * The drawing of the road becomes what was there of it, to put it back like that. {@code settled} gets a column and
+     * whether the road paved it, and tells whether its ground was shaped since and stays.
      */
-    void unpave(String road, World world, int perTick, Predicate<Block> allowed, Runnable whenDone)
+    void unpave(String road, World world, int perTick, Predicate<Block> allowed, BiPredicate<Long, Boolean> settled,
+                Runnable whenDone)
             throws IOException {
         ObraModel model = instance(road);
         ObraModel before = before(road, 0);
@@ -330,6 +346,10 @@ final class ObraBuilder {
         });
         withChunks(world, before.stages().get(0), release -> {
             Set<Long> gone = new HashSet<>();
+            Set<Long> columns = new HashSet<>();
+            paved.keySet().forEach(p -> columns.add(ObraTerraform.columnKey(p.x(), p.z())));
+            before.blocks().keySet().stream().map(p -> ObraTerraform.columnKey(p.x(), p.z())).distinct()
+                    .filter(c -> settled.test(c, columns.contains(c))).forEach(gone::add);
             paved.forEach((p, s) -> {
                 if (!world.getType(p.x(), p.y(), p.z()).getKey().getKey().equals(s)) {
                     gone.add(ObraTerraform.columnKey(p.x(), p.z()));
@@ -346,9 +366,9 @@ final class ObraBuilder {
             } catch (IOException e) {
                 plugin.getLogger().warning("Caminho " + road + ": " + e.getMessage());
             }
-            placeCounting(world, entries, states(before), perTick, null, block -> allowed.test(block)
+            placeCounting(world, entries, states(before), perTick, null, block -> !kept(block) && (allowed.test(block)
                     || ObraGrid.name(block.getType().getKey().getKey()).equals(paved.get(new Pos(block.getX(),
-                    block.getY(), block.getZ()))), Set.of(), n -> {
+                    block.getY(), block.getZ())))), Set.of(), n -> {
                         release.run();
                         dropBackup(road, 0);
                         whenDone.run();

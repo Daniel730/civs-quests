@@ -51,6 +51,9 @@ public class CivsJobsTest {
         batch.todo.add(new Next("casa", 3, 61, -4, 2));
         batch.lots.add("castelo");
         batch.oldRoads.add("path-vila-1");
+        batch.plotsOnly = true;
+        batch.inspections.addAll(List.of("vistoria-0", "vistoria-1"));
+        batch.looked = 1;
         CivsJobs.Trip castle = new CivsJobs.Trip("castelo", new ObraShape.Spot(1, 64, 2, 3),
                 new ObraShape.Spot(-5, 66, 7, 0), 7, null);
         castle.packed = true;
@@ -72,6 +75,9 @@ public class CivsJobsTest {
         assertEquals(batch.todo, plan.todo);
         assertEquals(List.of("castelo"), plan.lots);
         assertEquals(List.of("path-vila-1"), plan.oldRoads);
+        assertTrue(plan.plotsOnly);
+        assertEquals(batch.inspections, plan.inspections);
+        assertEquals(1, plan.looked);
         assertNull(plan.trips.get(0).to);
         assertEquals("north:3:2", plan.trips.get(0).gates);
         assertEquals(wall.oldPosts, plan.trips.get(0).oldPosts);
