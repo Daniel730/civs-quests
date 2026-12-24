@@ -79,6 +79,7 @@ public final class CivsDesigner {
     private final Map<UUID, CivsDraft> drafts = new HashMap<>();
     /** Blocks of the generated buildings by world. */
     private final Map<String, Map<Long, Material>> built = new HashMap<>();
+    private final Map<String, Set<Long>> rooms = new HashMap<>();
     private final Set<String> running = new HashSet<>();
     private YamlConfiguration config = new YamlConfiguration();
     private Map<String, CivsLook> looks = Map.of();
@@ -118,6 +119,7 @@ public final class CivsDesigner {
             return;
         }
         built.clear();
+        rooms.clear();
         for (Job job : List.copyOf(state.jobs.values())) {
             index(job);
             if (job.stage.equals(CivsJobs.WORK)) {
@@ -1030,10 +1032,12 @@ public final class CivsDesigner {
             }
         }
         obras.smallChanged(job.town, true);
-        if (job.autoPath && !"@poste".equalsIgnoreCase(job.type)) {
-            obras.connectPath(player, Bukkit.getWorld(job.world), job.town,
-                    entranceOf(job, null).at(), pathStyle(job));
-        }
+        planner.tidy(job, job.town, player, () -> {
+            if (job.autoPath && !"@poste".equalsIgnoreCase(job.type)) {
+                obras.connectPath(player, Bukkit.getWorld(job.world), job.town,
+                        entranceOf(job, null).at(), pathStyle(job));
+            }
+        });
     }
 
     static ObraPather.Style pathStyle(Job job) {
@@ -1175,10 +1179,12 @@ public final class CivsDesigner {
         if (another && town != null) {
             obras.smallChanged(town, true);
         }
-        if (job.autoPath && !"@poste".equalsIgnoreCase(job.type)) {
-            obras.connectPath(player, mark.getWorld(), town != null ? town : job.town,
-                    entranceOf(job, null).at(), pathStyle(job));
-        }
+        planner.tidy(job, town != null ? town : job.town, player, () -> {
+            if (job.autoPath && !"@poste".equalsIgnoreCase(job.type)) {
+                obras.connectPath(player, mark.getWorld(), town != null ? town : job.town,
+                        entranceOf(job, null).at(), pathStyle(job));
+            }
+        });
     }
 
     /** The new building answers for the ground and for the payment of the one it replaced. */
@@ -1440,6 +1446,7 @@ public final class CivsDesigner {
         List<Material> materials = ObraBuilder.states(model).stream().map(BlockData::getMaterial).toList();
         model.stages().get(0).stream().filter(e -> !materials.get(e.state()).isAir()).forEach(e ->
                 blocks.put(ObraBuilder.key(e.x(), e.y(), e.z()), materials.get(e.state())));
+        rooms.computeIfAbsent(job.world, k -> new HashSet<>()).addAll(ObraBuilder.rooms(model, 1));
         if (!running.contains(job.id) && !job.active()) {
             builder.forget(job.site);
         }
@@ -1450,7 +1457,13 @@ public final class CivsDesigner {
         Map<Long, Material> blocks = built.get(job.world);
         if (model != null && blocks != null) {
             model.stages().get(0).forEach(e -> blocks.remove(ObraBuilder.key(e.x(), e.y(), e.z())));
+            rooms.getOrDefault(job.world, new HashSet<>()).removeAll(ObraBuilder.rooms(model, 1));
         }
+    }
+
+    /** Whether a finished building has a room there, or the open space that belongs to it. */
+    boolean room(Block block) {
+        return enabled && rooms.getOrDefault(block.getWorld().getName(), Set.of()).contains(block.getBlockKey());
     }
 
     // ---- upgrade existing buildings -----------------------------------------

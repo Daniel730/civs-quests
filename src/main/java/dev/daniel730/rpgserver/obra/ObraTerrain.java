@@ -447,6 +447,11 @@ final class ObraTerrain {
         }
     }
 
+    /** Height over which that column is a floor in the air, or null. */
+    Integer lid(int x, int z) {
+        return lids.get(ObraTerraform.columnKey(x, z));
+    }
+
     /** Nothing but a gap is right under {@code y}, though the ground of the column is there or higher. */
     boolean gapUnder(int x, int z, int y) {
         int blocks = inside(x, z) ? crust[at(x, z)] : THICK;

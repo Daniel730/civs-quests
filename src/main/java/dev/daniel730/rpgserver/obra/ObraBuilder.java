@@ -155,6 +155,28 @@ final class ObraBuilder {
         return Block.getBlockKey(x, y, z);
     }
 
+    /** Block keys where the first {@code stages} of a building have air. */
+    static Set<Long> rooms(ObraModel model, int stages) {
+        Set<Long> out = new HashSet<>();
+        for (int i = 0; i < Math.min(stages, model.stages().size()); i++) {
+            for (ObraModel.Entry e : model.stages().get(i)) {
+                if (model.palette().get(e.state()).equals("minecraft:air")) {
+                    out.add(key(e.x(), e.y(), e.z()));
+                } else {
+                    out.remove(key(e.x(), e.y(), e.z()));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Whether the ground would come up inside of a building that stands there. */
+    private boolean buries(Block block, BlockData data) {
+        ObraService obras = plugin.getObraService();
+        return obras != null && data.getMaterial().isSolid() && ObraItems.natural(data.getMaterial())
+                && obras.room(block);
+    }
+
     static List<BlockData> states(ObraModel model) {
         return model.palette().stream().map(Bukkit::createBlockData).toList();
     }
@@ -184,7 +206,7 @@ final class ObraBuilder {
             if (!backup.isFile()) {
                 saveBackup(backup, world, entries);
             }
-            placeCounting(world, entries, states(model), perTick, evacuation, allowed, changed -> {
+            placeCounting(world, entries, states(model), perTick, evacuation, allowed, Set.of(), changed -> {
                 release.run();
                 whenDone.accept(changed);
             });
@@ -206,7 +228,7 @@ final class ObraBuilder {
         withChunks(world, entries, release -> {
             List<ItemStack> drops = ObraTerraform.collectExcavatedDrops(world, model.blocks(), filledDirt,
                     this::replaceable);
-            place(world, entries, states(model), perTick, evacuation, this::replaceable, () -> {
+            placeCounting(world, entries, states(model), perTick, evacuation, this::replaceable, Set.of(), n -> {
                 release.run();
                 onDrops.accept(drops);
                 whenDone.run();
@@ -233,8 +255,9 @@ final class ObraBuilder {
             if (!backup.isFile()) { // present when a restart interrupted this same stage
                 saveBackup(backup, world, entries);
             }
-            place(world, entries, states(model), perTick, evacuation,
-                    block -> ours.contains(block.getBlockKey()) || allowed.test(block), () -> {
+            placeCounting(world, entries, states(model), perTick, evacuation,
+                    block -> ours.contains(block.getBlockKey()) || allowed.test(block),
+                    obra.endsWith(CivsMover.LEVELLED) ? Set.of() : null, n -> {
                         release.run();
                         whenDone.run();
                     });
@@ -323,9 +346,9 @@ final class ObraBuilder {
             } catch (IOException e) {
                 plugin.getLogger().warning("Caminho " + road + ": " + e.getMessage());
             }
-            place(world, entries, states(before), perTick, null, block -> allowed.test(block)
+            placeCounting(world, entries, states(before), perTick, null, block -> allowed.test(block)
                     || ObraGrid.name(block.getType().getKey().getKey()).equals(paved.get(new Pos(block.getX(),
-                    block.getY(), block.getZ()))), () -> {
+                    block.getY(), block.getZ()))), Set.of(), n -> {
                         release.run();
                         dropBackup(road, 0);
                         whenDone.run();
@@ -359,8 +382,9 @@ final class ObraBuilder {
         model.stages().get(stage).forEach(e -> expected.put(key(e.x(), e.y(), e.z()),
                 built.get(e.state()).getMaterial()));
         List<ObraModel.Entry> entries = before.stages().get(0).reversed();
-        withChunks(world, entries, release -> place(world, entries, states(before), perTick, evacuation,
-                block -> block.getType() == expected.get(block.getBlockKey()) || replaceable(block), () -> {
+        Set<Long> own = rooms(new ObraModel(model.palette(), List.of(model.stages().get(stage))), 1);
+        withChunks(world, entries, release -> placeCounting(world, entries, states(before), perTick, evacuation,
+                block -> block.getType() == expected.get(block.getBlockKey()) || replaceable(block), own, n -> {
                     release.run();
                     if (!backup.delete()) {
                         plugin.getLogger().warning("Não foi possível apagar " + backup);
@@ -368,6 +392,24 @@ final class ObraBuilder {
                     whenDone.run();
                 }));
         return true;
+    }
+
+    /** Puts back everything that was there before {@code site}, wherever {@code allowed} still holds. */
+    void putBack(String site, World world, int perTick, Predicate<Block> allowed, Runnable whenDone)
+            throws IOException {
+        ObraModel before = before(site, 0);
+        dropInstance(site);
+        if (before == null) {
+            whenDone.run();
+            return;
+        }
+        List<ObraModel.Entry> entries = before.stages().get(0).reversed();
+        withChunks(world, entries, release -> placeCounting(world, entries, states(before), perTick, null, allowed,
+                Set.of(), n -> {
+                    release.run();
+                    dropBackup(site, 0);
+                    whenDone.run();
+                }));
     }
 
     /** What stood there before the stage, with the building's own blocks in the palette it has now. */
@@ -458,11 +500,16 @@ final class ObraBuilder {
     /** {@code evacuation} is null when nobody can be in the way, because only the material changes. */
     private void place(World world, List<ObraModel.Entry> entries, List<BlockData> states, int perTick,
                        Location evacuation, Predicate<Block> allowed, Runnable whenDone) {
-        placeCounting(world, entries, states, perTick, evacuation, allowed, ignored -> whenDone.run());
+        placeCounting(world, entries, states, perTick, evacuation, allowed, null, ignored -> whenDone.run());
     }
 
+    /**
+     * {@code ownRooms}: null for a building, which knows what goes into it. Otherwise it is ground, which stays out of
+     * the rooms of every building but the one that leaves these.
+     */
     private void placeCounting(World world, List<ObraModel.Entry> entries, List<BlockData> states, int perTick,
-                               Location evacuation, Predicate<Block> allowed, Consumer<Integer> whenDone) {
+                               Location evacuation, Predicate<Block> allowed, Set<Long> ownRooms,
+                               Consumer<Integer> whenDone) {
         List<Block> water = new ArrayList<>();
         List<Block> placedChests = new ArrayList<>();
         int[] next = {0};
@@ -474,7 +521,8 @@ final class ObraBuilder {
                 ObraModel.Entry e = entries.get(next[0]++);
                 Block block = world.getBlockAt(e.x(), e.y(), e.z());
                 BlockData data = states.get(e.state());
-                if (block.getBlockData().equals(data) || !allowed.test(block)) {
+                if (block.getBlockData().equals(data) || !allowed.test(block)
+                        || ownRooms != null && !ownRooms.contains(block.getBlockKey()) && buries(block, data)) {
                     continue;
                 }
                 if (evacuation != null && data.getMaterial().isSolid()) {

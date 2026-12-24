@@ -210,9 +210,11 @@ final class CivsJobs {
         static final String TERRAFORMING = "terraplanar";
         static final String MOVING = "mudar";
         static final String RAISING = "remontar";
+        static final String INSPECTING = "vistoria";
         static final String PAVING = "caminhos";
         /** The same the other way round. */
         static final String UNDOING = "desfazer";
+        static final String BURYING = "desfazer-vistoria";
         static final String LOWERING = "desfazer-desmontar";
         static final String RETURNING = "desfazer-mudar";
         static final String UNTERRAFORMING = "desfazer-terraplanar";
@@ -235,8 +237,12 @@ final class CivsJobs {
         final List<String> lots = new ArrayList<>();
         final List<String> oldRoads = new ArrayList<>();
         final List<String> newRoads = new ArrayList<>();
+        /** What the inspections dug away, oldest first. */
+        final List<String> inspections = new ArrayList<>();
         /** The buildings stay; only the roads are drawn again. */
         boolean roadsOnly;
+        /** Blocks dug away by the first inspection, to tell at the end; a restart forgets it. */
+        int dug;
 
         Batch(String id, String town, UUID player, long when) {
             this.id = id;
@@ -296,6 +302,7 @@ final class CivsJobs {
                 batch.lots.addAll(s.getStringList("lots"));
                 batch.oldRoads.addAll(s.getStringList("old-roads"));
                 batch.newRoads.addAll(s.getStringList("new-roads"));
+                batch.inspections.addAll(s.getStringList("inspections"));
                 batch.roadsOnly = s.getBoolean("roads-only");
                 batches.put(id, batch);
             }
@@ -406,6 +413,7 @@ final class CivsJobs {
             s.set("lots", List.copyOf(batch.lots));
             s.set("old-roads", List.copyOf(batch.oldRoads));
             s.set("new-roads", List.copyOf(batch.newRoads));
+            s.set("inspections", batch.inspections.isEmpty() ? null : List.copyOf(batch.inspections));
             s.set("roads-only", batch.roadsOnly ? true : null);
         }
         List<Map<String, Object>> all = new ArrayList<>();

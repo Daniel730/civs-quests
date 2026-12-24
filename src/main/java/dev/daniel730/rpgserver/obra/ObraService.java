@@ -92,6 +92,7 @@ public final class ObraService {
     private final Map<String, List<Runnable>> measuring = new HashMap<>();
     private final Set<UUID> previewing = new HashSet<>();
     private final Map<Long, Material> builtBlocks = new HashMap<>();
+    private final Set<Long> rooms = new HashSet<>();
 
     public ObraService(RpgServerPlugin plugin, ObraPlacement placement) {
         this.plugin = plugin;
@@ -1782,6 +1783,12 @@ public final class ObraService {
         }
     }
 
+    /** The inside of a building that stands, where no hill may come back. */
+    boolean room(Block b) {
+        return enabled() && b.getWorld().equals(world()) && rooms.contains(b.getBlockKey())
+                || designer != null && designer.room(b);
+    }
+
     /** No building stands there. */
     boolean free(Block b) {
         return built(b) == null && (designer == null || designer.built(b) == null);
@@ -1998,6 +2005,25 @@ public final class ObraService {
         return raw == null ? null : raw.painted(s -> paint(work.palette, s));
     }
 
+    /** The great works of a town as an inspection sees them: their walls follow the ground, so nobody digs around. */
+    List<ObraInspect.Building> standing(String town) {
+        List<ObraInspect.Building> out = new ArrayList<>();
+        for (Work work : state.works(town)) {
+            ObraDefinition obra = obra(work.id);
+            try {
+                ObraModel model = obra == null || work.done == 0 ? null : standing(work, obra);
+                if (model != null) {
+                    int stages = Math.min(work.done, model.stages().size());
+                    out.add(ObraInspect.building(obra.name(), new ObraModel(model.palette(),
+                            model.stages().subList(0, stages)), work.y, false, false));
+                }
+            } catch (IOException e) {
+                plugin.getLogger().warning("Obra " + work.key() + ": " + e.getMessage());
+            }
+        }
+        return out;
+    }
+
     private ObraModel unpainted(Work work, ObraDefinition obra) throws IOException {
         return obra.fixedTown() != null ? builder.model(obra.model()) : builder.instance(work.key());
     }
@@ -2021,6 +2047,7 @@ public final class ObraService {
 
     void indexBuiltBlocks() {
         builtBlocks.clear();
+        rooms.clear();
         for (Work work : state.all()) {
             ObraDefinition obra = obra(work.id);
             if (obra == null || work.done == 0) {
@@ -2030,6 +2057,9 @@ public final class ObraService {
                 ObraModel model = standing(work, obra);
                 for (int i = 0; model != null && i < Math.min(work.done, model.stages().size()); i++) {
                     index(model, i);
+                }
+                if (model != null) {
+                    rooms.addAll(ObraBuilder.rooms(model, work.done));
                 }
             } catch (IOException e) {
                 plugin.getLogger().warning("Obra " + work.key() + ": " + e.getMessage());
