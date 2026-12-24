@@ -86,4 +86,16 @@ public class ObraNatureTest {
         assertTrue(ObraNature.model(land, Map.of(ObraTerraform.columnKey(1, 0), 74),
                 (x, y, z) -> y == 73 ? Material.OAK_PLANKS : block(x, y)).blocks().isEmpty());
     }
+
+    @Test
+    public void wearDoesNotBuildTallArtificialMounds() {
+        Map<Long, Integer> heights = ObraNature.heights(cliff(), Set.of(), Set.of(), 0, 0, 25);
+        heights.forEach((col, y) -> {
+            int x = ObraTerraform.columnX(col);
+            if (x > 0) {
+                assertTrue("talus mound at x=" + x + " rose too high: " + y + " (base " + LOW + ")",
+                        y <= LOW + 3);
+            }
+        });
+    }
 }

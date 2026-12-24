@@ -159,4 +159,31 @@ public class ObraPlotsTest {
         Set<Integer> low = Set.of(60, 61, 62, 70, 71); // too low for a house
         assertNull(ObraTerrain.hall(y -> y < 60 || low.contains(y), 40, 100));
     }
+
+    @Test
+    public void plotsDoNotCarveDeepMountainShaftsOrTouchHeldSpawn() {
+        ObraTerrain land = town();
+        // Steep cliff starting at z = 6 rising 20 blocks above the street
+        for (int x = -HALF; x <= HALF; x++) {
+            for (int z = 6; z <= HALF; z++) {
+                int y = Math.min(84, 64 + (z - 5) * 3);
+                land.set(x, z, y, y, false);
+            }
+        }
+        ObraShape.Rect spawn = new ObraShape.Rect(-5, -5, 5, 5);
+        land.hold(spawn);
+        ObraPlots.Plan plan = plan(land, List.of());
+        for (Terrace t : plan.plots()) {
+            for (int x = t.area().minX(); x <= t.area().maxX(); x++) {
+                for (int z = t.area().minZ(); z <= t.area().maxZ(); z++) {
+                    int cut = land.surface(x, z) - t.targetY();
+                    assertTrue("plot must not carve deep cliff shaft (" + cut + " blocks) at " + t, cut <= 5);
+                }
+            }
+        }
+        plan.model().blocks().keySet().forEach(p ->
+                assertFalse("plot model must not modify held spawn column at " + p,
+                        p.x() >= spawn.minX() && p.x() <= spawn.maxX()
+                                && p.z() >= spawn.minZ() && p.z() <= spawn.maxZ()));
+    }
 }

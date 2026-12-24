@@ -33,16 +33,16 @@ final class ObraPlots {
     private static final int TALL = 20;
     static final int BANK = 3;                 // columns around a plot where the ground leans to it
     private static final int ALLEY = 2;        // columns between a plot and anything else
-    private static final int CUT = 13;
+    private static final int CUT = 5;
     /** Where the hill is higher than that, it is dug into and its top stays. */
     private static final int HALL = 13;
     private static final int ROOF = 5;
     private static final int DUG = 8;          // what a column of such a hall counts for
-    private static final int FILL = 5;
+    private static final int FILL = 3;
     private static final int STREET = 40;      // columns of a road that is not just a patch of gravel
     private static final int CLIMB = 8;        // a street to a plot does not go up or down more than this
     private static final int WALK = 70;        // no further from the streets than this
-    private static final double DEAREST = 13;
+    private static final double DEAREST = 6.0;
     private static final int TREE = 12;
 
     record Plan(List<Terrace> plots, ObraModel model) {
@@ -373,19 +373,39 @@ final class ObraPlots {
         boolean dug = false;
         int cut = 0;
         int fill = 0;
+        int levelCols = 0;
+        int playerDisturbed = 0;
+        int playerFlat = 0;
         for (int x = a.minX(); x <= a.maxX(); x++) {
             for (int z = a.minZ(); z <= a.maxZ(); z++) {
                 int now = land.surface(x, z);
+                int base = land.baseline(x, z);
                 Integer lid = land.lid(x, z);
                 covered += lid != null ? 1 : 0;
-                if (walks.steps[(x - land.x0) * land.size + z - land.z0] == 0 || land.water(x, z) || y - now > FILL || now - y > CUT && !inside(land, x, z, y)
+                if (walks.steps[(x - land.x0) * land.size + z - land.z0] == 0 || land.water(x, z)
+                        || y - now > FILL || now - y > CUT
+                        || y - base > FILL || base - y > CUT
                         || lid != null && lid - y < HEADROOM) {
                     return DEAREST;
+                }
+                if (Math.abs(now - y) <= 2) {
+                    levelCols++;
+                }
+                if (land.playerEdited(x, z)) {
+                    if (Math.abs(now - y) > 1) {
+                        playerDisturbed++;
+                    } else {
+                        playerFlat++;
+                    }
                 }
                 dug |= now - y > CUT;
                 cut += now - y > CUT ? DUG : Math.max(0, now - y);
                 fill += Math.max(0, y - now);
             }
+        }
+        int totalCols = (a.maxX() - a.minX() + 1) * (a.maxZ() - a.minZ() + 1);
+        if (levelCols * 5 < totalCols * 2 || playerDisturbed * 4 > totalCols) { // respect natural level and player terrain
+            return DEAREST;
         }
         for (int x = a.minX() - BANK - 1; !hung && x <= a.maxX() + BANK + 1; x++) { // nobody's walls lose their footing
             for (int z = a.minZ() - BANK - 1; z <= a.maxZ() + BANK + 1; z++) {
@@ -406,7 +426,8 @@ final class ObraPlots {
             return DEAREST;
         }
         double columns = (a.maxX() - a.minX() + 1) * (a.maxZ() - a.minZ() + 1);
-        return cut / columns * 1.2 + fill / columns * 2.5;
+        return cut / columns * 1.2 + fill / columns * 2.5
+                + (playerDisturbed * 1.5 - playerFlat * 0.25) / columns;
     }
 
     /** There is enough rock over the column to dig a hall into the hill. */
@@ -434,17 +455,18 @@ final class ObraPlots {
             for (int x = a.minX() - BANK; x <= a.maxX() + BANK; x++) {
                 for (int z = a.minZ() - BANK; z <= a.maxZ() + BANK; z++) {
                     int off = Math.max(Math.max(a.minX() - x, x - a.maxX()), Math.max(a.minZ() - z, z - a.maxZ()));
-                    if (off <= 0 || !land.inside(x, z) || land.taken(x, z) || land.road(x, z) || land.water(x, z)
+                    if (off <= 0 || !land.inside(x, z) || land.taken(x, z) || land.heldIn(new Rect(x, z, x, z))
+                            || land.playerEdited(x, z) || land.road(x, z) || land.water(x, z)
                             || land.lid(x, z) != null) {
                         continue;
                     }
                     int now = land.surface(x, z);
                     int rough = (int) (3 * ObraNature.noise(x, z, 3, 6));
-                    int high = t.targetY() + 3 * off - 2 + rough;
+                    int high = t.targetY() + off + (rough > 0 ? 1 : 0);
                     int low = t.targetY() - off - (rough > 1 ? 1 : 0);
                     if (now > high && now - t.targetY() <= CUT + BANK) {
                         dig(blocks, x, z, now, high, now - high > 2 ? rock(x, high, z) : "grass_block");
-                    } else if (now < low && low - now <= FILL + 1) {
+                    } else if (now < low && low - now <= 2) {
                         fill(blocks, x, z, land.floor(x, z), low, "grass_block");
                     }
                 }

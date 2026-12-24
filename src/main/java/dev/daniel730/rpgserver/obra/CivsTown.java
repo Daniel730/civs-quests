@@ -435,6 +435,7 @@ final class CivsTown {
             Set<Long> decks = terrain.lowerDecks();
             Set<Long> floors = Set.copyOf(decks);
             List<ObraStairs.Stairs> flights = stairs(world, terrain);
+            applyTerrainLayers(name, terrain, flights);
             Map<String, Found> found = found(player, town, world, terrain);
             Map<Job, ObraPlanner.Piece> pieces = pieces(player, town, world, terrain, found);
             List<ObraModel> roadBefores = new ArrayList<>();
@@ -1362,12 +1363,16 @@ final class CivsTown {
             }
             ObraTerrain under = terrain.under();
             List<ObraStairs.Stairs> flights = stairs(world, terrain);
+            applyTerrainLayers(name, terrain, flights);
+            obras.terrainHistory().applyTo(name, under);
+            flights.forEach(s -> s.blocks().forEach(p -> under.setPlayerEdited(p.x(), p.z(), true)));
             List<ObraMasterPlan.Terrace> all = obras.districts(name, ObraMasterPlan.DistrictKind.LOTE);
             List<ObraMasterPlan.Terrace> waiting = waiting(world, name, terrain, under);
             List<ObraNeeds.Need> needs = needs(player, world, name);
             ObraTerrain now = under.copy();
             ObraNeeds.Kept kept = ObraNeeds.keep(needs, open(waiting, now));
             Map<Rect, Integer> keep = new LinkedHashMap<>(); // and how high it is
+            keep.put(around(new Point(cx, cz), ObraMasterPlan.SPAWN_RESERVE + 1), town.center().getBlockY());
             obras.lots(name).forEach(l -> keep.put(l.rect().grow(1), l.at().y()));
             all.forEach(t -> keep.put(t.area().grow(1), t.targetY() + 1));
             for (Job job : state.jobs.values()) {
@@ -1640,6 +1645,34 @@ final class CivsTown {
         });
     }
 
+    private void applyTerrainLayers(String town, ObraTerrain terrain, List<ObraStairs.Stairs> flights) {
+        if (town == null || town.isBlank()) {
+            return;
+        }
+        String slug = town.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "_");
+        List<ObraModel> chronological = new ArrayList<>();
+        for (String prefix : List.of("terrace-" + slug + "-", ObraService.roadPrefix(town))) {
+            for (String site : builder.saved(prefix)) {
+                try {
+                    ObraModel before = builder.before(site, 0);
+                    if (before != null) {
+                        chronological.add(before);
+                    }
+                } catch (IOException e) {
+                    plugin.getLogger().warning("Histórico de " + site + ": " + e.getMessage());
+                }
+            }
+        }
+        Map<Long, Integer> reconstructed = ObraTerrainHistory.reconstructBefore(chronological);
+        ObraTerrainHistory history = obras.terrainHistory();
+        history.seedBaseline(town, terrain, reconstructed);
+        history.applyTo(town, terrain);
+        if (flights != null) {
+            flights.forEach(s -> s.blocks().forEach(p -> terrain.setPlayerEdited(p.x(), p.z(), true)));
+        }
+        history.save(town);
+    }
+
     private static void spare(ObraTerrain terrain, List<ObraStairs.Stairs> stairs) {
         stairs.forEach(s -> s.blocks().forEach(p -> terrain.take(p.x(), p.z(), p.x(), p.z())));
     }
@@ -1656,7 +1689,7 @@ final class CivsTown {
                 refit.take(batch, false, () -> stage(batch, Batch.TERRAFORMING));
             }
             case Batch.TERRAFORMING -> terraformTerraces(batch, world);
-            case Batch.MOVING -> next(batch, new ArrayList<>(), batch.todo.size());
+            case Batch.MOVING -> next(batch, new ArrayList<>(), new HashSet<>(), batch.todo.size());
             case Batch.RAISING -> {
                 clear(batch, world);
                 if (!batch.trips.isEmpty()) {
@@ -1853,13 +1886,19 @@ final class CivsTown {
             Set<Long> protectedNpcCols = new HashSet<>();
             TownSnapshot town = obras.town(batch.town);
             if (town != null) {
-                for (ObraService.NpcPoi poi : obras.townNpcPois(batch.town, world,
-                        town.center().getBlockX(), town.center().getBlockZ(), town.radius())) {
+                int tcx = town.center().getBlockX();
+                int tcz = town.center().getBlockZ();
+                for (int dx = -ObraMasterPlan.SPAWN_RESERVE; dx <= ObraMasterPlan.SPAWN_RESERVE; dx++) {
+                    for (int dz = -ObraMasterPlan.SPAWN_RESERVE; dz <= ObraMasterPlan.SPAWN_RESERVE; dz++) {
+                        protectedNpcCols.add(ObraTerraform.columnKey(tcx + dx, tcz + dz));
+                    }
+                }
+                for (ObraService.NpcPoi poi : obras.townNpcPois(batch.town, world, tcx, tcz, town.radius())) {
                     if (poi.plaza() && poi.at() != null) {
                         int nx = poi.at().getBlockX();
                         int nz = poi.at().getBlockZ();
-                        for (int dx = -2; dx <= 2; dx++) {
-                            for (int dz = -2; dz <= 2; dz++) {
+                        for (int dx = -3; dx <= 3; dx++) {
+                            for (int dz = -3; dz <= 3; dz++) {
                                 protectedNpcCols.add(ObraTerraform.columnKey(nx + dx, nz + dz));
                             }
                         }
@@ -1908,7 +1947,11 @@ final class CivsTown {
         }
     }
 
-    private void next(Batch batch, List<String> stayed, int total) {
+    static void dropFollowingSteps(List<Next> todo, String jobId) {
+        todo.removeIf(n -> n.job().equals(jobId));
+    }
+
+    private void next(Batch batch, List<String> stayed, Set<String> moved, int total) {
         if (batch.todo.isEmpty()) {
             if (!stayed.isEmpty()) {
                 tell(batch, "§eFicaram onde estavam: §f" + String.join("§7; §f", stayed) + "§e.");
@@ -1919,16 +1962,21 @@ final class CivsTown {
         Next next = batch.todo.get(0);
         Job job = state.jobs.get(next.job());
         Consumer<String> then = why -> {
+            batch.todo.remove(next);
             if (why != null) {
                 stayed.add(job.name + " §7(" + why + ")");
+                if (!moved.contains(job.id)) {
+                    dropFollowingSteps(batch.todo, next.job());
+                }
+            } else {
+                moved.add(job.id);
             }
-            batch.todo.remove(next);
             designer.save();
-            next(batch, stayed, total);
+            next(batch, stayed, moved, total);
         };
         if (job == null || job.x == next.x() && job.z == next.z()) { // gone, or it got there before a restart
             batch.todo.remove(next);
-            next(batch, stayed, total);
+            next(batch, stayed, moved, total);
             return;
         }
         Player player = Bukkit.getPlayer(batch.player);
@@ -1963,6 +2011,9 @@ final class CivsTown {
             terrain.lowerDecks(); // the streets run under an upper floor
             spare(terrain, stairs);
             spare(under, stairs);
+            applyTerrainLayers(batch.town, terrain, stairs);
+            obras.terrainHistory().applyTo(batch.town, under);
+            stairs.forEach(s -> s.blocks().forEach(p -> under.setPlayerEdited(p.x(), p.z(), true)));
             takeBelow(world, batch.town, under);
             ObraPlots.clearPatches(under);
             if (batch.plotsOnly) {
@@ -2075,7 +2126,15 @@ final class CivsTown {
                     ObraModel roads = all || batch.plotsOnly ? toPlots(terrain, under, plots, roots, main,
                             town.radius() * 3, lamps) : main;
                     Set<Long> fixed = new HashSet<>(npcFixed);
+                    fixed.addAll(columns(around(new Point(cx, cz), ObraMasterPlan.SPAWN_RESERVE)));
                     fixed.addAll(yards);
+                    for (int x = terrain.x0; x < terrain.x0 + terrain.size; x++) {
+                        for (int z = terrain.z0; z < terrain.z0 + terrain.size; z++) {
+                            if (terrain.playerEdited(x, z)) {
+                                fixed.add(ObraTerraform.columnKey(x, z));
+                            }
+                        }
+                    }
                     roads.blocks().keySet().forEach(p -> fixed.add(ObraTerraform.columnKey(p.x(), p.z())));
                     Map<Pos, String> lifted = batch.plotsOnly ? new HashMap<>() : ObraPaving.blocks(old, fixed, all);
                     lifted.keySet().removeIf(p -> !zone.has(p.x(), p.z()));
@@ -2375,7 +2434,7 @@ final class CivsTown {
 
     /** Where to work after a batch: only around what the batch touched, or the whole town for walls/districts. */
     private Zone zone(Batch batch, TownSnapshot town, boolean roads) {
-        if (!batch.plannedDistricts.isEmpty() || batch.trips.stream().anyMatch(t -> t.gates != null)) {
+        if ((batch.terraceSite != null && !batch.plotsOnly) || batch.trips.stream().anyMatch(t -> t.gates != null)) {
             return new Zone(null, town.center().getBlockX(), town.center().getBlockZ(), town.radius());
         }
         Set<Long> out = new HashSet<>();
@@ -2469,6 +2528,7 @@ final class CivsTown {
                 return;
             }
             spare(terrain, stairs);
+            applyTerrainLayers(batch.town, terrain, stairs);
             Map<Pos, String> blocks = new LinkedHashMap<>();
             try {
                 ObraInspect.Ground ground = ground(world, terrain, Set.of());
@@ -2498,7 +2558,7 @@ final class CivsTown {
             return;
         }
         TownSnapshot town = obras.town(batch.town);
-        boolean fullTown = batch.roadsOnly || !batch.plannedDistricts.isEmpty() || !batch.oldRoads.isEmpty()
+        boolean fullTown = batch.roadsOnly || (batch.terraceSite != null && !batch.plotsOnly) || !batch.oldRoads.isEmpty()
                 || state.moves.stream().filter(m -> batch.id.equals(m.batch)).map(m -> m.job).distinct().count() > 1
                 || batch.trips.stream().anyMatch(t -> t.gates != null);
         Zone sweepZone = town == null || !fullTown ? (town == null ? null : zone(batch, town, true))
@@ -2587,6 +2647,7 @@ final class CivsTown {
             }
             terrain.lowerDecks();
             spare(terrain, stairs);
+            applyTerrainLayers(batch.town, terrain, stairs);
             List<ObraInspect.Building> buildings = buildings(world, batch.town, cx, cz,
                     zone.columns() == null ? r : r + AROUND);
             Set<Pos> places = new HashSet<>();
@@ -2646,7 +2707,7 @@ final class CivsTown {
 
     /** Ground that nobody built on; under a building, on a road and in water there is nothing to smooth. */
     private static Integer bare(ObraTerrain terrain, ObraInspect.Ground ground, int x, int z) {
-        if (!terrain.inside(x, z) || terrain.taken(x, z) || terrain.water(x, z)) {
+        if (!terrain.inside(x, z) || terrain.taken(x, z) || terrain.water(x, z) || terrain.playerEdited(x, z)) {
             return null;
         }
         int y = terrain.surface(x, z);
