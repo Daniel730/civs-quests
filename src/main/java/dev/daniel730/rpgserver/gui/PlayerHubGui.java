@@ -412,6 +412,9 @@ public final class PlayerHubGui {
             placeCivsMenuAction(holder, content, 40, Material.MAP, "<aqua><bold>Minhas Plantas (/plantas)</bold></aqua>",
                     "<gray>Guarda suas plantas sem ocupar o inventário.</gray>", "blueprints");
         }
+        placeCommandAction(holder, content, 41, Material.POPPY,
+                "<light_purple><bold>Amigos (/amigos)</bold></light_purple>",
+                "<gray>Amizade com os moradores, passeios e aventuras.</gray>", "amigos");
         placeCommandAction(holder, content, 42, Material.SCAFFOLDING,
                 "<green><bold>Reorganizar Vila</bold></green>",
                 "<gray>Move construções e abre espaço para grandes obras.</gray>", "obra reorganizar");

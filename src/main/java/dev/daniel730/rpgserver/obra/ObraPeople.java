@@ -3,6 +3,7 @@ package dev.daniel730.rpgserver.obra;
 import com.destroystokyo.paper.profile.ProfileProperty;
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.obra.ObraDefinition.Outfit;
+import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
@@ -77,6 +78,8 @@ final class ObraPeople {
     private final Map<String, LivingEntity> bodies = new HashMap<>();
     /** Whoever {@link ObraLife} is moving now, so they may be away from their place. */
     private final Set<String> free = new HashSet<>();
+    /** Whoever left with a player, so nobody stands at their post. */
+    private final Set<String> away = new HashSet<>();
     /** At the Christmas party everybody comes with a red cap. */
     private boolean caps;
 
@@ -112,6 +115,19 @@ final class ObraPeople {
         return body != null && body.isValid() ? body : null;
     }
 
+    /** Call {@link ObraService#ensureNpcs()} after this. */
+    void away(String tag, boolean on) {
+        if (on) {
+            away.add(tag);
+        } else {
+            away.remove(tag);
+        }
+    }
+
+    boolean away(String tag) {
+        return away.contains(tag);
+    }
+
     void free(String tag, boolean on) {
         if (on) {
             free.add(tag);
@@ -133,7 +149,7 @@ final class ObraPeople {
             }
             Person person = expected.get(tag);
             Integer look = entity.getPersistentDataContainer().get(lookKey, PersistentDataType.INTEGER);
-            if (person == null || look == null || look != person.look() || bodies.containsKey(tag)
+            if (person == null || away.contains(tag) || look == null || look != person.look() || bodies.containsKey(tag)
                     || !free.contains(tag) && person.at().distanceSquared(entity.getLocation()) > 0.3) {
                 entity.remove();
             } else {
@@ -141,7 +157,7 @@ final class ObraPeople {
             }
         }
         for (Person person : expected.values()) {
-            if (!bodies.containsKey(person.tag()) && loaded(person.at())) {
+            if (!away.contains(person.tag()) && !bodies.containsKey(person.tag()) && loaded(person.at())) {
                 bodies.put(person.tag(), person.outfit() != null ? figure(person)
                         : person.profession().equalsIgnoreCase(CAT) ? cat(person) : villager(person));
             }
@@ -151,6 +167,43 @@ final class ObraPeople {
     private static boolean loaded(Location at) {
         return at.getWorld().isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4)
                 && at.getChunk().isEntitiesLoaded();
+    }
+
+    /** The same person, to walk with a player: never saved, and without the mark of who is at a post. */
+    LivingEntity traveller(Person person, Location at) {
+        if (person.outfit() == null) {
+            return at.getWorld().spawn(at, Cat.class, c -> {
+                c.setAI(false);
+                c.setAdult();
+                c.setCatType(Cat.Type.ALL_BLACK);
+                c.setPersistent(false);
+                c.setInvulnerable(true);
+                c.setSilent(true);
+                c.setCollidable(false);
+                c.setGravity(false);
+                c.customName(Component.text("§6" + person.name()));
+                c.setCustomNameVisible(true);
+            });
+        }
+        Mannequin body = visitor(at, person.outfit().skin(), person.name(), person.job());
+        body.customName(Component.text("§6" + person.name()));
+        dress(body, person.outfit());
+        return body;
+    }
+
+    /** Only who has a player's shape, or a cat's, can walk along. */
+    static boolean travels(Person person) {
+        return person.outfit() != null || person.profession().equalsIgnoreCase(CAT);
+    }
+
+    /** The person's head, for a menu. */
+    ItemStack head(Person person) {
+        if (person.outfit() == null) {
+            return new ItemStack(travels(person) ? Material.STRING : Material.VILLAGER_SPAWN_EGG);
+        }
+        ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+        head.setData(DataComponentTypes.PROFILE, profile(person.outfit().skin()));
+        return head;
     }
 
     private Villager villager(Person person) {
@@ -183,14 +236,18 @@ final class ObraPeople {
             m.setImmovable(true);
             m.setProfile(profile(o.skin()));
             m.setDescription(Component.text("§7" + person.job()));
-            EntityEquipment worn = m.getEquipment();
-            worn.setHelmet(piece(caps ? CAP : o.head(), Material.LEATHER_HELMET));
-            worn.setChestplate(piece(o.body(), Material.LEATHER_CHESTPLATE));
-            worn.setLeggings(piece(o.legs(), Material.LEATHER_LEGGINGS));
-            worn.setBoots(piece(o.feet(), Material.LEATHER_BOOTS));
-            worn.setItemInMainHand(piece(o.hand(), Material.STICK));
+            dress(m, o);
             settle(m, person);
         });
+    }
+
+    private void dress(Mannequin body, Outfit o) {
+        EntityEquipment worn = body.getEquipment();
+        worn.setHelmet(piece(caps ? CAP : o.head(), Material.LEATHER_HELMET));
+        worn.setChestplate(piece(o.body(), Material.LEATHER_CHESTPLATE));
+        worn.setLeggings(piece(o.legs(), Material.LEATHER_LEGGINGS));
+        worn.setBoots(piece(o.feet(), Material.LEATHER_BOOTS));
+        worn.setItemInMainHand(piece(o.hand(), Material.STICK));
     }
 
     /** Somebody who is only here for a while: never saved, and not one of the people of a town. */

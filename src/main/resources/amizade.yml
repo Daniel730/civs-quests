@@ -1,0 +1,196 @@
+# Amizade com quem mora e trabalha nas vilas, quem segue os jogadores e as aventuras que eles pedem. Vem no jar;
+# uma cópia em plugins/RPGServer/amizade.yml vale no lugar desta (depois de mudar: /amigos recarregar).
+# Nos textos: {j} é o jogador, {adora} é uma das coisas que a pessoa adora, {coisa} e {quem} são os da aventura.
+enabled: true
+
+# Cada coração são 100 pontos, até 10. A amizade não diminui com o tempo. Conversa e presente contam uma vez por dia
+# com cada pessoa, e o passeio um ponto por minuto até o máximo do dia.
+pontos: {conversa: 10, adora: 50, gosta: 25, tanto-faz: 10, detesta: -15, passeio-maximo: 30, aventura: 120, historia: 200}
+
+# Corações que cada coisa pede. seguir: "vem comigo". lembranca: um mimo por semana. melhor: melhores amigos.
+coracoes: {seguir: 2, lembranca: 4, melhor: 10}
+
+# minutos: quanto tempo alguém fica longe do posto. golpe: teto do dano de quem luta (mais meio ponto por coração).
+# achado: minutos de caminhada entre as coisas que acha quem não luta. achados-maximo: em cada saída.
+companhia: {minutos: 40, golpe: 3, achado: 3, achados-maximo: 8}
+achados: ["SWEET_BERRIES:3", "APPLE:2", "FLINT:3", "STICK:6", "BROWN_MUSHROOM:2", "FEATHER:4", "STRING:3", "COAL:4",
+  "ARROW:6", "HONEYCOMB:2", "GOLD_NUGGET:5", "EMERALD:1"]
+
+# Aventuras: perto e longe são as distâncias em blocos (historia: até onde se procura o bioma de uma história).
+# As moedas aumentam com a distância; depois de por-dia aventuras pagas, as outras só dão amizade e experiência.
+aventura: {perto: 400, longe: 1100, historia: 2600, moedas: 60, moedas-por-100: 5, moedas-maximo: 160, por-dia: 3, xp: 60}
+
+# Mimo semanal, conforme a profissão.
+mimos:
+  cozinheiro: ["COOKED_BEEF:8", "BREAD:8"]
+  ajudante: ["COOKED_CHICKEN:10", "HONEY_BOTTLE:2"]
+  banquete: ["COOKED_SALMON:8", "CAKE:1"]
+  ferreiro: ["IRON_INGOT:10", "COAL:16"]
+  tesoureiro: ["GOLD_INGOT:6"]
+  vendedor: ["EMERALD:3", "LANTERN:4"]
+  comprador: ["EMERALD:3", "TORCH:32"]
+  mensageiro: ["ENDER_PEARL:2", "PAPER:12"]
+  treinador: ["GOLDEN_APPLE:1"]
+  veterano: ["ARROW:32", "GOLDEN_APPLE:1"]
+  arena: ["GOLDEN_APPLE:1"]
+  capitao: ["ARROW:48", "IRON_INGOT:6"]
+  conselheiro: ["EXPERIENCE_BOTTLE:6"]
+  historiador: ["EXPERIENCE_BOTTLE:6", "BOOK:3"]
+  lavrador: ["GOLDEN_CARROT:6", "BONE_MEAL:16"]
+  todos: ["EXPERIENCE_BOTTLE:4", "GOLDEN_CARROT:4"]
+
+todos:
+  gosta: [FLOWERS, CAKE, COOKIE, PUMPKIN_PIE, GOLDEN_APPLE, GOLDEN_CARROT, HONEY_BOTTLE, DIAMOND, EMERALD, GOLD_INGOT,
+    AMETHYST_SHARD, GLOW_BERRIES, SPYGLASS, PAINTING]
+  detesta: [ROTTEN_FLESH, POISONOUS_POTATO, SPIDER_EYE, DIRT, COBBLESTONE, GRAVEL, NETHERRACK, STICK, DEAD_BUSH]
+  # Por corações: a partir de 0, de 3, de 6 e de 9.
+  falas:
+    - ["Oi! Acho que ainda não conversamos direito.", "Você vem de longe? Tem cara de quem anda bastante.", "Seja bem-vindo por aqui, {j}."]
+    - ["{j}! Eu estava falando de você agora mesmo. Bem, claro.", "Se um dia me trouxer {adora}, eu fico te devendo.", "Lá fora está perigoso. Volte inteiro, está bem?"]
+    - ["A vila fica mais animada quando você aparece, {j}.", "Guardei uma cadeira para você. Senta aí.", "Sonhei que a gente achava um tesouro. Bora qualquer dia?"]
+    - ["{j}, você é da família. Nem precisa bater na porta.", "Já vi muito aventureiro passar. Amigo como você, nenhum.", "Para onde você for, eu vou."]
+  presente:
+    adora: ["{coisa}?! Eu ADORO isso! Como você sabia?", "Você lembrou! Obrigado, {j}!", "É o melhor presente que já ganhei!"]
+    gosta: ["Que gentileza! Obrigado.", "Para mim? Que bom gosto você tem."]
+    tanto-faz: ["Ah... obrigado. Vou achar um lugar para isso.", "É... diferente. Obrigado."]
+    detesta: ["Isso é... para mim? Tem certeza?", "Eu fiz alguma coisa para você?"]
+  segue: ["Já estava na hora de sair um pouco!", "Vamos! Você na frente.", "Pego minhas coisas e vou. Pronto, peguei!"]
+  acha: ["Olha o que eu achei!", "Isto estava caído ali atrás.", "Leva, pode ser útil."]
+  cansa: ["Daqui a pouco tenho de voltar.", "Está quase na hora de eu ir."]
+  tchau: ["Foi um ótimo passeio. Até mais!", "Vou andando. Se cuida, {j}!"]
+  melhor: "Eu queria que você ficasse com isto. Para lembrar de mim, onde você estiver."
+
+# adora: além do que todos gostam. falas: a primeira desde o começo, a segunda com 3 corações, a terceira com 6.
+gente:
+  Mestre de Obras: {adora: [BRICKS, PAPER], detesta: [TNT], falas: ["Prédio torto é igual fofoca: começa pequeno e cai em cima de alguém.", "Sabe o que segura uma vila? Não é pedra. É gente que volta.", "Um dia ponho o seu nome numa coluna. Bem grande."]}
+  Teuchi: {adora: [EGG, DRIED_KELP], falas: ["O segredo do caldo é paciência. E porco.", "Tinha um garoto loiro que comia dez tigelas. Você me lembra ele.", "Para você a tigela é sempre cheia. Não conta para a Ayame."]}
+  Ayame: {adora: [PINK_PETALS, SUGAR], falas: ["Meu pai cozinha, eu faço a conta fechar.", "Às vezes eu queria ver o que existe depois da muralha.", "Se eu abrir o meu próprio restaurante, você é o primeiro cliente."]}
+  Choji: {adora: [COOKED_PORKCHOP, BAKED_POTATO, COOKED_BEEF], detesta: [WHEAT_SEEDS], falas: ["Gordo não: robusto!", "O último pedaço é sagrado. Mas... pode ficar com metade.", "Quem divide a comida comigo é amigo até o fim."]}
+  Urahara: {adora: [GREEN_WOOL, ENDER_PEARL], falas: ["Eu? Só um lojista de chapéu, ora.", "Vendo quase tudo. O que não vendo é o mais interessante.", "Você faz as perguntas certas, {j}. Isso é raro e um pouco perigoso."]}
+  Tessai: {adora: [IRON_INGOT, LEATHER], falas: ["O gerente mandou sorrir. Isto é um sorriso.", "Bigode bem cuidado, loja bem cuidada.", "O senhor é cliente especial. Falei com o gerente e ele concordou."]}
+  Yoruichi: {adora: [COD, SALMON, MILK_BUCKET], detesta: [WATER_BUCKET], falas: ["Miau. ...O que foi? Nunca viu um gato falar?", "Corro mais rápido que você. Quer apostar?", "Gato não tem dono, tem amigo. Você passou no teste."]}
+  Mestre Kame: {adora: [TURTLE_SCUTE, SEA_PICKLE], falas: ["No meu tempo a gente entregava leite a pé. Montanha acima!", "O treino de verdade é viver bem. E tirar uma soneca.", "Já tive muitos discípulos. Você me dá orgulho, {j}."]}
+  Kuririn: {adora: [GOLDEN_CARROT, SLIME_BALL], falas: ["Careca não, raspado. Tem diferença!", "Eu sempre apanho primeiro. Alguém tem de fazer isso.", "Com você do lado, até que dá coragem."]}
+  Mr. Satan: {adora: [GOLD_INGOT, PAINTING, DIAMOND], falas: ["O campeão! O mito! Eu!", "Entre nós... eu tenho um pouquinho de medo de fantasma.", "Você sabe a verdade sobre mim e nunca contou. Isso é ser forte, {j}."]}
+  Sanji: {adora: [COD, TROPICAL_FISH, SEA_PICKLE], detesta: [POISONOUS_POTATO], falas: ["Com fome ninguém fica. Nem inimigo.", "Existe um mar com todos os peixes do mundo. Um dia eu cozinho lá.", "Pus o seu nome num prato. É picante e teimoso."]}
+  Zeff: {adora: [DRIED_KELP, COOKED_SALMON], falas: ["Mãos lavadas, pirralho?", "Já passei fome numa ilha. Depois disso, nenhum grão se perde.", "Não diga a ninguém, mas esse seu tempero está bom."]}
+  Brook: {adora: [BONE, MUSIC_DISC_CAT, MILK_BUCKET], falas: ["Yohoho! Meu coração bate por música! Se eu tivesse coração!", "Fiquei cinquenta anos sozinho no mar. Uma conversa vale ouro.", "Fiz uma canção para você. Dura três dias. Tem tempo?"]}
+  Lawrence: {adora: [WHEAT, SALMON, EMERALD], falas: ["Toda estrada tem um preço. O bom mercador sabe qual.", "Viajar sozinho é barato, mas custa caro.", "Se eu abrir a minha loja, metade do letreiro é seu."]}
+  Beedle: {adora: [BEEF, SLIME_BALL, HONEYCOMB], falas: ["Oooooh! Já viu um besouro raro por aí?", "Minha mochila pesa mais do que eu. Vale a pena!", "Para você eu até faço desconto. Oooooh, falei em voz alta!"]}
+  Holo: {adora: [APPLE, GOLDEN_APPLE], detesta: [WHEAT], falas: ["Uma maçã abre mais portas que uma chave.", "Séculos cuidando de trigo e ninguém agradeceu. Você agradece.", "O norte é frio e bonito. Um dia eu te mostro a minha terra."]}
+  Yamamoto: {adora: [BLAZE_POWDER, BAMBOO], falas: ["Postura.", "A chama que protege é a mesma que queima. Lembre-se disso.", "Hmpf. Se eu tivesse mil anos a menos, treinaria com você todos os dias."]}
+  Rukia: {adora: [SNOWBALL, RABBIT_FOOT], falas: ["Eu desenhei um coelho para te explicar. Não ria!", "Quem me ensinou a lutar me ensinou a ter amigos também.", "Seu idiota. Obrigada."]}
+  Kenpachi: {adora: [NETHERITE_SCRAP, BLAZE_ROD, IRON_SWORD], detesta: [FLOWERS], falas: ["Você é forte? Está com cara de que é.", "Mapa? Nunca li um. Sempre chego.", "Só luto sério com quem eu respeito. Fique atento."]}
+  Shikamaru: {adora: [WHITE_WOOL, TARGET], falas: ["As nuvens não precisam fazer nada. Que inveja.", "Já pensei em duzentas jogadas para esta conversa. Todas dão trabalho.", "Você também dá trabalho. Mas desse eu gosto."]}
+  Winry: {adora: [IRON_INGOT, REDSTONE, COPPER_INGOT], falas: ["Cheiro de óleo é o melhor perfume que existe.", "Quem parte sempre diz que volta logo. Volte mesmo, está bem?", "Fiz um ajuste no seu equipamento. Por conta da casa."]}
+  Nami: {adora: [GOLD_INGOT, MAP, ORANGE_TULIP], falas: ["Conselho é grátis. O segundo já custa.", "Eu vou desenhar o mapa do mundo inteiro. Falta só... o mundo inteiro.", "A sua dívida? Que dívida? Ah... amigo não paga juros."]}
+  Kenshin: {adora: [CHERRY_SAPLING, PINK_PETALS], detesta: [IRON_SWORD], falas: ["Oro? Este servo só estava lavando a roupa.", "Uma espada pode proteger sem ferir. Leva a vida toda para aprender.", "Este servo andou dez anos sem casa. Agora tem uma."]}
+  Haganezuka: {adora: [IRON_INGOT, COAL, SUGAR], falas: ["Espada quebrada? Não? Então pode falar.", "Trinta e sete anos batendo ferro, e ainda não fiz A espada.", "Você cuida bem do que eu faço. Quase choro. Quase!"]}
+  Kakuzu: {adora: [GOLD_INGOT, EMERALD, DIAMOND], detesta: [FLOWERS, CAKE], falas: ["Tempo é dinheiro. O meu é caro.", "Já contei este cofre oito vezes hoje.", "Os meus parceiros não duravam muito. Você dura. Bom investimento."]}
+  Capitão Levi: {adora: [WHITE_WOOL, PAPER], detesta: [DIRT, BONE_MEAL], falas: ["Limpe as botas.", "Lá fora ninguém sabe o resultado antes de escolher. Escolha sem se arrepender.", "Você voltou de novo. Bom. Continue assim."]}
+  Capitão Hitsugaya: {adora: [ICE, SNOWBALL, MELON_SLICE], falas: ["CAPITÃO Hitsugaya.", "Não gosto de calor. Nem de gente me chamando de baixinho.", "Pode dispensar o capitão. Só você."]}
+  Iruka: {adora: [BOOK, MUSHROOM_STEW], falas: ["Quem não conhece a história repete a prova.", "O aluno mais bagunceiro da turma virou o meu orgulho.", "Você também já é parte da história desta vila, {j}."]}
+  Dende: {adora: [WATER_BUCKET, GREEN_DYE], falas: ["No meu planeta só se bebe água. Eu adoro água!", "As esferas gostam de quem deseja pelos outros.", "Se você se machucar, venha a mim primeiro. Promete?"]}
+  Comandante Erwin: {adora: [MAP, SPYGLASS, LEATHER], falas: ["O que será que existe para lá daquela serra?", "Meu pai fez uma pergunta que ninguém respondeu. Eu ainda procuro.", "Se eu tivesse cem como você, o mundo já estaria no mapa."]}
+  Capitão Byakuya: {adora: [PINK_PETALS, CHERRY_LEAVES], detesta: [SUGAR, CAKE], falas: ["Fale baixo.", "As regras existem para que os fracos também possam dormir.", "Pode ficar. O silêncio com você não é desagradável."]}
+  Tanjiro: {adora: [CHARCOAL, SALMON], falas: ["Sou o mais velho de uma família de carvoeiros!", "Dá para sentir o cheiro da tristeza das pessoas. O seu melhorou.", "Se um dia precisar, grite. Eu ouço, ou cheiro!"]}
+  Nezuko: {adora: [BAMBOO, PINK_WOOL], falas: ["Hm-hm!", "Hmmm... hm! *aponta para a floresta*", "HMM! *faz um cafuné em você*"]}
+  Luffy: {adora: [COOKED_BEEF, COOKED_PORKCHOP, COOKED_MUTTON], detesta: [BEETROOT], falas: ["Você tem carne? Cheira a carne.", "Aventura boa é a que ninguém sabe onde acaba!", "Entra para o meu bando! Não aceito não!"]}
+  Zoro: {adora: [IRON_SWORD, GLASS_BOTTLE], falas: ["Vou treinar no norte. ...É para lá, não é?", "Ferida nas costas é vergonha de espadachim.", "Se você cair, eu te carrego. Só não me peça o caminho."]}
+  Saitama: {adora: [KELP, EGG, BEEF], falas: ["Hoje tinha promoção e eu esqueci. O pior dia da minha vida.", "Cem flexões, cem abdominais, dez quilômetros. Todo dia. É só isso.", "Conversar com você é mais divertido que lutar. Sério."]}
+  Gon: {adora: [COD, FISHING_ROD, TROPICAL_FISH], falas: ["Aprendi a pescar antes de aprender a ler!", "Meu pai deixou pistas pelo mundo. É como uma caça ao tesouro!", "Se eu achar o meu pai, quero que ele conheça você."]}
+  Killua: {adora: [COCOA_BEANS, COOKIE, SUGAR], falas: ["Tem chocolate aí? Só para saber.", "A minha família é... complicada. Melhor falar de doces.", "Eu nunca tive amigos antes. É bom."]}
+  Anya: {adora: [BEETROOT_SEEDS, WHEAT_SEEDS, COCOA_BEANS], detesta: [CARROT], falas: ["Anya gosta de aventura. Waku waku!", "Anya sabe um segredo, mas Anya não conta. É sobre você!", "Papa, Mama, Bond e {j}. Família da Anya!"]}
+  Frieren: {adora: [BOOK, ENCHANTED_BOOK, CORNFLOWER], falas: ["Hã? Já é de tarde?", "Conheci um herói que parava em toda vila para ajudar. Eu achava perda de tempo.", "Dez anos é pouco. Quero conhecer você melhor do que isso."]}
+  Senku: {adora: [REDSTONE, COPPER_INGOT, GUNPOWDER, GLASS_BOTTLE], falas: ["Magia é ciência que alguém teve preguiça de explicar.", "Me dê areia, fogo e tempo, e eu te dou um mundo.", "Amizade não tem fórmula. Já tentei. Dez bilhões de vezes."]}
+  Kiki: {adora: [FEATHER, MILK_BUCKET], falas: ["O Jiji disse oi! Você não ouviu?", "Teve um dia em que eu não consegui mais voar. Passou.", "Lá de cima a sua casa parece um brinquedo!"]}
+  L: {adora: [CAKE, SUGAR, SWEET_BERRIES], falas: ["Sento assim porque penso 40% melhor.", "A chance de você ser suspeito caiu para 3%.", "Você é o meu primeiro amigo. Não estou calculando nada."]}
+  Samwise: {adora: [POTATO, RABBIT_STEW], falas: ["Uma boa terra, e um bom amigo para comer o que ela dá.", "O senhor Frodo e eu fomos muito longe. Não me arrependo.", "Não posso carregar por você, mas posso carregar você!"]}
+  Sasha: {adora: [BAKED_POTATO, COOKED_BEEF, BREAD], falas: ["Isso na sua mochila é pão?", "Cresci caçando na floresta. O silêncio também tem cheiro.", "Metade da minha batata é sua. METADE. Ninguém nunca ganhou metade."]}
+  Thorfinn: {adora: [WHEAT_SEEDS, WHEAT], detesta: [IRON_SWORD], falas: ["Já arranquei muita coisa deste mundo. Agora eu planto.", "Existe uma terra para lá do mar, quente e rica. Sem guerra.", "Um guerreiro de verdade não precisa de espada. Você entende."]}
+  Professora Sprout: {adora: [SPORE_BLOSSOM, MOSS_BLOCK, GLOW_BERRIES], falas: ["Cuidado com essa, ela morde. Aquela também.", "Toda planta tem o seu tempo. Os alunos também.", "Dez pontos para você! Não sei para qual casa, mas dez pontos!"]}
+  Linus: {adora: [SWEET_BERRIES, COD, BROWN_MUSHROOM], falas: ["Não tenho muito, e não me falta nada.", "As pessoas têm pena de mim. Mas quem dorme debaixo das estrelas sou eu.", "Você nunca me tratou diferente. Isso eu não esqueço."]}
+  Vó Pinako: {adora: [COAL, HONEY_BOTTLE], falas: ["Come alguma coisa, criança.", "Já fui a Pantera de Resembool. Pergunte por aí!", "A porta daqui não tem tranca para você."]}
+
+# Biomas de cada tipo de lugar.
+biomas:
+  floresta: {nome: "uma floresta", lista: [forest, birch_forest, old_growth_birch_forest, dark_forest]}
+  flores: {nome: "um campo florido", lista: [flower_forest, meadow, sunflower_plains]}
+  cerejeiras: {nome: "um bosque de cerejeiras", lista: [cherry_grove]}
+  neve: {nome: "terras geladas", lista: [snowy_plains, ice_spikes, snowy_taiga, grove, snowy_slopes, frozen_peaks, jagged_peaks]}
+  montanha: {nome: "o alto da serra", lista: [windswept_hills, windswept_forest, stony_peaks, jagged_peaks, frozen_peaks, snowy_slopes, meadow, grove]}
+  taiga: {nome: "uma mata de pinheiros", lista: [taiga, snowy_taiga, old_growth_pine_taiga, old_growth_spruce_taiga]}
+  deserto: {nome: "um deserto", lista: [desert, badlands, eroded_badlands, wooded_badlands]}
+  selva: {nome: "uma selva", lista: [jungle, sparse_jungle, bamboo_jungle]}
+  pantano: {nome: "um pântano", lista: [swamp, mangrove_swamp]}
+  praia: {nome: "uma praia", lista: [beach, snowy_beach, stony_shore]}
+  savana: {nome: "uma savana", lista: [savanna, savanna_plateau, windswept_savanna]}
+  campo: {nome: "um campo aberto", lista: [plains, sunflower_plains, meadow, savanna, snowy_plains]}
+
+# tipo: perdido (achar uma coisa e trazer), covil (derrotar um bando), resgate (trazer alguém de volta),
+#       passeio (levar a própria pessoa até o lugar) ou carta (entregar a alguém de outra vila).
+# item é só a figura do que se perdeu. chefe: nome de quem manda no bando. Sem bioma, serve qualquer lugar.
+aventuras:
+  - {tipo: perdido, titulo: "O mapa do avô", coisa: "o mapa do meu avô", item: MAP, texto: "Perdi {coisa} numa viagem. Acho que caiu longe da estrada. Se passar por lá...", fim: "O mapa! Está até com a mancha de café dele. Obrigado, {j}."}
+  - {tipo: perdido, titulo: "Mochila esquecida", coisa: "a minha mochila", item: BUNDLE, texto: "Fugi tão rápido dos monstros que larguei {coisa} para trás. Você busca para mim?", fim: "Está tudo aqui dentro! Até o sanduíche. Melhor não abrir o sanduíche."}
+  - {tipo: perdido, titulo: "Uma carta que não chegou", coisa: "o saco do correio", item: WRITABLE_BOOK, bioma: floresta, texto: "O carteiro sumiu com medo dos bichos e deixou {coisa} na floresta. Tem uma carta para mim lá.", fim: "É da minha família! Eles estão bem. Você não imagina o que isto vale."}
+  - {tipo: perdido, titulo: "Brilho no gelo", coisa: "um cristal que não derrete", item: AMETHYST_SHARD, bioma: neve, texto: "Dizem que nas terras geladas existe {coisa}. Sempre quis ver um de perto.", fim: "É lindo... e gelado! Ai! Lindo!"}
+  - {tipo: perdido, titulo: "Relíquia da areia", coisa: "uma relíquia antiga", item: DECORATED_POT, bioma: deserto, texto: "O vento do deserto descobriu {coisa}. Antes que os saqueadores levem, traga para a vila!", fim: "Tem mil anos e nem um arranhão. Vai para o melhor lugar da casa."}
+  - {tipo: covil, titulo: "Barulho à noite", chefe: "Chefe do bando", texto: "Um bando montou acampamento longe daqui e assalta quem viaja. Alguém tem de acabar com isso.", fim: "A estrada está segura outra vez. A vila inteira te deve uma."}
+  - {tipo: covil, titulo: "Os lobos da estrada", chefe: "Capitão renegado", bioma: campo, texto: "Os mercadores não passam mais pelos campos por causa de uns bandidos. Mostre a eles quem manda.", fim: "Já ouvi a notícia: fugiram os que sobraram. E não sobrou nenhum!"}
+  - {tipo: covil, titulo: "Sombra no pântano", chefe: "Rei do lodo", bioma: pantano, texto: "Tem alguma coisa juntando monstros no pântano. Ninguém volta de lá para contar.", fim: "Você voltou! E cheirando a pântano. Valeu a pena, juro."}
+  - {tipo: resgate, titulo: "Quem não voltou", quem: "Tomé", skin: kai, texto: "O {quem} saiu para explorar e não voltou. Por favor, traga ele para casa.", fim: "{quem}! Seu cabeça-dura! Obrigado, {j}, de coração."}
+  - {tipo: resgate, titulo: "A botânica perdida", quem: "Íris", skin: sunny, bioma: floresta, texto: "A {quem} foi colher ervas na floresta e está cercada. Você consegue chegar até ela?", fim: "Ela está bem! E ainda trouxe as ervas. Que mulher."}
+  - {tipo: resgate, titulo: "Cartógrafo em apuros", quem: "Duarte", skin: efe, bioma: montanha, texto: "O {quem} subiu a serra para desenhar um mapa e ficou preso com os monstros à volta.", fim: "Ele disse que o mapa agora tem um lugar com o seu nome!"}
+  - {tipo: carta, titulo: "Carta para longe", texto: "Escrevi para {quem}, em {vila}. É longe e o correio não vai lá. Você leva?", fim: "Uma carta? Para mim? Ninguém me escreve há séculos! Diga que respondo logo."}
+  - {tipo: passeio, titulo: "Campo de flores", bioma: flores, texto: "Nunca vi um campo todo florido. Me leva até um?", fim: "Olha quanta cor... Vou lembrar disto quando for inverno."}
+  - {tipo: passeio, titulo: "Ouvir o mar", bioma: praia, texto: "Queria ouvir o mar uma vez. Só um pouquinho. Vamos?", fim: "É maior do que eu pensava. Fica um pouco comigo, sem falar nada."}
+  - {tipo: passeio, titulo: "O alto da serra", bioma: montanha, texto: "Dizem que lá do alto dá para ver tudo. Sobe comigo?", fim: "Dá para ver a vila! Ou será que é uma pedra? Não importa."}
+
+# Histórias de cada um, por ordem. coracoes: quantos são precisos. Cada uma só se vive uma vez. da: um extra.
+historias:
+  Holo:
+    - {coracoes: 2, tipo: perdido, titulo: "O saquinho de trigo", coisa: "um saquinho de trigo", item: WHEAT, bioma: campo, texto: "Quando eu era deusa, deixavam {coisa} no campo para mim. Traga-me um, por capricho de loba.", fim: "O cheiro é o mesmo... Séculos, e o cheiro é o mesmo."}
+    - {coracoes: 5, tipo: passeio, titulo: "O caminho de Yoitsu", bioma: neve, texto: "A minha terra fica no norte, onde tudo é branco. Já não sei o caminho. Vem procurar comigo?", fim: "Não é Yoitsu. Mas a neve cai igualzinho. Com você do lado, serve.", da: ["GOLDEN_APPLE:2"]}
+  Frieren:
+    - {coracoes: 2, tipo: perdido, titulo: "Um feitiço inútil", coisa: "um grimório velho", item: ENCHANTED_BOOK, texto: "Ouvi falar de {coisa} que ensina a tirar ferrugem de estátua. Preciso dele. É sério.", fim: "É mesmo inútil. Perfeito para a minha coleção."}
+    - {coracoes: 5, tipo: passeio, titulo: "As flores do herói", bioma: flores, texto: "Um amigo meu falava de flores azuis da terra dele. Demorei demais a ir ver. Desta vez não quero ir sozinha.", fim: "Himmel... eu finalmente entendi por que você parava em cada vila.", da: ["EXPERIENCE_BOTTLE:12"]}
+  Gon:
+    - {coracoes: 2, tipo: perdido, titulo: "Pista do Ging", coisa: "uma caixa com uma pista", item: BARREL, bioma: floresta, texto: "O meu pai deixou {coisa} escondida! Ele adora dificultar. Me ajuda?", fim: "É só um bilhete: 'mais devagar, garoto'. É a cara dele!"}
+    - {coracoes: 5, tipo: passeio, titulo: "O rei do lago", bioma: praia, texto: "O Ging pescava num mar cheio de monstros. Quero ver um mar assim com um amigo!", fim: "Quando eu achar o meu pai, vou contar que vim aqui com você!", da: ["FISHING_ROD:1", "NAUTILUS_SHELL:2"]}
+  Luffy:
+    - {coracoes: 2, tipo: covil, titulo: "Eles roubaram a carne", chefe: "Ladrão de carne", texto: "Uns caras levaram a MINHA CARNE! Vamos lá bater neles! Vai na frente que eu estou com fome!", fim: "Boa! Cadê a carne? ...Comeram?! COMERAM?!"}
+    - {coracoes: 5, tipo: passeio, titulo: "O chapéu e o mar", bioma: praia, texto: "Faz tempo que eu não vejo o mar. Um pirata sem mar é só um cara com fome. Bora!", fim: "Aaaah! É ISSO! Você vai ser do meu bando, {j}. Já decidi.", da: ["GOLDEN_APPLE:2"]}
+  Zoro:
+    - {coracoes: 2, tipo: resgate, titulo: "Zoro se perdeu (de novo)", quem: "Tatsuo", skin: ari, texto: "Fui treinar com o {quem} e ele sumiu. Não fui eu que me perdi, foi ele. Traga ele de volta.", fim: "Viu? Ele é que não sabia o caminho."}
+    - {coracoes: 5, tipo: covil, titulo: "Santoryu", chefe: "Espadachim sem nome", bioma: montanha, texto: "Tem um espadachim na serra que ninguém venceu. Eu ia, mas a serra muda de lugar. Vá você e me conte.", fim: "Venceu? Hah! Então o próximo sou eu contra você.", da: ["DIAMOND:2"]}
+  Rukia:
+    - {coracoes: 2, tipo: perdido, titulo: "Chappy, o coelho", coisa: "o meu coelho Chappy", item: RABBIT_FOOT, bioma: neve, texto: "Perdi {coisa} numa missão na neve. Não é brinquedo, é... equipamento! Não ria!", fim: "Chappy! ...Digo: equipamento recuperado. Bom trabalho."}
+    - {coracoes: 5, tipo: passeio, titulo: "Primeira neve", bioma: neve, texto: "Quem me criou me levou uma vez para ver a neve. Queria voltar, com alguém em quem confio.", fim: "A mais bela de todas as espadas é branca como isto. Obrigada por vir.", da: ["DIAMOND:2"]}
+  Kenshin:
+    - {coracoes: 2, tipo: covil, titulo: "Sem matar ninguém", chefe: "Ex-samurai", texto: "Há homens sem mestre assaltando viajantes. Este servo prometeu não lutar mais por raiva. Você iria?", fim: "Oro... foi rápido. A estrada agradece, e este servo também."}
+    - {coracoes: 5, tipo: passeio, titulo: "Pétalas ao vento", bioma: cerejeiras, texto: "Há uma pessoa de quem este servo se lembra quando as cerejeiras florescem. Pode acompanhá-lo?", fim: "Ela cheirava a ameixeira branca. ...Vamos para casa.", da: ["CHERRY_SAPLING:8", "GOLDEN_APPLE:1"]}
+  Killua:
+    - {coracoes: 2, tipo: perdido, titulo: "O estoque secreto", coisa: "uma caixa de chocorobôs", item: COOKIE, bioma: selva, texto: "Escondi {coisa} na selva e agora está cheio de monstros lá. Divido com você. Um pouco.", fim: "Contei. Está faltando um. ...Brincadeira! Toma dois."}
+  Anya:
+    - {coracoes: 2, tipo: perdido, titulo: "Missão superespiã", coisa: "os documentos ultrassecretos", item: PAPER, texto: "Anya é espiã. Anya precisa {coisa}! São desenhos da Anya, mas são ultrassecretos!", fim: "Missão completa! Anya dá uma estrela Stella para você!"}
+    - {coracoes: 5, tipo: passeio, titulo: "Excursão da Anya", bioma: flores, texto: "Papa está trabalhando. Mama está trabalhando. Leva a Anya para passear? WAKU WAKU!", fim: "O melhor dia da vida da Anya! ...Anya está com sono. Colo.", da: ["CAKE:1", "EMERALD:4"]}
+  Nami:
+    - {coracoes: 2, tipo: perdido, titulo: "O mapa roubado", coisa: "um mapa marítimo", item: MAP, bioma: praia, texto: "Uns piratas de meia-tigela têm {coisa} que é MEU. Recupere e eu perdoo a sua dívida. Você tem uma, sim.", fim: "Este pedaço do mundo já está desenhado. Falta o resto!"}
+    - {coracoes: 5, tipo: passeio, titulo: "Vento de tangerina", bioma: campo, texto: "A minha mãe plantava tangerinas num campo aberto. Hoje eu queria um campo assim. Sem falar de dinheiro.", fim: "Obrigada, {j}. E não, este passeio eu não vou cobrar.", da: ["GOLD_INGOT:8"]}
+  Comandante Erwin:
+    - {coracoes: 2, tipo: resgate, titulo: "Ninguém fica para trás", quem: "Recruta Marlo", skin: guarda, texto: "Perdemos contato com o {quem} além das muralhas. A Tropa de Exploração não abandona os seus.", fim: "Descansar, {quem}. E você, {j}: a humanidade avançou hoje por sua causa."}
+    - {coracoes: 5, tipo: passeio, titulo: "O que há depois da serra", bioma: montanha, texto: "Desde criança eu pergunto o que há do outro lado. Hoje não quero mandar ninguém. Quero ir ver.", fim: "...Mais mundo. É claro. Pai, você tinha razão.", da: ["SPYGLASS:1", "DIAMOND:2"]}
+  Capitão Levi:
+    - {coracoes: 3, tipo: covil, titulo: "Limpeza pesada", chefe: "Porco imundo", bioma: floresta, texto: "Tem lixo na floresta. Do tipo que anda. Vá limpar.", fim: "Nada mal. Agora limpe as botas."}
+  Samwise:
+    - {coracoes: 2, tipo: perdido, titulo: "O sal do Condado", coisa: "a minha caixinha de sal", item: SUGAR, texto: "Deixei {coisa} pelo caminho. Veio do Condado! Nunca se sabe quando vai aparecer um coelho.", fim: "Agora sim dá para fazer um ensopado decente!"}
+    - {coracoes: 5, tipo: passeio, titulo: "O passo mais longe", bioma: montanha, texto: "Uma vez parei num campo e disse: 'mais um passo e nunca estive tão longe de casa'. Quero dizer isso outra vez.", fim: "Mais um passo... pronto. Nunca estive tão longe de casa. E não tenho medo nenhum.", da: ["GOLDEN_CARROT:12"]}
+  Kiki:
+    - {coracoes: 2, tipo: perdido, titulo: "Entrega caída", coisa: "um embrulho com laço", item: BUNDLE, bioma: floresta, texto: "Um corvo me assustou e deixei cair {coisa} no meio da floresta! O cliente vai me matar!", fim: "Nem amassou! Você salvou o meu negócio!"}
+  Thorfinn:
+    - {coracoes: 3, tipo: passeio, titulo: "Vinland", bioma: campo, texto: "Falam de uma terra boa, sem correntes e sem guerra. Eu queria escolher o lugar com um amigo.", fim: "A terra aqui é boa. Dá trigo. Aqui daria para recomeçar.", da: ["WHEAT_SEEDS:32", "EMERALD:4"]}
+  Winry:
+    - {coracoes: 2, tipo: perdido, titulo: "A chave inglesa", coisa: "a minha chave inglesa boa", item: TRIPWIRE_HOOK, texto: "Joguei {coisa} num cliente que quebrou tudo outra vez... e ele saiu correndo com ela na cabeça. Acha para mim?", fim: "Está inteira! O cliente também, espero."}
+  Brook:
+    - {coracoes: 3, tipo: passeio, titulo: "Um amigo numa baía", bioma: praia, texto: "Deixei um amigo à espera numa baía, há muito tempo. Queria cantar para ele do outro lado do mar.", fim: "Yohoho... Laboon, você ouviu? Meus olhos se encheram de lágrimas! E eu nem tenho olhos!", da: ["MUSIC_DISC_CHIRP:1"]}

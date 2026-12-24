@@ -44,13 +44,8 @@ final class LifeGround implements LifePath.Ground {
                 || Tag.TRAPDOORS.isTagged(type) || Tag.PRESSURE_PLATES.isTagged(type)) {
             return LifePath.WALL;
         }
-        switch (type) {
-            case COBWEB, POWDER_SNOW, SWEET_BERRY_BUSH, WITHER_ROSE, CACTUS, MAGMA_BLOCK, TRIPWIRE, NETHER_PORTAL,
-                    END_PORTAL -> {
-                return LifePath.WALL;
-            }
-            default -> {
-            }
+        if (!safe(type)) {
+            return LifePath.WALL;
         }
         if (type.isOccluding()) {
             return 1;
@@ -60,6 +55,15 @@ final class LifeGround implements LifePath.Ground {
             top = Math.max(top, box.getMaxY());
         }
         return top;
+    }
+
+    /** Neither hurts nor holds nor takes away whoever goes through it. */
+    static boolean safe(Material type) {
+        return switch (type) {
+            case COBWEB, POWDER_SNOW, SWEET_BERRY_BUSH, WITHER_ROSE, CACTUS, MAGMA_BLOCK, TRIPWIRE, NETHER_PORTAL,
+                    END_PORTAL -> false;
+            default -> !Tag.FIRE.isTagged(type) && !Tag.CAMPFIRES.isTagged(type);
+        };
     }
 
     /** What people open on their way. */

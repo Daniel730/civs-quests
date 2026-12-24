@@ -328,6 +328,10 @@ public final class RpgServerPlugin extends JavaPlugin {
             getCommand("obra").setExecutor(obraListener);
             getCommand("obra").setTabCompleter(obraListener);
         }
+        if (getCommand("amigos") != null) {
+            getCommand("amigos").setExecutor(obraService.friends());
+            getCommand("amigos").setTabCompleter(obraService.friends());
+        }
         obraService.start();
         civsDesigner.start();
         worldLifeStore = new WorldLifeStore(this);

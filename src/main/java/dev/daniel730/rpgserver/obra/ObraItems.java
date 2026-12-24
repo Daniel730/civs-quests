@@ -92,6 +92,13 @@ final class ObraItems {
         return taken;
     }
 
+    /** "BREAD:8", or null when there is no such item. */
+    static ItemStack stack(String thing) {
+        String[] parts = thing.split(":");
+        Material m = Material.matchMaterial(parts[0]);
+        return m == null || !m.isItem() ? null : new ItemStack(m, parts.length > 1 ? Integer.parseInt(parts[1]) : 1);
+    }
+
     /** What does not fit lands at the player's feet. */
     static void give(Player player, ItemStack stack) {
         player.getInventory().addItem(stack).values().forEach(left ->

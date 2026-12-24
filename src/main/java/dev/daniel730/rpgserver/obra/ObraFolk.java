@@ -85,9 +85,10 @@ final class ObraFolk {
     }
 
     /** Menu with the person's face and what they say at the top. */
-    private static Holder open(Person person, int size, Material face) {
+    private Holder open(Player player, Person person, int size, Material face) {
         Holder holder = create(person.name() + " • " + person.job(), size);
         holder.getInventory().setItem(4, item(face, "§6" + person.name(), List.of("§f\"" + person.says() + "\"")));
+        service.friends().door(player, person, holder, 8);
         return holder;
     }
 
@@ -161,7 +162,7 @@ final class ObraFolk {
     /** Building blocks for coins; more of them as the town finishes buildings. */
     private void openShop(Player player, Person person) {
         List<ConfigurationSection> shop = list("shop");
-        Holder holder = open(person, 45, Material.BARREL);
+        Holder holder = open(player, person, 45, Material.BARREL);
         int built = service.finishedCount(person.town());
         int slot = 9;
         for (ConfigurationSection s : shop) {
@@ -194,7 +195,7 @@ final class ObraFolk {
 
     /** Three things the town wants today, each one paid once to every player. */
     private void openOrders(Player player, Person person) {
-        Holder holder = open(person, 27, Material.CHEST);
+        Holder holder = open(player, person, 27, Material.CHEST);
         List<ConfigurationSection> orders = ObraDaily.picks(list("orders"), 3, "pedidos" + person.town());
         for (int i = 0; i < orders.size(); i++) {
             ConfigurationSection order = orders.get(i);
@@ -260,7 +261,7 @@ final class ObraFolk {
     // ---- kitchen ------------------------------------------------------------
 
     private void openKitchen(Player player, Person person) {
-        Holder holder = open(person, 27, Material.CAMPFIRE);
+        Holder holder = open(player, person, 27, Material.CAMPFIRE);
         int slot = 0;
         for (ConfigurationSection s : list("menu." + person.place()).stream().limit(THREE.length).toList()) {
             int price = s.getInt("price", 1);
@@ -288,7 +289,7 @@ final class ObraFolk {
 
     /** Harvest for dishes, a few times a day. */
     private void openSwaps(Player player, Person person) {
-        Holder holder = open(person, 27, Material.WHEAT);
+        Holder holder = open(player, person, 27, Material.WHEAT);
         String key = "troca:" + person.town();
         int left = section("swaps").getInt("per-day", 3) - daily.count(player, key);
         int slot = 10;
@@ -331,7 +332,7 @@ final class ObraFolk {
     private void openFeast(Player player, Person person) {
         ConfigurationSection c = section("feast");
         Book book = service.book(person.town());
-        Holder holder = open(person, 27, Material.CAKE);
+        Holder holder = open(player, person, 27, Material.CAKE);
         List<String> lore = new ArrayList<>(List.of("§7Todos de " + person.town() + " ganham:"));
         String effects = String.join(",", c.getStringList("effects"));
         lore.addAll(effectLines(effects));
@@ -382,7 +383,7 @@ final class ObraFolk {
     // ---- training -----------------------------------------------------------
 
     private void openTraining(Player player, Person person) {
-        Holder holder = open(person, 27, Material.TURTLE_HELMET);
+        Holder holder = open(player, person, 27, Material.TURTLE_HELMET);
         int slot = 0;
         for (ConfigurationSection s : list("training").stream().limit(THREE.length).toList()) {
             Material icon = Material.matchMaterial(s.getString("icon", "IRON_SWORD"));
@@ -406,7 +407,7 @@ final class ObraFolk {
     }
 
     private void openArena(Player player, Person person) {
-        Holder holder = open(person, 27, Material.IRON_SWORD);
+        Holder holder = open(player, person, 27, Material.IRON_SWORD);
         boolean paid = daily.did(player, ObraArena.PRIZE);
         ConfigurationSection prize = section("arena.prize");
         ConfigurationSection event = section("arena." + person.place());
@@ -437,7 +438,7 @@ final class ObraFolk {
 
     /** Repairs damaged gear for coins. */
     private void openSmith(Player player, Person person) {
-        Holder holder = open(person, 54, Material.ANVIL);
+        Holder holder = open(player, person, 54, Material.ANVIL);
         double rate = section("smith").getDouble("coins-per-point", 0.08);
         ItemStack[] all = player.getInventory().getContents();
         int slot = 9;
@@ -520,7 +521,7 @@ final class ObraFolk {
     }
 
     private void openTreasury(Player player, Person person) {
-        Holder holder = open(person, 27, Material.GOLD_BLOCK);
+        Holder holder = open(player, person, 27, Material.GOLD_BLOCK);
         double bank = plugin.getCivsHook().townBank(service.town(person.town()).center());
         boolean paid = ObraDaily.today().equals(service.book(person.town()).days.get("tesouro"));
         holder.getInventory().setItem(11, item(Material.CHEST, "§eBanco da vila: " + (int) bank + " moedas",
@@ -557,7 +558,7 @@ final class ObraFolk {
 
     /** Looking at the captain's list is enough to join the day's hunts. */
     private void openHunts(Player player, Person person) {
-        Holder holder = open(person, 27, Material.IRON_SWORD);
+        Holder holder = open(player, person, 27, Material.IRON_SWORD);
         List<ConfigurationSection> hunts = hunts(person.town());
         Map<String, Integer> today = daily.read(player);
         for (int i = 0; i < hunts.size(); i++) {
@@ -607,7 +608,7 @@ final class ObraFolk {
 
     /** Goals of the town with a prize for its bank, and who helped the most. */
     private void openHistory(Player player, Person person) {
-        Holder holder = open(person, 45, Material.WRITTEN_BOOK);
+        Holder holder = open(player, person, 45, Material.WRITTEN_BOOK);
         Book book = service.book(person.town());
         int slot = 9;
         for (ConfigurationSection a : list("achievements").stream().limit(18).toList()) {
@@ -650,7 +651,7 @@ final class ObraFolk {
 
     /** One small request a day from whoever lives there. */
     private void openFavour(Player player, Person person) {
-        Holder holder = open(person, 27, Material.OAK_DOOR);
+        Holder holder = open(player, person, 27, Material.OAK_DOOR);
         for (ConfigurationSection f : ObraDaily.picks(list("favours"), 1, person.place())) {
             errand(player, person, holder, 13, f, "favor:" + person.place(), "favores", person.name() + " agradece",
                     () -> openFavour(player, person));

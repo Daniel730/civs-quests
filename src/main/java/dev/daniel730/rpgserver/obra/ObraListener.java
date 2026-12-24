@@ -71,6 +71,7 @@ public final class ObraListener implements Listener, TabExecutor {
         this.service = service;
         this.designer = designer;
         this.menu = new ObraMenu(service, designer);
+        service.worksMenu(menu::openList);
     }
 
     // ---- menus and npcs -----------------------------------------------------
@@ -83,8 +84,8 @@ public final class ObraListener implements Listener, TabExecutor {
         event.setCancelled(true);
         Person person = service.people().person(event.getRightClicked());
         if (service.enabled() && event.getHand() == EquipmentSlot.HAND && person != null
-                && !service.folk().talk(event.getPlayer(), person)) {
-            menu.openList(event.getPlayer(), person.town());
+                && !service.friends().click(event.getPlayer(), person)) {
+            service.serve(event.getPlayer(), person);
         }
     }
 
