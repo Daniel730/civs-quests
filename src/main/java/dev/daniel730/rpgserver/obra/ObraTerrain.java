@@ -26,6 +26,8 @@ final class ObraTerrain {
     private static final int CAVE_REACH = 12;  // how far up or down a cave floor may be
     private static final int CLEARANCE = 24;   // houses this close over a cave keep the ground under them
     private static final int RAIL = 3;         // blocks of a fence, one on the other
+    static final int THICK = 8;                // ground this deep holds anything
+    private static final int THIN = 3;         // ground no thicker than this, with a gap under it, is somebody's floor
     private static final int WALL = 6;         // solid rock stands this much higher than the cave floor
 
     final int x0;
@@ -38,6 +40,9 @@ final class ObraTerrain {
     private final boolean[] paved;  // a floor in the open, such as a road made by hand
     private final boolean[] rail;   // taken, but only by a railing that a road may open
     private final boolean[] overhead;
+    private final byte[] crust;     // blocks of ground from the floor down to the first gap, up to THICK
+    /** Buildings may go on an upper floor, over what stands under it. */
+    private boolean tiered;
     private int[] takenSum;
     private final List<ObraShape.Rect> held = new ArrayList<>();
 
@@ -52,6 +57,8 @@ final class ObraTerrain {
         this.paved = new boolean[size * size];
         this.rail = new boolean[size * size];
         this.overhead = new boolean[size * size];
+        this.crust = new byte[size * size];
+        Arrays.fill(crust, (byte) THICK);
     }
 
     /** Reads the world without blocking the server and hands the result over on the main thread. */
@@ -114,6 +121,7 @@ final class ObraTerrain {
                     return ObraPather.step(m) && steps.contains(ObraBuilder.key(x, h, z)) ? Material.AIR : m;
                 }, bottom, highest, ring);
                 set(x, z, seen.floor, seen.surface, seen.built);
+                setCrust(x, z, crust(h -> h > bottom && chunk.getBlockType(column, h, row).isSolid(), seen.floor));
                 paved[at(x, z)] = seen.paved;
                 setRail(x, z, seen.rail);
                 setRoad(x, z, !seen.built && seen.floor > bottom && isRoadBlock(chunk.getBlockType(i, seen.floor, j)));
@@ -384,11 +392,64 @@ final class ObraTerrain {
         takenSum = null;
     }
 
+    /** Same for something that reaches up to {@code top}, which an upper floor over it leaves free, see {@link #tiered}. */
+    void take(int minX, int minZ, int maxX, int maxZ, int top) {
+        if (!tiered) {
+            take(minX, minZ, maxX, maxZ);
+            return;
+        }
+        for (int x = Math.max(minX, x0); x <= Math.min(maxX, x0 + size - 1); x++) {
+            for (int z = Math.max(minZ, z0); z <= Math.min(maxZ, z0 + size - 1); z++) {
+                if (floor[at(x, z)] <= top) {
+                    take(x, z, x, z);
+                }
+            }
+        }
+    }
+
+    /** From now on what stands under a floor does not take the ground over it. */
+    ObraTerrain tiered() {
+        tiered = true;
+        return this;
+    }
+
+    static int crust(java.util.function.IntPredicate solid, int floor) {
+        int blocks = 0;
+        while (blocks < THICK && solid.test(floor - blocks)) {
+            blocks++;
+        }
+        return blocks;
+    }
+
+    void setCrust(int x, int z, int blocks) {
+        if (inside(x, z)) {
+            crust[at(x, z)] = (byte) blocks;
+        }
+    }
+
+    /** Nothing but a gap is right under {@code y}, though the ground of the column is there or higher. */
+    boolean gapUnder(int x, int z, int y) {
+        int blocks = inside(x, z) ? crust[at(x, z)] : THICK;
+        return blocks < THICK && y - 1 <= floor(x, z) - blocks;
+    }
+
+    /** A good part of the rectangle is a floor in the air that somebody made, such as the upper floor of a town. */
+    boolean deck(ObraShape.Rect r) {
+        int thin = 0;
+        for (int x = r.minX(); x <= r.maxX(); x++) {
+            for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                thin += inside(x, z) && crust[at(x, z)] <= THIN ? 1 : 0;
+            }
+        }
+        return thin * 4 >= (r.maxX() - r.minX() + 1) * (r.maxZ() - r.minZ() + 1);
+    }
+
     /** Reads a column again, as {@code column} says it will be. */
     void reread(int x, int z, IntFunction<Material> column, int bottom, int highest, Material ring) {
         if (inside(x, z)) {
             Seen seen = look(column, bottom, highest, ring);
             set(x, z, seen.floor, seen.surface, seen.built);
+            setCrust(x, z, crust(h -> h > bottom && column.apply(h).isSolid(), seen.floor));
             paved[at(x, z)] = seen.paved;
             setRail(x, z, seen.rail);
             takenSum = null;
@@ -469,6 +530,8 @@ final class ObraTerrain {
         System.arraycopy(paved, 0, copy.paved, 0, paved.length);
         System.arraycopy(rail, 0, copy.rail, 0, rail.length);
         System.arraycopy(overhead, 0, copy.overhead, 0, overhead.length);
+        System.arraycopy(crust, 0, copy.crust, 0, crust.length);
+        copy.tiered = tiered;
         copy.held.addAll(held);
         return copy;
     }

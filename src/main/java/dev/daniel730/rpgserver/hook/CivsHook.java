@@ -433,7 +433,7 @@ public final class CivsHook {
         return isEnabled() ? withCivs(() -> ConfigManager.getInstance().getTownRingMat(), null) : null;
     }
 
-    /** Ground covered by every Civs region of the world, as {minX, minZ, maxX, maxZ}. */
+    /** Ground covered by every Civs region of the world, as {minX, minZ, maxX, maxZ, maxY, middleY}. */
     public List<int[]> regionRects(org.bukkit.World world) {
         return regionRects(world, null);
     }
@@ -456,7 +456,8 @@ public final class CivsHook {
                         && !except.contains(new org.bukkit.Location(world, at.getBlockX(), at.getBlockY(),
                                 at.getBlockZ()))) {
                     out.add(new int[]{at.getBlockX() - region.getRadiusXN(), at.getBlockZ() - region.getRadiusZN(),
-                        at.getBlockX() + region.getRadiusXP(), at.getBlockZ() + region.getRadiusZP()});
+                        at.getBlockX() + region.getRadiusXP(), at.getBlockZ() + region.getRadiusZP(),
+                        at.getBlockY() + region.getRadiusYP(), at.getBlockY()});
                 }
             }
             return out;

@@ -448,9 +448,17 @@ public final class CivsDesigner {
         if (state != null) {
             state.jobs.values().stream().filter(j -> !except.contains(j) && (j.active() || ObraSmall.is(j.type))
                     && j.world.equals(world.getName())).forEach(j ->
-                            terrain.take(j.x - j.radius, j.z - j.radius, j.x + j.radius, j.z + j.radius));
+                            terrain.take(j.x - j.radius, j.z - j.radius, j.x + j.radius, j.z + j.radius, top(j)));
             mover.reserved(world).forEach(r -> terrain.take(r.minX(), r.minZ(), r.maxX(), r.maxZ()));
         }
+    }
+
+    /** How high a building reaches. */
+    private int top(Job job) {
+        ObraModel model = model(job);
+        return model == null || model.stages().isEmpty() ? job.y + 3 * job.radius
+                : model.stages().stream().flatMap(List::stream).filter(e -> !model.palette().get(e.state()).endsWith(":air"))
+                        .mapToInt(ObraModel.Entry::y).max().orElse(job.y);
     }
 
     private Job jobAt(Location mark) {
@@ -678,7 +686,8 @@ public final class CivsDesigner {
             draft.standing.forEach(p -> terrain.level(new Rect(p.x(), p.z(), p.x(), p.z()), draft.ground - 1));
             terrain.level(box(draft.old), draft.ground - 1);
         }
-        civs().regionRects(world, old).forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
+        terrain.tiered();
+        civs().regionRects(world, old).forEach(r -> terrain.take(r[0], r[1], r[2], r[3], r[4]));
         obras.reserve(world, terrain);
         reserve(world, terrain);
         obras.holdLots(world, terrain, null);

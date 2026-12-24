@@ -259,6 +259,9 @@ final class ObraTerraform {
      */
     static Plan planInWorld(Rect footprint, int groundY, World world, ObraTerrain terrain, int margin,
                             int clearAbove, boolean preserveCeiling, int front, Predicate<Block> replaceable) {
+        if (terrain.deck(footprint)) {
+            return new Plan(Map.of(), 0, Map.of()); // an upper floor keeps its shape, and what is under it stays
+        }
         if (!preserveCeiling || world == null) {
             return plan(footprint, groundY, terrain, margin, clearAbove, preserveCeiling, front);
         }
