@@ -214,6 +214,32 @@ public class ObraPatherTest {
     }
 
     @Test
+    public void theClimbKeepsClearOfTheHouses() {
+        ObraTerrain terrain = new ObraTerrain(-40, -40, 81);
+        for (int x = -40; x <= 40; x++) {
+            for (int z = -40; z <= 40; z++) {
+                int y = 64 + Math.max(0, Math.min(16, x));
+                terrain.set(x, z, y, y, false);
+            }
+        }
+        terrain.take(2, -14, 12, -2); // houses on the slope, with a lane between them
+        terrain.take(2, 2, 12, 14);
+        java.util.Map<Point, ObraPather.Style> doors = new java.util.LinkedHashMap<>();
+        for (int z : new int[]{-6, 0, 6}) {
+            doors.put(new Point(-12, z), ObraPather.Style.VILLAGE);
+            doors.put(new Point(24, z), ObraPather.Style.VILLAGE);
+        }
+        List<Point> unreached = new java.util.ArrayList<>();
+        ObraModel net = ObraPather.network(terrain, List.of(new Point(-20, 0)), doors, 120, true, unreached);
+        assertEquals(List.of(), unreached);
+        List<Integer> across = net.blocks().entrySet().stream()
+                .filter(e -> e.getKey().x() == 8 && !e.getValue().equals(ObraGrid.AIR) && !e.getValue().equals("dirt"))
+                .map(e -> e.getKey().z()).distinct().sorted().toList();
+        assertTrue("climbs at " + across, !across.isEmpty()
+                && (across.getFirst() > 15 || across.getLast() < -15) && across.getLast() - across.getFirst() <= 6);
+    }
+
+    @Test
     public void villageSplitsOnlyAtARealStep() {
         assertEquals(Integer.valueOf(72), ObraPather.split(List.of(64, 65, 64, 80, 81, 82)));
         assertEquals(null, ObraPather.split(List.of(64, 66, 68, 70, 72, 74)));

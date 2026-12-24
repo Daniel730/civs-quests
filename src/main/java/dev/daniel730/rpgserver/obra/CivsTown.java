@@ -1851,10 +1851,41 @@ final class CivsTown {
 
     /** Digs out what got buried before the roads are drawn, so that they lead along the walls as they should be. */
     private void inspect(Batch batch, World world) {
-        look(batch, world, true, (blocks, found) -> dig(batch, world, blocks, () -> {
+        shape(batch, world, () -> look(batch, world, true, (blocks, found) -> dig(batch, world, blocks, () -> {
             batch.dug += found.dug();
             stage(batch, Batch.PAVING);
-        }), () -> stage(batch, Batch.PAVING));
+        }), () -> stage(batch, Batch.PAVING)));
+    }
+
+    /** Makes ledges of the upper floors that people laid in the air, and rock of the bare walls of earth. */
+    private void shape(Batch batch, World world, Runnable then) {
+        TownSnapshot town = obras.town(batch.town);
+        if (town == null) {
+            then.run();
+            return;
+        }
+        int cx = town.center().getBlockX();
+        int cz = town.center().getBlockZ();
+        int r = town.radius();
+        ObraTerrain.scan(plugin, world, cx, cz, r + AROUND, terrain -> {
+            if (terrain == null) {
+                then.run();
+                return;
+            }
+            Map<Pos, String> blocks = new LinkedHashMap<>();
+            try {
+                ObraInspect.Ground ground = ground(world, terrain, Set.of());
+                ObraInspect.Surface open = (x, z) -> bare(terrain, ground, x, z);
+                blocks.putAll(ObraShelf.shape(cx - r, cz - r, cx + r, cz + r, open, ground));
+                ObraInspect.Ground ramps = ramps(world, ground);
+                ObraShelf.slivers(cx - r, cz - r, cx + r, cz + r, (x, z) -> !terrain.inside(x, z)
+                        || terrain.water(x, z) || ramps.at(x, terrain.surface(x, z), z) != ObraInspect.Kind.EARTH
+                        ? null : Integer.valueOf(terrain.surface(x, z)), ramps, blocks);
+            } catch (RuntimeException e) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Forma do terreno de " + batch.town, e);
+            }
+            dig(batch, world, blocks, then);
+        });
     }
 
     /** When everything is in place: repairs what the roads and slopes did, looks again, and tells what it saw. */
@@ -1953,17 +1984,8 @@ final class CivsTown {
                     }
                     ObraInspect.smooth(cx - r, cz - r, cx + r, cz + r, (x, z) -> bare(terrain, ground, x, z), ground,
                             blocks);
-                    if (first && !roads.isEmpty()) {
-                        Map<Long, Integer> streets = new HashMap<>();
-                        roads.forEach(p -> {
-                            if (terrain.inside(p.x(), p.z()) && terrain.surface(p.x(), p.z()) == p.y()) {
-                                streets.put(ObraTerraform.columnKey(p.x(), p.z()), p.y());
-                            }
-                        });
-                        ObraInspect.cover(streets, (x, z) -> !terrain.inside(x, z) || terrain.taken(x, z) ? null
-                                : terrain.water(x, z) ? Integer.valueOf(terrain.surface(x, z))
-                                : bare(terrain, ground, x, z), ObraInspect.levels(buildings), ground, blocks);
-                    }
+                    ObraShelf.rocks(cx - r, cz - r, cx + r, cz + r, (x, z) -> bare(terrain, ground, x, z), ground,
+                            blocks);
                 } catch (RuntimeException e) {
                     plugin.getLogger().log(java.util.logging.Level.WARNING, "Vistoria de " + batch.town, e);
                 }
@@ -1976,6 +1998,30 @@ final class CivsTown {
             });
         });
     }
+
+    /** The ground with the planks and steps of old ramps on it, which nobody owns any more, as part of their earth. */
+    private ObraInspect.Ground ramps(World world, ObraInspect.Ground ground) {
+        return new ObraInspect.Ground() {
+            @Override
+            public ObraInspect.Kind at(int x, int y, int z) {
+                ObraInspect.Kind kind = ground.at(x, y, z);
+                if (kind != ObraInspect.Kind.KEPT || !RAMP.contains(world.getType(x, y, z))
+                        || !obras.free(world.getBlockAt(x, y, z))) {
+                    return kind;
+                }
+                int below = RAMP.contains(world.getType(x, y - 1, z)) ? y - 2 : y - 1;
+                return ground.soil(x, below, z) ? ObraInspect.Kind.EARTH : kind;
+            }
+
+            @Override
+            public boolean soil(int x, int y, int z) {
+                return ground.soil(x, y, z);
+            }
+        };
+    }
+
+    private static final Set<Material> RAMP = Set.of(Material.OAK_PLANKS, Material.OAK_STAIRS, Material.SPRUCE_PLANKS,
+            Material.SPRUCE_STAIRS, Material.DIRT_PATH);
 
     /** Ground that nobody built on; under a building, on a road and in water there is nothing to smooth. */
     private static Integer bare(ObraTerrain terrain, ObraInspect.Ground ground, int x, int z) {
