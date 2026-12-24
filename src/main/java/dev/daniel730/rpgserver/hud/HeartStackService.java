@@ -53,7 +53,7 @@ public final class HeartStackService implements Listener {
 
     private record Shown(String text, int layers, boolean pack, int tick) { }
 
-    private record Notice(String numbers, int until) { }
+    private record Notice(String text, NamedTextColor color, int until) { }
 
     public HeartStackService(RpgServerPlugin plugin) {
         this.plugin = plugin;
@@ -136,7 +136,22 @@ public final class HeartStackService implements Listener {
 
     /** Shows numbers such as a boss's {@code 640/800} in place of the mana for a moment. */
     public void notice(Player player, String numbers) {
-        notices.put(player.getUniqueId(), new Notice(numbers, Bukkit.getCurrentTick() + NOTICE_TICKS));
+        notices.put(player.getUniqueId(),
+                new Notice(numbers, NamedTextColor.DARK_RED, Bukkit.getCurrentTick() + NOTICE_TICKS));
+    }
+
+    /** Shows points just earned, such as {@code +36 XP Espadas}, unless a boss's health is there. */
+    public void points(Player player, String text) {
+        Notice last = activeNotice(player);
+        if (last == null || last.color != NamedTextColor.DARK_RED) {
+            notices.put(player.getUniqueId(),
+                    new Notice(text, NamedTextColor.GREEN, Bukkit.getCurrentTick() + NOTICE_TICKS));
+        }
+    }
+
+    private Notice activeNotice(Player player) {
+        Notice notice = notices.get(player.getUniqueId());
+        return notice != null && notice.until > Bukkit.getCurrentTick() ? notice : null;
     }
 
     private void tick() {
@@ -154,9 +169,8 @@ public final class HeartStackService implements Listener {
         double health = player.getHealth();
         double max = player.getAttribute(Attribute.MAX_HEALTH).getValue();
         String hp = HeartStacks.numbers(health, max);
-        Notice notice = notices.get(player.getUniqueId());
-        boolean noticed = notice != null && notice.until > Bukkit.getCurrentTick();
-        String mana = noticed ? notice.numbers : mana(player);
+        Notice notice = activeNotice(player);
+        String mana = notice != null ? notice.text : mana(player);
         int layers = HeartStacks.layers(health);
         boolean pack = packLoaded.contains(player.getUniqueId());
         Shown last = shown.get(player.getUniqueId());
@@ -174,10 +188,10 @@ public final class HeartStackService implements Listener {
         }
         if (!mana.isEmpty()) {
             line = line.append(Component.text("     " + mana,
-                    noticed ? NamedTextColor.DARK_RED : NamedTextColor.AQUA));
+                    notice != null ? notice.color : NamedTextColor.AQUA));
         }
         if (pack && max > HeartStacks.LAYER_HEALTH) {
-            int width = HeartStacks.numberWidth(mana.isEmpty() ? hp : hp + "     " + mana);
+            int width = HeartStacks.textWidth(mana.isEmpty() ? hp : hp + "     " + mana);
             line = Component.empty().append(line).append(Component.text(HeartStacks.overlay(health, width))
                     .font(FONT).color(NamedTextColor.WHITE).shadowColor(ShadowColor.none()));
         }

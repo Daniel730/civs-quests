@@ -84,9 +84,15 @@ public final class HeartStacks {
         return out.toString();
     }
 
-    /** Width in the vanilla font of text made only of digits, slashes and spaces. */
-    static int numberWidth(String text) {
-        return text.chars().map(c -> c == ' ' ? 4 : 6).sum();
+    /** Width in the vanilla font. Most characters take 6 pixels. */
+    static int textWidth(String text) {
+        return text.chars().map(c -> switch (c) {
+            case 'i', '.', ',', '!', ':' -> 2;
+            case 'l', 'í' -> 3;
+            case ' ', 't', 'I' -> 4;
+            case 'f', 'k' -> 5;
+            default -> 6;
+        }).sum();
     }
 
     /** Both rounded up: half a heart is still alive, and full health never reads as more than the maximum. */

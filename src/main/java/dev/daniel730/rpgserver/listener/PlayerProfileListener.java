@@ -7,6 +7,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityResurrectEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
@@ -97,7 +98,7 @@ public final class PlayerProfileListener implements Listener {
         plugin.getProfileManager().unloadProfile(event.getPlayer().getUniqueId());
     }
 
-    // Morte e leite tiram os efeitos dos perks; volta a aplicá-los no tick seguinte.
+    // Morte, totem e leite tiram os efeitos dos perks; volta a aplicá-los no tick seguinte.
     @EventHandler(priority = EventPriority.MONITOR)
     public void onRespawn(PlayerRespawnEvent event) {
         reapplyPerksNextTick(event.getPlayer());
@@ -107,6 +108,13 @@ public final class PlayerProfileListener implements Listener {
     public void onConsume(PlayerItemConsumeEvent event) {
         if (event.getItem().getType() == Material.MILK_BUCKET) {
             reapplyPerksNextTick(event.getPlayer());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTotem(EntityResurrectEvent event) {
+        if (event.getEntity() instanceof Player player) {
+            reapplyPerksNextTick(player);
         }
     }
 

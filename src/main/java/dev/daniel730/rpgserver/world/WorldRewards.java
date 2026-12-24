@@ -3,6 +3,7 @@ package dev.daniel730.rpgserver.world;
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.hook.CivsHook;
 import dev.daniel730.rpgserver.hook.VaultHook;
+import dev.daniel730.rpgserver.progression.CivsSkillNames;
 import org.bukkit.Material;
 import org.bukkit.configuration.Configuration;
 import org.bukkit.configuration.ConfigurationSection;
@@ -62,7 +63,7 @@ public final class WorldRewards {
             for (String skill : xp.getKeys(false)) {
                 double amount = xp.getDouble(skill) * share;
                 if (amount >= 1 && civs.addSkillXp(player, skill, amount)) {
-                    lines.add("+" + (long) amount + " XP de " + skill);
+                    lines.add("+" + (long) amount + " XP em " + CivsSkillNames.of(skill));
                 }
             }
         }
