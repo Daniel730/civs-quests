@@ -157,6 +157,9 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
             for (int[] step : ObraGrid.STEP) {
                 inner &= known.contains(column(c[2] + step[0], c[3] + step[1]));
             }
+            if (terrain.gapUnder(c[2], c[3], c[0])) { // or the gravel falls and the water runs through the floor
+                first.putIfAbsent(new Pos(c[2], c[0] - 1, c[3]), edge);
+            }
             int bottom = Math.max(terrain.floor(c[2], c[3]), c[0] - DEEPEST_FOUNDATION);
             for (int y = c[0] - 1; y > bottom; y--) {
                 filled.add(new Pos(c[2], y, c[3]));

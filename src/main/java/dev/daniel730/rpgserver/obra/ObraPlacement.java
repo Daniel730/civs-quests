@@ -40,8 +40,10 @@ import org.bukkit.util.RayTraceResult;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 
@@ -148,6 +150,9 @@ public final class ObraPlacement implements Listener {
 
     void start(Player player, Request request) {
         cancel(player, null);
+        if (plugin.getObraService() != null) {
+            plugin.getObraService().hidePlan(player);
+        }
         Session s = new Session(player, request);
         s.suggestion = request.start;
         boolean fixed = request.controls.fixed() != null;
@@ -190,8 +195,10 @@ public final class ObraPlacement implements Listener {
     void cancel(Player player, String message) {
         Session s = sessions.remove(player.getUniqueId());
         if (s != null) {
+            Set<Position> ghost = new HashSet<>(s.ghost.keySet());
+            hideGhost(s); // before the way back, which can be far from it
             exitSpec(s);
-            hideGhost(s);
+            restoreLater(plugin, player, ghost);
             plugin.getHudMessageService().clear(player);
             if (message != null) {
                 player.sendMessage(message);
@@ -546,6 +553,19 @@ public final class ObraPlacement implements Listener {
             }
         }
         player.sendMultiBlockChange(real);
+    }
+
+    /** Once more after a moment, for what the player's game was still loading or had asked about meanwhile. */
+    static void restoreLater(RpgServerPlugin plugin, Player player, Set<Position> positions) {
+        if (positions.isEmpty() || !plugin.isEnabled()) {
+            return;
+        }
+        World world = player.getWorld();
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (player.isOnline() && player.getWorld().equals(world)) {
+                restore(player, positions);
+            }
+        }, 20L);
     }
 
     // ---- controls -----------------------------------------------------------

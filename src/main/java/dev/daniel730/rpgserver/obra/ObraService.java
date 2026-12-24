@@ -92,6 +92,7 @@ public final class ObraService {
     private final Map<String, List<Runnable>> measuring = new HashMap<>();
     private final Set<UUID> previewing = new HashSet<>();
     private final Map<Long, Material> builtBlocks = new HashMap<>();
+    private final Set<Long> rooms = new HashSet<>();
 
     public ObraService(RpgServerPlugin plugin, ObraPlacement placement) {
         this.plugin = plugin;
@@ -1022,21 +1023,26 @@ public final class ObraService {
 
     /** Terrain around the town with everything that must be left alone marked as taken. */
     private void survey(TownSnapshot town, int radius, Work except, Consumer<ObraTerrain> then) {
-        survey(town, radius, except, null, then);
+        survey(town, radius, except, null, false, then);
     }
 
-    private void survey(TownSnapshot town, int radius, Work except, Integer referenceY, Consumer<ObraTerrain> then) {
+    /** {@code tiered}: an upper floor over other buildings is ground like any other. */
+    private void survey(TownSnapshot town, int radius, Work except, Integer referenceY, boolean tiered,
+                        Consumer<ObraTerrain> then) {
         ObraDefinition drawn = except == null ? null : obra(except.id);
         boolean wall = drawn != null && drawn.wall(); // it may pass right next to a work
         int cx = town.center().getBlockX();
         int cz = town.center().getBlockZ();
         ObraTerrain.scan(plugin, world(), cx, cz, radius, referenceY, terrain -> {
             if (terrain != null) {
+                if (tiered) {
+                    terrain.tiered();
+                }
                 if (!wall) {
                     designer.mover().clearScrap(world(), terrain, cx, cz, Math.min(radius, town.radius()),
                             new HashSet<>());
                 }
-                plugin.getCivsHook().regionRects(world()).forEach(r -> terrain.take(r[0], r[1], r[2], r[3]));
+                plugin.getCivsHook().regionRects(world()).forEach(r -> terrain.take(r[0], r[1], r[2], r[3], r[4]));
                 try {
                     takeWorks(town.name(), except == null ? Set.of() : Set.of(except), terrain,
                             wall ? 0 : 1);
@@ -1169,8 +1175,9 @@ public final class ObraService {
             if (obra.fixedTown() != null) { // its place is reserved even before it is built
                 takeColumns(builder.model(obra.model()), terrain);
             } else if (other != null && other.placed && !obra.wall()) {
-                Rect r = ObraShape.of(builder.model(obra.model())).rect(spot(other)).grow(margin);
-                terrain.take(r.minX(), r.minZ(), r.maxX(), r.maxZ());
+                ObraShape shape = ObraShape.of(builder.model(obra.model()));
+                Rect r = shape.rect(spot(other)).grow(margin);
+                terrain.take(r.minX(), r.minZ(), r.maxX(), r.maxZ(), other.y + shape.maxY());
             } else if (other != null && other.away != null) { // it comes back
                 ObraWalls.reserve(terrain, other.x, other.z, wallRadius(obra), other.shape);
             } else if (other != null && !other.untouched() && builder.instance(other.key()) != null) {
@@ -1236,7 +1243,7 @@ public final class ObraService {
             return;
         }
         plugin.getHudMessageService().show(player, Component.text("§6O mestre está medindo o terreno..."));
-        survey(town, town.radius() + obra.beyond() + 4, work, ObraTerrain.reference(player.getLocation()), terrain -> {
+        survey(town, town.radius() + obra.beyond() + 4, work, ObraTerrain.reference(player.getLocation()), true, terrain -> {
             if (terrain == null) {
                 return;
             }
@@ -1477,8 +1484,22 @@ public final class ObraService {
             ObraShape shape = ObraShape.of(builder.model(obra.model()));
             int reach = Math.max(shape.maxX() - shape.minX(), shape.maxZ() - shape.minZ()) / 2 + 3;
             ObraTerrain.scan(plugin, world(), work.x, work.z, reach, terrain -> then.accept(
-                    terrain == null ? null : shape.settled(spot(work), s -> s, terrain, obra.base())));
+                    terrain == null ? null : settled(shape, spot(work), terrain, obra)));
         }
+    }
+
+    /** The building on its ground. Its cellar goes under whatever stands below, when it is on an upper floor. */
+    ObraModel settled(ObraShape shape, Spot at, ObraTerrain terrain, ObraDefinition obra) {
+        ObraModel model = shape.settled(at, s -> s, terrain, obra.base());
+        if (obra.arena() == null || !terrain.deck(shape.rect(at))) {
+            return model;
+        }
+        List<int[]> regions = plugin.getCivsHook().regionRects(world());
+        return ObraCellar.sink(model, obra.base(), at.y() - ObraCellar.DEEP, world().getMinHeight() + 6, (x, y, z) -> {
+            Material m = world().getType(x, y, z);
+            return m.isSolid() && ObraItems.natural(m) && regions.stream().noneMatch(r -> x >= r[0] && x <= r[2]
+                    && z >= r[1] && z <= r[3] && y <= r[4] && y >= 2 * r[5] - r[4]);
+        });
     }
 
     /** Gates that the owner of the server fixed by hand for this wall, which nothing else changes. */
@@ -1576,7 +1597,7 @@ public final class ObraService {
                                 && !(plugin.getCivsHook() != null && plugin.getCivsHook().isInRegion(b.getLocation())));
                 tfPlan.targetHeights().forEach((k, targetY) ->
                         terrain.setGround(ObraTerraform.columnX(k), ObraTerraform.columnZ(k), targetY));
-                ObraModel model = shape.settled(at, s -> s, terrain, obra.base());
+                ObraModel model = settled(shape, at, terrain, obra);
                 builder.saveInstance(work.key(), model);
                 ObraModel painted = model.painted(s -> paint(work.palette, s));
                 Runnable runBuild = () -> builder.build(work.key(), painted, stage, world(), perTick(),
@@ -1753,6 +1774,19 @@ public final class ObraService {
 
     boolean isPathReplaceable(Block b) {
         return (ObraItems.natural(b.getType()) || builder.step(b)) && free(b);
+    }
+
+    /** Takes the drawing of a town plan off the ground that the player sees. */
+    void hidePlan(Player player) {
+        if (designer != null && designer.enabled()) {
+            designer.planner().hide(player);
+        }
+    }
+
+    /** The inside of a building that stands, where no hill may come back. */
+    boolean room(Block b) {
+        return enabled() && b.getWorld().equals(world()) && rooms.contains(b.getBlockKey())
+                || designer != null && designer.room(b);
     }
 
     /** No building stands there. */
@@ -1971,6 +2005,25 @@ public final class ObraService {
         return raw == null ? null : raw.painted(s -> paint(work.palette, s));
     }
 
+    /** The great works of a town as an inspection sees them: their walls follow the ground, so nobody digs around. */
+    List<ObraInspect.Building> standing(String town) {
+        List<ObraInspect.Building> out = new ArrayList<>();
+        for (Work work : state.works(town)) {
+            ObraDefinition obra = obra(work.id);
+            try {
+                ObraModel model = obra == null || work.done == 0 ? null : standing(work, obra);
+                if (model != null) {
+                    int stages = Math.min(work.done, model.stages().size());
+                    out.add(ObraInspect.building(obra.name(), new ObraModel(model.palette(),
+                            model.stages().subList(0, stages)), work.y, false, false));
+                }
+            } catch (IOException e) {
+                plugin.getLogger().warning("Obra " + work.key() + ": " + e.getMessage());
+            }
+        }
+        return out;
+    }
+
     private ObraModel unpainted(Work work, ObraDefinition obra) throws IOException {
         return obra.fixedTown() != null ? builder.model(obra.model()) : builder.instance(work.key());
     }
@@ -1994,6 +2047,7 @@ public final class ObraService {
 
     void indexBuiltBlocks() {
         builtBlocks.clear();
+        rooms.clear();
         for (Work work : state.all()) {
             ObraDefinition obra = obra(work.id);
             if (obra == null || work.done == 0) {
@@ -2003,6 +2057,9 @@ public final class ObraService {
                 ObraModel model = standing(work, obra);
                 for (int i = 0; model != null && i < Math.min(work.done, model.stages().size()); i++) {
                     index(model, i);
+                }
+                if (model != null) {
+                    rooms.addAll(ObraBuilder.rooms(model, work.done));
                 }
             } catch (IOException e) {
                 plugin.getLogger().warning("Obra " + work.key() + ": " + e.getMessage());
@@ -2044,6 +2101,7 @@ public final class ObraService {
             return;
         }
         player.closeInventory();
+        hidePlan(player);
         try {
             instance(work, obra, model -> {
                 if (model == null || !player.isOnline() || !player.getWorld().equals(world)) {
@@ -2060,6 +2118,7 @@ public final class ObraService {
                     previewing.remove(player.getUniqueId());
                     if (player.isOnline() && player.getWorld().equals(world)) {
                         ObraPlacement.restore(player, ghost.keySet());
+                        ObraPlacement.restoreLater(plugin, player, ghost.keySet());
                     }
                 }, PREVIEW_TICKS);
             });
@@ -2185,7 +2244,16 @@ public final class ObraService {
     Location arenaOf(Person person) {
         ObraDefinition obra = obra(person.place());
         Work work = obra == null ? null : state.work(person.town(), obra.id());
-        return work == null || obra.arena() == null ? null : point(work, obra, obra.arena());
+        Location at = work == null || obra.arena() == null ? null : point(work, obra, obra.arena());
+        if (at == null || obra.fixedTown() != null || at.getY() > work.y - ObraCellar.DEEP) {
+            return at;
+        }
+        try {
+            ObraModel built = builder.instance(work.key());
+            return built == null ? at : at.subtract(0, ObraCellar.depth(built, builder.model(obra.model()), work.y), 0);
+        } catch (IOException e) {
+            return at;
+        }
     }
 
     void ensureNpcs() {

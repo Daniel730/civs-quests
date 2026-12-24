@@ -173,8 +173,8 @@ public class ObraPavingTest {
                 top.merge(e.getKey().x(), e.getKey().y(), Math::max);
             }
         }
-        assertTrue("sustained steep climb should place straight stairs across the full 3-wide road, got " + stairs,
-                stairs >= 12);
+        assertTrue("sustained steep climb should place straight stairs across both blocks of the alley, got " + stairs,
+                stairs >= 8);
         assertTrue(top.size() > 14);
     }
 }

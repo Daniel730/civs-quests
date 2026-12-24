@@ -701,6 +701,9 @@ final class CivsMover {
             Block block = world.getBlockAt(from.x(), from.y(), from.z());
             BlockData data = block.getBlockData().clone();
             data.rotate(turn.rotation());
+            if (lump(job, block, old.blocks().get(from))) {
+                return; // a bit of hill or a trunk that got into it stays behind
+            }
             blocks.put(to, data);
             if (block.getState(false) instanceof TileState live) {
                 if (live instanceof InventoryHolder holder) {
@@ -760,6 +763,13 @@ final class CivsMover {
         plugin.getVillageStorageService().chestsMoved(chests);
         Bukkit.getPluginManager().callEvent(new BuildingMovedEvent(chests));
         return null;
+    }
+
+    /** Ground where the drawing has air. A trunk in a building that players run may be theirs. */
+    static boolean lump(Job job, Block block, String drawn) {
+        Material m = block.getType();
+        return ObraGrid.AIR.equals(drawn) && m.isSolid() && ObraItems.natural(m)
+                && (ObraItems.earth(m) || ObraSmall.is(job.type));
     }
 
     private static String text(Pos p) {

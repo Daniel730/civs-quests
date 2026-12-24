@@ -56,8 +56,12 @@ final class ObraPather {
     record Point(int x, int z) {
     }
 
-    /** Resolved building entrance: free doorstep column, expected ground height under the door, and outward unit step. */
-    record Entrance(Point at, int groundY, int dirX, int dirZ) {
+    /** Resolved building entrance: free doorstep column, expected ground height under the door, outward unit step, and the door itself or null. */
+    record Entrance(Point at, int groundY, int dirX, int dirZ, Pos door) {
+        Entrance(Point at, int groundY, int dirX, int dirZ) {
+            this(at, groundY, dirX, dirZ, null);
+        }
+
     }
 
     record Route(List<Point> points, int[] heights, boolean[] bridge) {
@@ -96,6 +100,8 @@ final class ObraPather {
     private static final double BRIDGE_STEP = 16.0;
     private static final double BRIDGE_ENTRY = 6.0;
     private static final double OVERPASS_STEP = 18.0;
+    /** In place of half a width: two blocks, or one where a wall or a cliff leaves no more. */
+    static final int ALLEY = -1;
     private static final Set<String> RAIL_OR_PILLAR = Set.of("oak_fence", "stone_brick_wall", "sandstone_wall");
     private static final Set<String> DECKS = Set.of("oak_planks", "spruce_planks", "smooth_sandstone");
     private static final double OPENS = 30;     // a way round a railing is better than a hole in it
@@ -199,7 +205,7 @@ final class ObraPather {
                     break;
                 }
             }
-            return new Entrance(at, door.y() - 1, step[0], step[1]);
+            return new Entrance(at, door.y() - 1, step[0], step[1], door);
         }
         int baseX = switch (defSide) {
             case 1 -> maxX + 1;
@@ -712,10 +718,10 @@ final class ObraPather {
         boolean blockedN = !terrain.inside(x, z - 1) || terrain.taken(x, z - 1)
                 || terrain.surface(x, z - 1) > y + MOUNTAIN_CUT;
         if ((blockedE && blockedW) || (blockedS && blockedN)) {
-            return 22.0;
+            return 4.0; // an alley
         }
         if (blockedE || blockedW || blockedS || blockedN) {
-            return 8.0;
+            return 2.0;
         }
         return 0.0;
     }
@@ -802,7 +808,7 @@ final class ObraPather {
                 }
                 level.putIfAbsent(door, doorY);
             }
-            int hw = gates.contains(door) ? 2 : 1;
+            int hw = gates.contains(door) ? 1 : ALLEY;
             Map<Pos, String> road = new LinkedHashMap<>(paveRoute(route, terrain, doors.get(door), hw, level, false)
                     .blocks());
             road.keySet().removeIf(p -> level.containsKey(new Point(p.x(), p.z()))); // that one is paved already
@@ -997,6 +1003,10 @@ final class ObraPather {
     private static final Map<Style, String> STEPS = Map.of(Style.VILLAGE, "spruce_stairs", Style.STONE,
             "stone_brick_stairs", Style.DESERT, "sandstone_stairs");
 
+    static boolean railing(String state) {
+        return RAIL_OR_PILLAR.contains(ObraGrid.name(state));
+    }
+
     static boolean step(String state) {
         return STEPS.containsValue(ObraGrid.name(state));
     }
@@ -1076,7 +1086,7 @@ final class ObraPather {
     }
 
     /**
-     * Paves a path of width {@code 2 * halfWidth + 1} along {@code center}, placing plank bridges over water
+     * Paves a path of width {@code 2 * halfWidth + 1}, or an {@link #ALLEY}, along {@code center}, placing plank bridges over water
      * and exterior railings/pillars on elevated spans so the full walkable deck remains unobstructed.
      */
     static ObraModel pave(List<Point> center, ObraTerrain terrain, Style style, int halfWidth) {
@@ -1162,6 +1172,18 @@ final class ObraPather {
         Set<Point> centerSet = new HashSet<>(center);
 
         Map<Point, Integer> nearest = new LinkedHashMap<>();
+        if (halfWidth == ALLEY) { // two blocks, where there is room for the second
+            for (int i = 0; i < center.size(); i++) {
+                nearest.put(center.get(i), i);
+            }
+            for (int i = 0; i < center.size(); i++) {
+                Point c = center.get(i);
+                for (Point p : List.of(new Point(c.x + 1, c.z), new Point(c.x, c.z + 1),
+                        new Point(c.x + 1, c.z + 1))) {
+                    nearest.putIfAbsent(p, i);
+                }
+            }
+        }
         for (int far = 0; far <= halfWidth; far++) { // across its width the road is as high as in the middle
             for (int i = 0; i < center.size(); i++) {
                 for (int dx = -far; dx <= far; dx++) {
@@ -1211,7 +1233,7 @@ final class ObraPather {
         }
 
         // Exterior railings & pillars placed OUTSIDE the walkable deck so bridges keep their full width.
-        if (halfWidth > 0 && !bridgeCols.isEmpty()) {
+        if (halfWidth != 0 && !bridgeCols.isEmpty()) {
             Map<Point, Integer> curbs = new LinkedHashMap<>();
             bridgeCols.forEach((bp, by) -> {
                 for (int[] d : DIRS) {
@@ -1313,7 +1335,6 @@ final class ObraPather {
         }
 
         blocks.put(new Pos(x, y, z), elevated ? deck
-                : style == Style.VILLAGE && inner(at, centerPt, halfWidth) ? "dirt_path"
                 : pickBlock(x, z, style));
         int clearTop = overpassMode ? y + 3 : Math.max(y + 3, ground + 3);
         for (int up = y + 1; up <= clearTop; up++) {
@@ -1325,11 +1346,6 @@ final class ObraPather {
         } else {
             groundRoadCols.add(at);
         }
-    }
-
-    /** Not at the rim of the road. */
-    private static boolean inner(Point at, Point middle, int halfWidth) {
-        return Math.max(Math.abs(at.x - middle.x), Math.abs(at.z - middle.z)) < Math.max(1, halfWidth);
     }
 
     /** Heights along the road, halfway between digging and filling, so that it never jumps more than one block. */
@@ -1413,7 +1429,7 @@ final class ObraPather {
     static String pickBlock(int x, int z, Style style) {
         int h = Math.floorMod(x * 73428767 ^ z * 912931, 100);
         return switch (style) {
-            case VILLAGE -> h < 70 ? "dirt_path" : h < 88 ? "coarse_dirt" : "gravel";
+            case VILLAGE -> "dirt_path"; // bits of earth and gravel between it looked like blocks left behind
             case STONE -> h < 50 ? "andesite" : h < 75 ? "tuff" : "gravel";
             case DESERT -> h < 55 ? "sandstone" : h < 80 ? "dirt_path" : "sand";
         };

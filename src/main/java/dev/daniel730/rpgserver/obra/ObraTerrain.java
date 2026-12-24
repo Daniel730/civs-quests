@@ -11,11 +11,15 @@ import org.bukkit.World;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
+import java.util.stream.IntStream;
 
 /** Ground of a square around a town: height, water, and columns somebody already built on. */
 final class ObraTerrain {
@@ -26,6 +30,10 @@ final class ObraTerrain {
     private static final int CAVE_REACH = 12;  // how far up or down a cave floor may be
     private static final int CLEARANCE = 24;   // houses this close over a cave keep the ground under them
     private static final int RAIL = 3;         // blocks of a fence, one on the other
+    static final int THICK = 8;                // ground this deep holds anything
+    private static final int DECK = 64;        // columns of a floor in the air that count as an upper floor of the town
+    private static final int HEADROOM = 4;
+    private static final int THIN = 3;         // ground no thicker than this, with a gap under it, is somebody's floor
     private static final int WALL = 6;         // solid rock stands this much higher than the cave floor
 
     final int x0;
@@ -38,6 +46,13 @@ final class ObraTerrain {
     private final boolean[] paved;  // a floor in the open, such as a road made by hand
     private final boolean[] rail;   // taken, but only by a railing that a road may open
     private final boolean[] overhead;
+    private final byte[] crust;     // blocks of ground from the floor down to the first gap, up to THICK
+    /** Buildings may go on an upper floor, over what stands under it. */
+    private boolean tiered;
+    /** What is under a thin floor, by column. */
+    private final Map<Long, Below> below = new HashMap<>();
+    /** Heights from which columns are read once {@link #lowerDecks} left out the floor over them. */
+    private final Map<Long, Integer> lids = new HashMap<>();
     private int[] takenSum;
     private final List<ObraShape.Rect> held = new ArrayList<>();
 
@@ -52,6 +67,8 @@ final class ObraTerrain {
         this.paved = new boolean[size * size];
         this.rail = new boolean[size * size];
         this.overhead = new boolean[size * size];
+        this.crust = new byte[size * size];
+        Arrays.fill(crust, (byte) THICK);
     }
 
     /** Reads the world without blocking the server and hands the result over on the main thread. */
@@ -114,8 +131,19 @@ final class ObraTerrain {
                     return ObraPather.step(m) && steps.contains(ObraBuilder.key(x, h, z)) ? Material.AIR : m;
                 }, bottom, highest, ring);
                 set(x, z, seen.floor, seen.surface, seen.built);
+                setCrust(x, z, crust(h -> h > bottom && chunk.getBlockType(column, h, row).isSolid(), seen.floor));
                 paved[at(x, z)] = seen.paved;
                 setRail(x, z, seen.rail);
+                int gap = seen.floor - crust[at(x, z)];
+                if (!seen.built && crust[at(x, z)] <= THIN && gap - HEADROOM > bottom
+                        && IntStream.range(0, HEADROOM).noneMatch(h -> chunk.getBlockType(column, gap - h, row).isSolid())) {
+                    Seen lower = look(h -> {
+                        Material m = chunk.getBlockType(column, h, row);
+                        return ObraPather.step(m) && steps.contains(ObraBuilder.key(x, h, z)) ? Material.AIR : m;
+                    }, bottom, gap, ring);
+                    below.put(ObraTerraform.columnKey(x, z), new Below(lower, !lower.built && lower.floor > bottom
+                            && isRoadBlock(chunk.getBlockType(i, lower.floor, j))));
+                }
                 setRoad(x, z, !seen.built && seen.floor > bottom && isRoadBlock(chunk.getBlockType(i, seen.floor, j)));
             }
         }
@@ -384,11 +412,115 @@ final class ObraTerrain {
         takenSum = null;
     }
 
+    /** Same for something that reaches up to {@code top}, which an upper floor over it leaves free, see {@link #tiered}. */
+    void take(int minX, int minZ, int maxX, int maxZ, int top) {
+        if (!tiered) {
+            take(minX, minZ, maxX, maxZ);
+            return;
+        }
+        for (int x = Math.max(minX, x0); x <= Math.min(maxX, x0 + size - 1); x++) {
+            for (int z = Math.max(minZ, z0); z <= Math.min(maxZ, z0 + size - 1); z++) {
+                if (floor[at(x, z)] <= top) {
+                    take(x, z, x, z);
+                }
+            }
+        }
+    }
+
+    /** From now on what stands under a floor does not take the ground over it. */
+    ObraTerrain tiered() {
+        tiered = true;
+        return this;
+    }
+
+    static int crust(java.util.function.IntPredicate solid, int floor) {
+        int blocks = 0;
+        while (blocks < THICK && solid.test(floor - blocks)) {
+            blocks++;
+        }
+        return blocks;
+    }
+
+    void setCrust(int x, int z, int blocks) {
+        if (inside(x, z)) {
+            crust[at(x, z)] = (byte) blocks;
+        }
+    }
+
+    /** Height over which that column is a floor in the air, or null. */
+    Integer lid(int x, int z) {
+        return lids.get(ObraTerraform.columnKey(x, z));
+    }
+
+    /** Nothing but a gap is right under {@code y}, though the ground of the column is there or higher. */
+    boolean gapUnder(int x, int z, int y) {
+        int blocks = inside(x, z) ? crust[at(x, z)] : THICK;
+        return blocks < THICK && y - 1 <= floor(x, z) - blocks;
+    }
+
+    /** A good part of the rectangle is a floor in the air that somebody made, such as the upper floor of a town. */
+    boolean deck(ObraShape.Rect r) {
+        int thin = 0;
+        for (int x = r.minX(); x <= r.maxX(); x++) {
+            for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                thin += inside(x, z) && crust[at(x, z)] <= THIN ? 1 : 0;
+            }
+        }
+        return thin * 4 >= (r.maxX() - r.minX() + 1) * (r.maxZ() - r.minZ() + 1);
+    }
+
+    private record Below(Seen seen, boolean road) {
+    }
+
+    /**
+     * Looks under the upper floors that people made over the town, where its streets and houses are. Returns their
+     * columns; what stands on such a floor stays as it was read.
+     */
+    Set<Long> lowerDecks() {
+        Set<Long> out = new HashSet<>();
+        Set<Long> seen = new HashSet<>();
+        for (Long start : below.keySet()) {
+            if (!seen.add(start)) {
+                continue;
+            }
+            List<Long> part = new ArrayList<>(List.of(start));
+            for (int i = 0; i < part.size(); i++) {
+                int x = ObraTerraform.columnX(part.get(i));
+                int z = ObraTerraform.columnZ(part.get(i));
+                for (int[] step : ObraGrid.STEP) {
+                    long next = ObraTerraform.columnKey(x + step[0], z + step[1]);
+                    if (below.containsKey(next) && Math.abs(floor(x + step[0], z + step[1]) - floor(x, z)) <= 1
+                            && seen.add(next)) {
+                        part.add(next);
+                    }
+                }
+            }
+            if (part.size() >= DECK) {
+                out.addAll(part);
+            }
+        }
+        out.forEach(c -> {
+            int x = ObraTerraform.columnX(c);
+            int z = ObraTerraform.columnZ(c);
+            Below b = below.remove(c);
+            lids.put(c, floor(x, z) - crust[at(x, z)]);
+            set(x, z, b.seen.floor, b.seen.surface, b.seen.built);
+            setCrust(x, z, THICK);
+            paved[at(x, z)] = b.seen.paved;
+            setRail(x, z, b.seen.rail);
+            setRoad(x, z, b.road);
+        });
+        takenSum = null;
+        return out;
+    }
+
     /** Reads a column again, as {@code column} says it will be. */
     void reread(int x, int z, IntFunction<Material> column, int bottom, int highest, Material ring) {
         if (inside(x, z)) {
-            Seen seen = look(column, bottom, highest, ring);
+            Integer lid = lids.get(ObraTerraform.columnKey(x, z));
+            Seen seen = look(column, bottom, lid == null ? highest : Math.min(lid, highest), ring);
             set(x, z, seen.floor, seen.surface, seen.built);
+            setCrust(x, z, crust(h -> h > bottom && column.apply(h).isSolid(), seen.floor));
             paved[at(x, z)] = seen.paved;
             setRail(x, z, seen.rail);
             takenSum = null;
@@ -469,6 +601,10 @@ final class ObraTerrain {
         System.arraycopy(paved, 0, copy.paved, 0, paved.length);
         System.arraycopy(rail, 0, copy.rail, 0, rail.length);
         System.arraycopy(overhead, 0, copy.overhead, 0, overhead.length);
+        System.arraycopy(crust, 0, copy.crust, 0, crust.length);
+        copy.tiered = tiered;
+        copy.below.putAll(below);
+        copy.lids.putAll(lids);
         copy.held.addAll(held);
         return copy;
     }

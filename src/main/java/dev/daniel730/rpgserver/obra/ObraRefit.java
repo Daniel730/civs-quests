@@ -299,7 +299,7 @@ final class ObraRefit {
                 } else {
                     ground = done;
                 }
-                ObraModel model = shape.settled(trip.to, s -> s, terrain, obra.base());
+                ObraModel model = obras.settled(shape, trip.to, terrain, obra);
                 if (ground == null) {
                     then.accept(model);
                     return;
