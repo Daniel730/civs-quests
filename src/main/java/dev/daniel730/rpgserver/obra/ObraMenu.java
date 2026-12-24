@@ -1,5 +1,6 @@
 package dev.daniel730.rpgserver.obra;
 
+import dev.daniel730.rpgserver.hook.CivsHook;
 import dev.daniel730.rpgserver.hook.CivsHook.TownGrowth;
 import dev.daniel730.rpgserver.obra.ObraDefinition.Stage;
 import dev.daniel730.rpgserver.obra.ObraState.Work;
@@ -107,15 +108,11 @@ final class ObraMenu {
         }
         spheres(player, holder, size - 2);
         holder.inventory.setItem(size - 4, ring(player, town));
-        if (!service.unplacedKinds(town).isEmpty()) {
-            button(holder, size - 7, item(Material.OAK_FENCE, "§eLugares guardados: " + service.lots(town).size(),
-                    List.of("§7O mestre guarda lugar para as obras grandes", "§7que faltam, para as pequenas não",
-                            "§7encherem a vila antes.", "§8Clique para ver ou liberar")),
-                    shift -> service.measureLots(town, () -> {
-                        if (player.isOnline()) {
-                            openLots(player, town);
-                        }
-                    }));
+        if (!service.unplacedKinds(town).isEmpty() || service.growthNeeds(player, town) != null) {
+            button(holder, size - 7, item(Material.OAK_FENCE, "§eLugares guardados",
+                    List.of("§7O mestre guarda lugar primeiro para as obras", "§7grandes e para o que a vila precisa",
+                            "§7para crescer, e só depois para o resto.", "§8Clique para ver ou liberar")),
+                    shift -> service.measureLots(town, () -> lotsMenu(player, town)));
         }
         if (designer.enabled() && service.mayChoose(player, town)) {
             button(holder, size - 3, item(Material.PISTON, "§aReorganizar a vila", List.of(
@@ -213,9 +210,88 @@ final class ObraMenu {
         return String.format(Locale.GERMANY, "%,d", (long) Math.floor(amount));
     }
 
+    private void lotsMenu(Player player, String town) {
+        if (!designer.enabled()) {
+            openLots(player, town, CivsTown.Room.NONE);
+            return;
+        }
+        designer.planner().room(player, town, room -> {
+            if (player.isOnline()) {
+                openLots(player, town, room);
+            }
+        });
+    }
+
+    /** What the town needs to become the next type, each with its plot; the owner lets them go or asks again. */
+    private void needs(Holder holder, int slot, Player player, String town, CivsTown.Room room) {
+        CivsHook.GrowthNeeds next = service.growthNeeds(player, town);
+        if (next == null) {
+            return;
+        }
+        boolean owner = service.mayChoose(player, town);
+        Map<String, String> names = new LinkedHashMap<>();
+        next.buildings().forEach(n -> names.put(n.key(), n.count() + "x " + n.name()));
+        if (next.residents() > 0) {
+            names.put(ObraNeeds.HOMES, "Casas para mais " + next.residents() + " moradores");
+        }
+        for (Map.Entry<String, String> e : names.entrySet().stream().limit(9).toList()) {
+            String key = e.getKey();
+            String old = next.buildings().stream().filter(n -> n.key().equals(key)).map(CivsHook.GrowthNeed::replaces)
+                    .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+            boolean released = service.lotReleased(town, ObraNeeds.MARK + key);
+            List<String> lore = new ArrayList<>(List.of("§7Para virar §6" + next.next()));
+            Material icon = Material.LIME_CONCRETE;
+            if (old != null) {
+                lore.add("§a✔ §7Fica no lugar de §f" + old + "§7, não gasta terreno.");
+            } else if (released) {
+                icon = Material.LIGHT_GRAY_CONCRETE;
+                lore.add("§7Terreno liberado, nada guardado.");
+            } else {
+                room.reserved().stream().filter(t -> room.kept().plots().get(t.id()).key().equals(key)).forEach(t ->
+                        lore.add("§a✔ §7Lote " + size(t) + " em §f" + at(t)));
+                List<ObraNeeds.Need> open = room.kept().open().stream().filter(n -> n.key().equals(key)).toList();
+                if (!open.isEmpty()) {
+                    icon = Material.YELLOW_CONCRETE;
+                    lore.add("§e✖ §7Falta" + (open.size() == 1 ? " 1 lote" : "m " + open.size() + " lotes") + " de "
+                            + open.get(0).side() + "x" + open.get(0).side() + ".");
+                    lore.add("§7Reorganizar a vila > Preparar lotes prontos");
+                }
+            }
+            if (old != null || !owner) {
+                holder.inventory.setItem(slot++, item(icon, "§f" + e.getValue(), lore));
+                continue;
+            }
+            lore.add("§8Clique para " + (released ? "guardar de novo" : "liberar o terreno"));
+            button(holder, slot++, item(icon, "§f" + e.getValue(), lore), shift -> {
+                service.toggleNeed(player, town, key);
+                lotsMenu(player, town);
+            });
+        }
+    }
+
+    private static String size(ObraMasterPlan.Terrace t) {
+        return ObraPlots.side(t) + "x" + ObraPlots.side(t);
+    }
+
+    private static String at(ObraMasterPlan.Terrace t) {
+        return (t.area().minX() + t.area().maxX()) / 2 + ", " + (t.targetY() + 1) + ", "
+                + (t.area().minZ() + t.area().maxZ()) / 2;
+    }
+
+    /** One line for each building that the town needs to grow: where it goes, or that there is no room. */
+    private static List<String> growing(CivsTown.Room room) {
+        List<String> lore = new ArrayList<>();
+        room.reserved().forEach(t -> lore.add("§d✔ §7Guardado para §f" + room.kept().plots().get(t.id()).name() + "§7: "
+                + size(t) + " em " + at(t)));
+        ObraNeeds.count(room.kept().open()).forEach((name, n) -> lore.add("§c✖ §7Sem terreno livre para §f" + n + "x "
+                + name));
+        return lore;
+    }
+
     /** Ground kept for each great building; the owner lets it go or asks for it again. */
-    private void openLots(Player player, String town) {
-        Holder holder = create("Lugares guardados", 27);
+    private void openLots(Player player, String town, CivsTown.Room room) {
+        Holder holder = create("Lugares guardados", 36);
+        needs(holder, 18, player, town, room);
         boolean owner = service.mayChoose(player, town);
         int slot = 9;
         for (String category : service.unplacedKinds(town).stream().limit(9).toList()) {
@@ -238,13 +314,9 @@ final class ObraMenu {
             }
             button(holder, slot++, item(lot != null ? Material.LIME_CONCRETE : service.lotReleased(town, category)
                     ? Material.LIGHT_GRAY_CONCRETE : Material.RED_CONCRETE, name, lore),
-                    shift -> service.toggleLot(player, town, category, () -> {
-                        if (player.isOnline()) {
-                            openLots(player, town);
-                        }
-                    }));
+                    shift -> service.toggleLot(player, town, category, () -> lotsMenu(player, town)));
         }
-        button(holder, 18, item(Material.ARROW, "§7Voltar", List.of()), shift -> openList(player, town));
+        button(holder, 27, item(Material.ARROW, "§7Voltar", List.of()), shift -> openList(player, town));
         player.openInventory(holder.inventory);
     }
 
@@ -268,6 +340,7 @@ final class ObraMenu {
                 });
         button(holder, 17, item(Material.GRASS_BLOCK, "§aPreparar lotes prontos", List.of(
                 "§7O mestre nivela terrenos livres,", "§7até embutidos no morro, e liga à rua.",
+                "§7Primeiro para o que a vila precisa para crescer.",
                 "§7Construções e ruas ficam onde estão.", "§8Clique para ver o plano")), shift -> lots(player, town));
         CivsJobs.Batch last = planner.last(town);
         if (last != null) {
@@ -316,6 +389,7 @@ final class ObraMenu {
             lore.add("§a✔ §f" + places.size() + "§7 de " + side + "x" + side);
             places.forEach(at -> lore.add("   " + at));
         });
+        lore.addAll(growing(p.room()));
         if (lore.isEmpty()) {
             lore.add("§7Não achei mais terreno livre que dê um lote.");
         }
@@ -324,7 +398,7 @@ final class ObraMenu {
         }
         holder.inventory.setItem(4, item(Material.FILLED_MAP, "§eLotes novos: " + p.plan().plots().size(), lore));
         button(holder, 11, item(Material.SPYGLASS, "§bVer no chão", List.of("§aVerde§7: lotes novos",
-                "§bAzul§7: lotes que já estão prontos", "§7Só você vê. Volte com §f/obra reorganizar lotes")),
+                "§bAzul§7: lotes que já estão prontos", "§dRosa§7: guardados para a vila crescer", "§7Só você vê. Volte com §f/obra reorganizar lotes")),
                 shift -> {
                     player.closeInventory();
                     planner.show(player, p);
@@ -357,6 +431,7 @@ final class ObraMenu {
         p.kinds(true).forEach(kind -> lore.add("§a✔ §7Lugar para §f" + service.kind(kind).one() + "§7 em "
                 + p.plan().lots().get(kind).x() + ", " + p.plan().lots().get(kind).z()));
         p.kinds(false).forEach(k -> lore.add("§c✖ §7Não coube " + service.kind(k).one()));
+        lore.addAll(growing(p.room()));
         if (p.master() != null) {
             lore.add("§3Terraços: §f" + p.master().terraces().size() + " platôs");
             p.master().districts().forEach(d -> lore.add(d.kind().color() + d.kind().label() + ": §f"

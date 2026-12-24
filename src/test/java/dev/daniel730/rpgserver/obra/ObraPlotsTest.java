@@ -37,7 +37,7 @@ public class ObraPlotsTest {
     }
 
     private static ObraPlots.Plan plan(ObraTerrain land, List<Terrace> kept) {
-        return ObraPlots.plan(land, land.under(), 0, 0, 40, MIDDLE, kept, 1);
+        return ObraPlots.plan(land, land.under(), 0, 0, 40, MIDDLE, kept, 1, List.of(), Set.of(), true);
     }
 
     @Test
@@ -82,6 +82,40 @@ public class ObraPlotsTest {
                 .collect(Collectors.groupingBy(ObraPlots::side, Collectors.counting()));
         assertTrue(sides.toString(), sides.getOrDefault(9, 0L) <= 7);
         more.forEach(t -> first.forEach(o -> assertFalse(ObraPlanner.touch(t.area(), o.area()))));
+    }
+
+    private static final List<ObraNeeds.Need> NEEDS = List.of(need(9, 7), need(9, 7), need(7, 7));
+
+    private static ObraNeeds.Need need(int side, int least) {
+        return new ObraNeeds.Need("farm", "Fazenda", side, least, Set.of());
+    }
+
+    @Test
+    public void aSmallerPlotIsBetterThanNone() {
+        ObraTerrain land = town();
+        land.take(-HALF, -HALF, HALF, -10); // between the street and the buildings there is room for nine columns only
+        land.take(-HALF, 11, HALF, HALF);
+        List<Terrace> plots = ObraPlots.plan(land, land.under(), 0, 0, 40, MIDDLE, List.of(), 1, List.of(need(15, 5)),
+                Set.of(), false).plots();
+        assertEquals(1, plots.size());
+        assertTrue(ObraPlots.side(plots.get(0)) >= 5 && ObraPlots.side(plots.get(0)) <= 9);
+        assertTrue(ObraPlots.plan(land, land.under(), 0, 0, 40, MIDDLE, List.of(), 1, List.of(need(15, 15)), Set.of(),
+                false).plots().isEmpty());
+    }
+
+    @Test
+    public void whatTheTownNeedsChoosesFirst() {
+        ObraTerrain land = town();
+        List<Terrace> only = ObraPlots.plan(land, land.under(), 0, 0, 40, MIDDLE, List.of(), 5, NEEDS,
+                Set.of(), false).plots();
+        assertEquals(List.of(9, 9, 7), only.stream().map(ObraPlots::side).toList());
+        List<Terrace> all = ObraPlots.plan(land, land.under(), 0, 0, 40, MIDDLE, List.of(), 5, NEEDS,
+                Set.of(), true).plots();
+        assertEquals("the others take what is left", only, all.subList(0, 3));
+        assertTrue(all.size() > 3);
+        List<Terrace> none = ObraPlots.plan(land, land.under(), 0, 0, 40, MIDDLE, List.of(), 5, List.of(), Set.of(),
+                false).plots();
+        assertTrue(none.isEmpty());
     }
 
     @Test

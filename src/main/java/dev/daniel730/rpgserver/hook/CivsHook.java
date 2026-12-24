@@ -1323,24 +1323,116 @@ public final class CivsHook {
     }
 
     /** Same count as Civs makes when the blueprint is used: by type, or else by the first group that is asked. */
-    private static Map<String, Integer> missingBuildings(Town town, TownType next, Player player) {
+    private static Map<String, Integer> missingKeys(Town town, TownType next) {
         Map<String, Integer> left = new java.util.LinkedHashMap<>(next.getReqs());
         for (Region region : RegionManager.getInstance().getRegionsXYZ(town.getLocation(), next.getBuildRadius(),
                 next.getBuildRadiusY(), next.getBuildRadius(), false)) {
             if (ItemManager.getInstance().getItemType(region.getType()) instanceof RegionType type) {
-                List<String> names = new ArrayList<>(List.of(type.getProcessedName()));
-                type.getGroups().forEach(g -> names.add(g.toLowerCase(Locale.ROOT)));
-                names.stream().filter(left::containsKey).findFirst()
+                names(type).stream().filter(left::containsKey).findFirst()
                         .ifPresent(n -> left.computeIfPresent(n, (k, count) -> count > 1 ? count - 1 : null));
             }
         }
+        return left;
+    }
+
+    private static Map<String, Integer> missingBuildings(Town town, TownType next, Player player) {
         Map<String, Integer> out = new java.util.LinkedHashMap<>();
-        left.forEach((key, count) -> {
-            CivItem item = ItemManager.getInstance().getItemType(key);
-            out.merge(item != null ? item.getDisplayName(player) : LocaleManager.getInstance()
-                    .getTranslation(player, key + LocaleConstants.GROUP_SUFFIX), count, Integer::sum);
-        });
+        missingKeys(town, next).forEach((key, count) -> out.merge(needName(key, player), count, Integer::sum));
         return out;
+    }
+
+    private static String needName(String key, Player player) {
+        CivItem item = ItemManager.getInstance().getItemType(key);
+        return item != null ? item.getDisplayName(player) : LocaleManager.getInstance().getTranslation(player,
+                key + LocaleConstants.GROUP_SUFFIX);
+    }
+
+    /** What a building counts as: its type first, then its groups. */
+    private static List<String> names(RegionType type) {
+        List<String> names = new ArrayList<>(List.of(type.getProcessedName()));
+        type.getGroups().forEach(g -> names.add(g.toLowerCase(Locale.ROOT)));
+        return names;
+    }
+
+    /**
+     * Buildings that a town has to get before it becomes the next type. {@code types}: every one that will do.
+     * {@code sizes}: side of those that this town can build on free ground, one for each type. {@code replaces}: the
+     * building of the town that turns into it, so that it takes no ground, or null.
+     */
+    public record GrowthNeed(String key, String name, int count, Set<String> types, List<Integer> sizes,
+                           String replaces) { }
+
+    /** A house for villagers: how many live there and how wide it is. */
+    public record GrowthHome(String key, String name, int beds, int side) { }
+
+    /**
+     * What the next type of the town asks for. {@code residents}: how many are still missing when every home that
+     * stands is full.
+     */
+    public record GrowthNeeds(String next, List<GrowthNeed> buildings, int residents, List<GrowthHome> homes) { }
+
+    /** Null when there is no bigger type. */
+    public GrowthNeeds growthNeeds(Player player, String townName) {
+        if (!ensureCivsReady() || townName == null) {
+            return null;
+        }
+        return withCivs(() -> {
+            Town town = TownManager.getInstance().getTown(townName);
+            TownType next = town == null ? null : nextType(town.getType());
+            if (next == null) {
+                return null;
+            }
+            Map<String, String> standing = new HashMap<>(); // type and its name
+            int beds = 0;
+            for (Region region : TownManager.getInstance().getContainingRegions(town.getName())) {
+                if (ItemManager.getInstance().getItemType(region.getType()) instanceof RegionType type) {
+                    standing.put(type.getProcessedName(), type.getDisplayName(player));
+                    beds += beds(type);
+                }
+            }
+            List<RegionType> all = ItemManager.getInstance().getAllItemTypes().values().stream()
+                    .filter(RegionType.class::isInstance).map(RegionType.class::cast).toList();
+            List<GrowthNeed> needs = new ArrayList<>();
+            missingKeys(town, next).forEach((key, count) -> {
+                List<RegionType> types = all.stream().filter(t -> names(t).contains(key)).toList();
+                List<RegionType> free = types.stream().filter(t -> buildable(t, town)).toList();
+                String old = !free.isEmpty() ? null : types.stream().filter(RegionType::isRebuildRequired)
+                        .flatMap(t -> t.getRebuild().stream()).map(standing::get).filter(java.util.Objects::nonNull)
+                        .findFirst().orElse(null);
+                // one that only takes the place of another needs the ground of that one
+                List<RegionType> sized = free.isEmpty() ? types : free;
+                needs.add(new GrowthNeed(key, needName(key, player), count, types.stream()
+                        .map(RegionType::getProcessedName).collect(java.util.stream.Collectors.toSet()),
+                        sized.stream().map(CivsHook::side).toList(), old));
+            });
+            List<GrowthHome> homes = all.stream().filter(t -> beds(t) > 0 && buildable(t, town))
+                    .map(t -> new GrowthHome(t.getProcessedName(), t.getDisplayName(player), beds(t), side(t))).toList();
+            int living = growthPopulation(town) - town.getVillagers() + Math.max(beds, town.getVillagers());
+            return new GrowthNeeds(next.getDisplayName(player), needs, Math.max(0, next.getChildPopulation() - living),
+                    homes);
+        }, null);
+    }
+
+    private static boolean buildable(RegionType type, Town town) {
+        return type.getInShop() && !type.isRebuildRequired()
+                && (type.getTowns().isEmpty() || type.getTowns().contains(town.getType()));
+    }
+
+    private static int side(RegionType type) {
+        return Math.max(type.getBuildRadiusX(), type.getBuildRadiusZ()) * 2 + 1;
+    }
+
+    /** Villagers that come to live in a building of the type. */
+    private static int beds(RegionType type) {
+        String beds = type.getEffects().get("villager");
+        if (beds == null) {
+            return type.getEffects().containsKey("villager") ? 1 : 0;
+        }
+        try {
+            return Integer.parseInt(beds.split("\\.")[0]);
+        } catch (NumberFormatException e) {
+            return 1;
+        }
     }
 
     /** Residents that count for growing; older versions of Civs only know their own. */
