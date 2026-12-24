@@ -2,7 +2,7 @@
 # jeito: "luta" corre para cima dos monstros, "foge" sai correndo deles. Sem jeito, vale a profissão.
 # golpe: dano de um golpe (sem isso vale life.damage do obras.yml).
 # Falas de cada momento: oi (alguém chega), ferido (alguém chega machucado), foge, luta, vence (monstro caiu),
-# chuva, apanha (um jogador bateu), volta (cliente à espera no balcão), come, dorme, susto (explosão), festa.
+# chuva, carrega (leva uma carga), apanha (um jogador bateu), volta (cliente à espera no balcão), come, dorme, susto (explosão), festa.
 todos:
   oi: ["Olá!", "Bom te ver por aqui!", "E aí, tudo bem?", "Que dia bonito, né?"]
   ferido: ["Você está sangrando!", "Nossa, o que fizeram com você?", "Senta um pouco, você está mal!"]
@@ -16,6 +16,7 @@ todos:
   dorme: ["zzz...", "zZz...", "...só mais cinco minutos..."]
   susto: ["O QUE FOI ISSO?!", "Explodiu! Explodiu!"]
   festa: ["Viva!", "Que banquete!", "Um brinde à vila!"]
+  carrega: ["Mais uma carga!", "Ufa, está pesado...", "Colheita boa hoje!", "Trabalho, trabalho..."]
 gente:
   Mestre de Obras:
     jeito: foge

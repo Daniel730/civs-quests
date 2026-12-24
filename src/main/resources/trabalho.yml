@@ -1,0 +1,77 @@
+# Trabalho dos moradores (/trabalho). Vem dentro do plugin; uma cópia em plugins/RPGServer/trabalho.yml vale no lugar dele.
+# Um turno a cada tantos minutos. Sem ninguém na vila há um só turno a cada away-every, com as viagens de todos juntas.
+minutes: 5
+away-every: 3
+
+# O armazém guarda a colheita até ter esta quantidade de cada item; só o que passa disso vai à venda.
+keep: 640
+# O que as construções não podem tirar do armazém: fica para os jogadores.
+reserve: 128
+# Uma viagem só sai com pelo menos min-load itens, e leva até max-load.
+min-load: 32
+max-load: 256
+
+# Quanto cada morador empregado pode render por dia real, somando as vendas e o que ele leva às lojas e abrigos que pagam.
+# Um morador já rende perto de 50 moedas por dia só por morar na vila.
+coins-per-worker: 40
+
+# A vila sobe de nível com as viagens feitas. Cada nível emprega mais gente (nunca mais do que os moradores que há).
+levels:
+  - {trips: 0, workers: 2, name: "Primeiros ajudantes", gives: "colhem e levam ferramentas e material às farms"}
+  - {trips: 150, workers: 3, name: "Feira", gives: "vendem o que sobra da colheita"}
+  - {trips: 600, workers: 4, name: "Oficina", gives: "fazem as ferramentas e o pão que faltam"}
+  - {trips: 1500, workers: 5, name: "Mutirão", gives: "mais um morador trabalhando"}
+  - {trips: 3500, workers: 6, name: "Vila que anda sozinha", gives: "mais um morador trabalhando"}
+
+# Moedas por 64 do que sobra. De propósito bem abaixo das lojas do Civs e das encomendas: quem quer lucro constrói a loja.
+prices:
+  WHEAT: 6
+  POTATO: 4
+  CARROT: 4
+  BEETROOT: 6
+  SUGAR_CANE: 6
+  MELON_SLICE: 4
+  PUMPKIN: 8
+  APPLE: 8
+  COCOA_BEANS: 6
+  CACTUS: 4
+  RED_MUSHROOM: 6
+  BROWN_MUSHROOM: 6
+  DEAD_BUSH: 1
+  POISONOUS_POTATO: 1
+  BREAD: 12
+  MUTTON: 10
+  BEEF: 10
+  PORKCHOP: 10
+  CHICKEN: 10
+  RABBIT: 10
+  COD: 6
+  SALMON: 6
+  TROPICAL_FISH: 6
+  PUFFERFISH: 6
+  EGG: 6
+  HONEYCOMB: 10
+  LEATHER: 16
+  WHITE_WOOL: 12
+  OAK_LOG: 6
+  SPRUCE_LOG: 6
+  BIRCH_LOG: 6
+  JUNGLE_LOG: 6
+  ACACIA_LOG: 6
+  DARK_OAK_LOG: 6
+  MANGROVE_LOG: 6
+  CHERRY_LOG: 6
+  CRIMSON_STEM: 6
+  WARPED_STEM: 6
+  SAND: 3
+  GRAVEL: 3
+  COBBLESTONE: 2
+  FLINT: 4
+  ICE: 4
+  COAL: 16
+  COPPER_INGOT: 16
+  IRON_INGOT: 32
+  GOLD_INGOT: 32
+  LAPIS_LAZULI: 16
+  REDSTONE: 12
+  QUARTZ: 12

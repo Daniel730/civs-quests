@@ -299,9 +299,12 @@ public final class VillageStorageService implements Listener {
 
     /** Runs with every warehouse of the town loaded, so that a chest is not filled for want of seeing another. */
     void withWarehouses(StorageTown town, Runnable action) {
-        World world = town.center().getWorld();
+        withLoaded(town.center().getWorld(), town.warehouses(), action);
+    }
+
+    void withLoaded(World world, List<RegionBounds> places, Runnable action) {
         List<CompletableFuture<Chunk>> loading = new ArrayList<>();
-        for (RegionBounds b : town.warehouses()) {
+        for (RegionBounds b : places) {
             for (int cx = b.minX() >> 4; cx <= b.maxX() >> 4; cx++) {
                 for (int cz = b.minZ() >> 4; cz <= b.maxZ() >> 4; cz++) {
                     if (!world.isChunkLoaded(cx, cz)) {
@@ -355,7 +358,7 @@ public final class VillageStorageService implements Listener {
         }
     }
 
-    private static Component button(String label, String command, String hover) {
+    static Component button(String label, String command, String hover) {
         return Component.textOfChildren(Component.text(" "),
                 Component.text("[" + label + "]", NamedTextColor.AQUA, TextDecoration.UNDERLINED)
                         .clickEvent(ClickEvent.runCommand(command))
@@ -377,7 +380,9 @@ public final class VillageStorageService implements Listener {
                 + " baús§7, os da sede e os soltos pela vila.");
         player.sendMessage("§7Lojas, produção, casas e baús privados ficam como estão.");
         player.sendMessage("§7As bancadas de trabalho da vila também usam estes baús: clique na receita no livro.");
-        player.sendMessage(button("Pegar itens daqui", "/pegar", "Direto para a mochila, sem ir até o armazém"));
+        player.sendMessage(Component.textOfChildren(
+                button("Pegar itens daqui", "/pegar", "Direto para a mochila, sem ir até o armazém"),
+                button("Trabalho dos moradores", "/trabalho", "Eles colhem, abastecem as farms e vendem o que sobra")));
         if (!isOwner(player, town)) {
             return;
         }
@@ -512,7 +517,7 @@ public final class VillageStorageService implements Listener {
         return town;
     }
 
-    private StorageTown ownTown(Player player) {
+    StorageTown ownTown(Player player) {
         StorageTown town = townOf(player);
         if (town != null && !isOwner(player, town)) {
             player.sendMessage("§cSó o dono da vila decide isto.");
@@ -521,7 +526,15 @@ public final class VillageStorageService implements Listener {
         return town;
     }
 
-    private static boolean isOwner(Player player, StorageTown town) {
+    StorageChests chests() {
+        return chests;
+    }
+
+    StorageKeeper keeper() {
+        return keeper;
+    }
+
+    static boolean isOwner(Player player, StorageTown town) {
         return town.owners().contains(player.getUniqueId());
     }
 }

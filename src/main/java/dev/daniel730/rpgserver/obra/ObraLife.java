@@ -70,6 +70,8 @@ final class ObraLife implements Listener {
     private static final double SCARY = 11;
     private static final double BRAVE = 16;
     private static final double HEARS = 10;
+    /** Close enough to a chest to use it. */
+    private static final double BESIDE = 2;
     /** Who fights goes no further than this from the post. */
     private static final double LEASH = 32;
     private static final double VISIT = 45;
@@ -79,7 +81,11 @@ final class ObraLife implements Listener {
     private static final long NO_WAY = 5 * 60 * 20L;
     private static final long GREETING = 5 * 60 * 20L;
 
-    private enum Mode { POST, WALK, OUT, FLEE, COWER, FIGHT, SLEEP }
+    private enum Mode { POST, WALK, OUT, FLEE, COWER, FIGHT, SLEEP, CARRY }
+
+    /** Something to be fetched at one place and left at another, for show: the items are already there. */
+    private record Errand(Location from, Location to, ItemStack item) {
+    }
 
     /** Somebody awake. Times are in ticks of {@link #now}. */
     private static final class Soul {
@@ -113,6 +119,9 @@ final class ObraLife implements Listener {
         private long nextPause;
         private boolean searching;
         private boolean eating;
+        private Errand errand;
+        /** What was in the hand before the load; null while there is none. */
+        private ItemStack hand;
         private TextDisplay bubble;
         private long bubbleUntil;
         private final Map<UUID, Long> greeted = new HashMap<>();
@@ -254,6 +263,7 @@ final class ObraLife implements Listener {
         if (soul.bubble != null) {
             soul.bubble.remove();
         }
+        drop(soul);
         soul.route = List.of();
         service.people().free(soul.tag, false);
         if (!soul.body.isValid()) {
@@ -294,6 +304,7 @@ final class ObraLife implements Listener {
                 }
             }
             case OUT -> out(soul, near, far);
+            case CARRY -> carry(soul);
             case SLEEP -> {
                 if (!sleepy(soul)) {
                     stand(soul);
@@ -480,6 +491,48 @@ final class ObraLife implements Listener {
             }
         }
         return null;
+    }
+
+    /** Residents without a counter to mind, who do the errands of the town. */
+    static boolean works(Person person) {
+        return person.role().equals("morador") || person.role().equals("lavrador");
+    }
+
+    void errand(String town, String who, Location from, Location to, Material item) {
+        souls.values().stream().filter(s -> s.person.town().equals(town) && s.person.name().equals(who)
+                && works(s.person) && s.mode == Mode.POST && !s.moving() && !s.searching && !sleepy(s)
+                && !s.body.getWorld().hasStorm() && !(s.body instanceof Cat) && open(s, from)
+                && s.body.getWorld().equals(from.getWorld())).findFirst().ifPresent(soul -> {
+                    soul.errand = new Errand(from.clone().add(0.5, 0, 0.5), to.clone().add(0.5, 0, 0.5),
+                            new ItemStack(item));
+                    send(soul, soul.errand.from, BESIDE, WALK, Mode.WALK, Mode.CARRY);
+                });
+    }
+
+    /** At a chest: picks the load up, or puts it down and goes home. */
+    private void carry(Soul soul) {
+        if (soul.searching || soul.moving()) {
+            return;
+        }
+        soul.body.swingMainHand();
+        if (soul.errand == null || soul.hand != null) {
+            home(soul, WALK);
+            return;
+        }
+        face(soul, soul.errand.from);
+        soul.hand = soul.body.getEquipment().getItemInMainHand().clone();
+        soul.body.getEquipment().setItemInMainHand(soul.errand.item);
+        soul.body.getWorld().playSound(soul.at(), Sound.BLOCK_CHEST_OPEN, 0.3f, 1.1f);
+        say(soul, "carrega");
+        send(soul, soul.errand.to, BESIDE, WALK, Mode.WALK, Mode.CARRY);
+    }
+
+    private static void drop(Soul soul) {
+        soul.errand = null;
+        if (soul.hand != null) {
+            soul.body.getEquipment().setItemInMainHand(soul.hand);
+            soul.hand = null;
+        }
     }
 
     /** Small noises of the trade, so that the shops do not look abandoned. */
@@ -744,6 +797,7 @@ final class ObraLife implements Listener {
     // ---- walking ------------------------------------------------------------
 
     private void home(Soul soul, double speed) {
+        drop(soul);
         soul.friend = null;
         soul.talk.clear();
         if (soul.at().distanceSquared(soul.person.at()) < 0.3) {

@@ -171,6 +171,24 @@ final class StorageKeeper {
         return true;
     }
 
+    /** New contents for whole chests, one by one and not by halves; false when nothing was done. */
+    boolean replace(World world, Map<Chest, ItemStack[]> changes) {
+        long now = System.currentTimeMillis();
+        lastNumber = Math.max(lastNumber + 1, now);
+        Map<StorageJournal.Position, StorageJournal.Entry> entries = new HashMap<>();
+        changes.forEach((chest, after) ->
+                entries.put(position(chest.getBlock()), StorageJournal.Entry.of(lastNumber, now, after)));
+        try {
+            journal(world).write(entries, now);
+        } catch (IOException e) {
+            plugin.getLogger().log(Level.SEVERE, "Trabalho: sem diário em disco, nada foi mexido.", e);
+            return false;
+        }
+        changes.forEach((chest, after) -> put(chest, lastNumber, after));
+        changes.keySet().forEach(chest -> plugin.getCivsHook().chestChanged(chest.getBlock()));
+        return true;
+    }
+
     private void put(Chest chest, long number, ItemStack[] contents) {
         chest.getPersistentDataContainer().set(numberKey, PersistentDataType.LONG, number);
         chest.getBlockInventory().setContents(contents); // also marks the chunk to be saved
