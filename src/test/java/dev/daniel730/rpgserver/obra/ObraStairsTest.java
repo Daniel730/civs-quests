@@ -231,4 +231,51 @@ public class ObraStairsTest {
             }
         }
     }
+
+    /** Rough ground that climbs from 64 to 78 along x; the rows of the slope lag behind each other. */
+    private static ObraTerrain slope() {
+        ObraTerrain land = new ObraTerrain(-30, -30, 60);
+        for (int x = -30; x < 30; x++) {
+            for (int z = -30; z < 30; z++) {
+                int y = 64 + Math.max(0, Math.min(14, x + Math.floorMod(z, 2)));
+                land.set(x, z, y, y, false);
+            }
+        }
+        return land;
+    }
+
+    private static Map<Point, Pos> steps(Map<Point, ObraPather.Style> doors) {
+        List<Point> unreached = new ArrayList<>();
+        Map<Point, Pos> out = new HashMap<>();
+        ObraPather.network(slope(), List.of(new Point(-20, 0)), doors, 90, true, unreached).blocks().forEach((p, s) -> {
+            if (ObraPather.step(s)) {
+                out.put(new Point(p.x(), p.z()), p);
+            }
+        });
+        assertEquals(List.of(), unreached);
+        assertFalse(out.isEmpty());
+        return out;
+    }
+
+    @Test
+    public void stepsBesideEachOtherAreEquallyHigh() {
+        Map<Point, Pos> steps = steps(Map.of(new Point(22, 0), ObraPather.Style.STONE));
+        steps.forEach((at, step) -> {
+            Pos beside = steps.get(new Point(at.x(), at.z() + 1));
+            assertTrue(step + " beside " + beside, beside == null || beside.y() == step.y());
+        });
+    }
+
+    @Test
+    public void neighboursShareOneFlight() {
+        Map<Point, ObraPather.Style> doors = new LinkedHashMap<>();
+        doors.put(new Point(22, 0), ObraPather.Style.STONE);
+        doors.put(new Point(22, 6), ObraPather.Style.STONE);
+        Map<Point, Pos> steps = steps(doors);
+        for (int x = -30; x < 30; x++) {
+            int at = x;
+            List<Point> across = steps.keySet().stream().filter(p -> p.x() == at).toList();
+            assertTrue(across.toString(), across.size() <= 2);
+        }
+    }
 }
