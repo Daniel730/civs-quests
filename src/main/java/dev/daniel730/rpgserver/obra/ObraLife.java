@@ -7,7 +7,6 @@ import dev.daniel730.rpgserver.obra.ObraPeople.Person;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -21,7 +20,6 @@ import org.bukkit.block.data.Openable;
 import org.bukkit.block.data.type.Bed;
 import org.bukkit.entity.Cat;
 import org.bukkit.entity.Creeper;
-import org.bukkit.entity.Display;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
@@ -35,10 +33,7 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
-import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -241,13 +236,13 @@ final class ObraLife implements Listener {
                 souls.put(person.tag(), soul);
                 if (service.party() != null && service.party().arrives(person)) {
                     free(soul);
-                    soul.temper = lines.temper(person.role(), person.name());
+                    soul.temper = temper(person);
                     soul.person = person;
                     place(soul, service.party().gate());
                 }
             }
             soul.person = person;
-            soul.temper = lines.temper(person.role(), person.name());
+            soul.temper = temper(person);
             awake.add(person.tag());
         }
         for (Iterator<Soul> it = souls.values().iterator(); it.hasNext(); ) {
@@ -732,7 +727,7 @@ final class ObraLife implements Listener {
     }
 
     private void blow(Soul soul, LivingEntity foe) {
-        double damage = lines.blow(soul.person.name(), service.config().getDouble("life.damage", 5));
+        double damage = blow(soul.person);
         soul.body.swingMainHand();
         Vector push = foe.getLocation().toVector().subtract(soul.at().toVector()).setY(0);
         if (push.lengthSquared() > 0.01) {
@@ -823,6 +818,14 @@ final class ObraLife implements Listener {
                 flee(soul, at);
             }
         }
+    }
+
+    Temper temper(Person person) {
+        return lines.temper(person.role(), person.name());
+    }
+
+    double blow(Person person) {
+        return lines.blow(person.name(), service.config().getDouble("life.damage", 5));
     }
 
     private Soul soul(String tag) {
@@ -1052,30 +1055,32 @@ final class ObraLife implements Listener {
 
     // ---- speech -------------------------------------------------------------
 
+    /** Something for a player who came to talk; nothing happens when this person is not awake. */
+    void speak(String tag, Component line, long ticks) {
+        Soul soul = soul(tag);
+        if (soul != null) {
+            speak(soul, line, ticks);
+        }
+    }
+
     private void say(Soul soul, String moment) {
         speak(soul, lines.line(soul.person.name(), moment), 60);
     }
 
     /** Text over the head for a while; nothing goes to the chat. */
     private void speak(Soul soul, String line, long ticks) {
-        if (line.isEmpty()) {
-            return;
+        if (!line.isEmpty()) {
+            speak(soul, Component.text(line), ticks);
         }
+    }
+
+    private void speak(Soul soul, Component line, long ticks) {
         soul.bubbleUntil = now + ticks;
         if (soul.bubble != null && soul.bubble.isValid()) {
-            soul.bubble.text(Component.text(line));
+            soul.bubble.text(line);
             return;
         }
-        soul.bubble = soul.body.getWorld().spawn(over(soul), TextDisplay.class, t -> {
-            t.setPersistent(false);
-            t.text(Component.text(line));
-            t.setBillboard(Display.Billboard.CENTER);
-            t.setBackgroundColor(Color.fromARGB(150, 20, 20, 24));
-            t.setLineWidth(160);
-            t.setTeleportDuration(3);
-            t.setViewRange(0.4f);
-            t.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(0.7f), new Quaternionf()));
-        });
+        soul.bubble = FriendCompanion.bubble(over(soul), line);
     }
 
     private static Location over(Soul soul) {

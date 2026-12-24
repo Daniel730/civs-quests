@@ -77,6 +77,10 @@ commands:
     description: O que os moradores fazem pela vila
     usage: /trabalho [ligar|desligar|fora]
     aliases: [trabalhos]
+  amigos:
+    description: Seus amigos nas vilas e a aventura que eles pediram
+    usage: /amigos
+    aliases: [amizade, companheiro]
   pegar:
     description: Pega itens do armazém da vila direto para a mochila
     usage: /pegar [item] [quantidade|tudo]

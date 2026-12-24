@@ -7,11 +7,13 @@ import dev.daniel730.rpgserver.obra.ObraState.Work;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
@@ -63,12 +65,28 @@ final class ObraMenu {
         item.editMeta(meta -> {
             meta.displayName(text(name));
             meta.lore(lore.stream().map(ObraMenu::text).toList());
+            meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
         });
         return item;
     }
 
     static Component text(String legacy) {
         return Component.text(legacy).decoration(TextDecoration.ITALIC, false);
+    }
+
+    /** Something said, in lines that fit a menu. */
+    static List<Component> wrap(Component said) {
+        List<Component> out = new ArrayList<>();
+        StringBuilder line = new StringBuilder("§f\"");
+        for (String word : PlainTextComponentSerializer.plainText().serialize(said).split(" ")) {
+            if (line.length() + word.length() > 42) {
+                out.add(text(line.toString()));
+                line = new StringBuilder("§f");
+            }
+            line.append(word).append(' ');
+        }
+        out.add(text(line.toString().trim() + "\""));
+        return out;
     }
 
     static void button(Holder holder, int slot, ItemStack item, Consumer<Boolean> action) {

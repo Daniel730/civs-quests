@@ -52,6 +52,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
@@ -79,6 +80,8 @@ public final class ObraService {
     private final File configFile;
     private final ObraPeople people;
     private final ObraFolk folk;
+    private final FriendService friends;
+    private BiConsumer<Player, String> worksMenu = (player, town) -> { };
     private final ObraArena arena;
     private final ObraWatch watch;
     private ObraParty party;
@@ -112,6 +115,7 @@ public final class ObraService {
         this.folk = new ObraFolk(plugin, this);
         this.arena = new ObraArena(plugin, this);
         this.watch = new ObraWatch(plugin, this);
+        this.friends = new FriendService(plugin, this, watch);
         this.dragon = new ObraDragon(plugin, this);
         this.cinematic = new ObraCinematic(plugin, placement);
         this.terrainHistory = new ObraTerrainHistory(new File(plugin.getDataFolder(), "obras-terrain"),
@@ -132,7 +136,7 @@ public final class ObraService {
 
     /** Everything that listens to the game on behalf of the finished buildings. */
     public List<Listener> listeners() {
-        return List.of(arena, watch, dragon, cinematic);
+        return List.of(arena, watch, dragon, cinematic, friends);
     }
 
     public void start() {
@@ -160,6 +164,7 @@ public final class ObraService {
         indexBuiltBlocks();
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 100L, 20L * 30);
         watch.start();
+        friends.start();
         for (Work work : state.all()) {
             ObraDefinition obra = obra(work.id);
             if (work.building && obra != null) {
@@ -172,6 +177,7 @@ public final class ObraService {
 
     public void stop() {
         cinematic.stop();
+        friends.stop();
         placement.stop();
         watch.stop();
         arena.stop();
@@ -287,6 +293,22 @@ public final class ObraService {
 
     ObraFolk folk() {
         return folk;
+    }
+
+    public FriendService friends() {
+        return friends;
+    }
+
+    /** How to open the town's list of works, which is not this class's. */
+    void worksMenu(BiConsumer<Player, String> open) {
+        worksMenu = open;
+    }
+
+    /** Opens what this person does for the town. */
+    void serve(Player player, Person person) {
+        if (!folk.talk(player, person)) {
+            worksMenu.accept(player, person.town());
+        }
     }
 
     ObraArena arena() {
