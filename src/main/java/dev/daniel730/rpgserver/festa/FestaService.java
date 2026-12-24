@@ -164,7 +164,7 @@ public final class FestaService implements Listener, CommandExecutor, TabComplet
     }
 
     private static LocalDateTime now() {
-        return LocalDateTime.now();
+        return LocalDateTime.now(FestaPlan.LISBON);
     }
 
     private List<Player> near(double reach) {
@@ -595,7 +595,7 @@ public final class FestaService implements Listener, CommandExecutor, TabComplet
         if (!next.isEmpty()) {
             to.sendMessage(text("§c🎄 §fPróximas festas de Natal na taverna: §e" + String.join("§7, §e",
                     next.stream().map(t -> FestaPlan.say(t, now)).toList()) + "§7 (agora são "
-                    + now.toLocalTime().withSecond(0).withNano(0) + ")"));
+                    + FestaPlan.clock(now) + ")"));
         } else if (party == null) {
             to.sendMessage(text("§c🎄 §fAs festas deste Natal já acabaram. Até o ano que vem!"));
         }

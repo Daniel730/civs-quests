@@ -35,9 +35,19 @@ public class FestaPlanTest {
         assertEquals(1, PLAN.untilNext(now));
         assertEquals(30, PLAN.untilNext(at("2026-12-24T23:00")));
         assertEquals(-1, PLAN.untilNext(at("2026-12-25T11:00")));
-        assertEquals("hoje às 23:30", FestaPlan.say(PLAN.parties().get(0), now));
-        assertEquals("amanhã às 11:00", FestaPlan.say(PLAN.parties().get(1), now));
-        assertEquals("25/12 às 11:00", FestaPlan.say(PLAN.parties().get(1), at("2026-12-20T10:00")));
+        assertEquals("hoje às 23:30 em Lisboa (20:30 em Brasília)", FestaPlan.say(PLAN.parties().get(0), now));
+        assertEquals("amanhã às 11:00 em Lisboa (08:00 em Brasília)", FestaPlan.say(PLAN.parties().get(1), now));
+        assertEquals("25/12 às 11:00 em Lisboa (08:00 em Brasília)",
+                FestaPlan.say(PLAN.parties().get(1), at("2026-12-20T10:00")));
+    }
+
+    @Test
+    public void theDayMayBeAnotherInBrazil() {
+        assertEquals("hoje às 11:00 em Lisboa (amanhã às 08:00 em Brasília)",
+                FestaPlan.say(PLAN.parties().get(1), at("2026-12-25T00:30")));
+        assertEquals("amanhã às 01:00 em Lisboa (hoje às 22:00 em Brasília)",
+                FestaPlan.say(at("2026-12-26T01:00"), at("2026-12-25T20:00")));
+        assertEquals("00:30 em Lisboa, 21:30 em Brasília", FestaPlan.clock(at("2026-12-25T00:30")));
     }
 
     @Test
