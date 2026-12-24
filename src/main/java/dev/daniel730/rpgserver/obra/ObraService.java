@@ -745,15 +745,44 @@ public final class ObraService {
         return (int) smallWorks(town).stream().filter(j -> small(j.type).role().equals("morador")).count();
     }
 
-    /** Names of whoever lives in the little houses and gardens of the town. */
-    public List<String> residents(String town) {
-        return people.all().stream().filter(p -> p.town().equals(town) && ObraLife.works(p)).map(Person::name)
-                .distinct().sorted().toList();
-    }
+    /** Something that a resident takes from one place to another. */
+    public record Load(Location from, Location to, Material item) { }
 
-    /** Shows this resident carrying something, when somebody is there to see it. Moves no items. */
-    public void errand(String town, String who, Location from, Location to, Material item) {
-        watch.life().errand(town, who, from, to, item);
+    /**
+     * Shares the loads among whoever lives in the little houses and gardens, each to the closest, first to those that a
+     * player could see walking. Shows it, but moves no items.
+     *
+     * @return who took each load; null when nobody lives there
+     */
+    public String[] errands(String town, List<Load> loads) {
+        String[] out = new String[loads.size()];
+        List<Person> all = people.all().stream().filter(p -> p.town().equals(town) && ObraLife.works(p)).toList();
+        Set<Person> free = new LinkedHashSet<>(all);
+        for (int round = 0; round < loads.size() && !all.isEmpty(); round++) {
+            if (free.isEmpty()) {
+                free.addAll(all);
+            }
+            int best = -1;
+            Person who = null;
+            double least = Double.MAX_VALUE;
+            for (int i = 0; i < out.length; i++) {
+                Location from = loads.get(i).from();
+                for (Person person : out[i] == null ? free : Set.<Person>of()) {
+                    double far = person.at().getWorld().equals(from.getWorld()) ? person.at().distance(from) : 1e6;
+                    far += watch.life().idle(person, from) ? 0 : 1e4;
+                    if (far < least) {
+                        least = far;
+                        best = i;
+                        who = person;
+                    }
+                }
+            }
+            Load load = loads.get(best);
+            free.remove(who);
+            out[best] = who.name();
+            watch.life().errand(who, load.from(), load.to(), load.item());
+        }
+        return out;
     }
 
     /** Tells Civs who lives in the little houses, because they count for the town to grow. */

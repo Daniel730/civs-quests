@@ -35,6 +35,8 @@ final class WorkBook {
         final Deque<Entry> last = new ArrayDeque<>();
         /** When the last shift was; not kept either. */
         long worked;
+        /** The last shift found nothing to carry. */
+        boolean idle;
 
         void today(long now) {
             if (day != now) {

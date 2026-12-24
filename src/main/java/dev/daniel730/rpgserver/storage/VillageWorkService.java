@@ -4,6 +4,7 @@ import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.hook.CivsHook.RegionBounds;
 import dev.daniel730.rpgserver.hook.CivsHook.StorageTown;
 import dev.daniel730.rpgserver.hook.CivsHook.Workplace;
+import dev.daniel730.rpgserver.obra.ObraService;
 import dev.daniel730.rpgserver.storage.StorageChests.Found;
 import dev.daniel730.rpgserver.storage.WorkBook.Entry;
 import dev.daniel730.rpgserver.storage.WorkBox.Good;
@@ -186,6 +187,7 @@ public final class VillageWorkService {
                 loads += work(town, record, world, pools.get(group.getKey()), group.getValue(), left);
             }
         }
+        record.idle = loads == 0;
         if (loads > 0) {
             save();
         }
@@ -221,22 +223,19 @@ public final class VillageWorkService {
         if (trips.isEmpty() || !write(world, sources, shift.ledger())) {
             return 0;
         }
-        List<String> names = residents(town.name());
         List<Entry> entries = new ArrayList<>();
         Location warehouse = shelves.getFirst().first().getLocation();
+        String[] who = plugin.getObraService() == null ? new String[trips.size()]
+                : plugin.getObraService().errands(town.name(), trips.stream().map(t -> new ObraService.Load(
+                        at(byId.get(t.from()), warehouse), at(byId.get(t.to()), warehouse), t.item())).toList());
         for (Trip trip : trips) {
             Workplace from = byId.get(trip.from());
             Workplace to = byId.get(trip.to());
             if (trip.kind() == Kind.SALE) {
                 pay(from.owners(), trip.coins());
             }
-            String who = names.isEmpty() ? null : names.get((record.trips + entries.size()) % names.size());
-            entries.add(new Entry(who, trip.kind(), from == null ? null : from.type(), to == null ? null : to.type(),
-                    trip.item(), trip.amount(), trip.coins(), trip.crafted()));
-            if (who != null && plugin.getObraService() != null) {
-                plugin.getObraService().errand(town.name(), who, from == null ? warehouse : from.at(),
-                        to == null ? warehouse : to.at(), trip.item());
-            }
+            entries.add(new Entry(who[entries.size()], trip.kind(), from == null ? null : from.type(),
+                    to == null ? null : to.type(), trip.item(), trip.amount(), trip.coins(), trip.crafted()));
         }
         int before = book.level(record.trips);
         WorkBook.note(record, shift, entries);
@@ -250,8 +249,8 @@ public final class VillageWorkService {
         return shift.loads();
     }
 
-    private List<String> residents(String town) {
-        return plugin.getObraService() == null ? List.of() : plugin.getObraService().residents(town);
+    private static Location at(Workplace place, Location warehouse) {
+        return place == null ? warehouse : place.at();
     }
 
     private void pay(Set<UUID> owners, double coins) {
@@ -483,6 +482,10 @@ public final class VillageWorkService {
             player.sendMessage("§7Renda do dia usada: §f" + Math.round(record.coins) + " de "
                     + Math.round(workers * book.coinsPerWorker) + " moedas§7. Conta as vendas e o que vai para quem paga.");
             record.last.forEach(e -> player.sendMessage(line(player, e)));
+            if (record.idle) {
+                player.sendMessage("§7No último turno ninguém levou nada: ou as construções tinham menos de §f"
+                        + book.minLoad + "§7 itens prontos, ou o armazém está quase cheio.");
+            }
         }
         if (level < book.levels.size()) {
             WorkBook.Level next = book.levels.get(level);
