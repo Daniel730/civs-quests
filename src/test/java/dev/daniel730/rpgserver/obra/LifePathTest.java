@@ -128,4 +128,19 @@ public class LifePathTest {
         assertTrue(walk(20.5, 64, 0.5).isEmpty());
         assertFalse(path(20.5, 0.5, 64, 4).search(10_000).isEmpty());
     }
+
+    /** Small ridges all the way, as between the low and the high part of a town. */
+    @Test
+    public void farAwayPlacesAreFoundWithoutLookingAtTheWholeTown() {
+        LifePath.Ground hills = (x, y, z) -> y < 64 + (Math.floorMod(x, 6) < 3 ? 0 : 1)
+                + (Math.floorMod(z, 8) < 4 ? 0 : 1) ? 1 : 0;
+        Vector from = new Vector(0.5, 64, 0.5);
+        Vector to = new Vector(150.5, 64, 60.5);
+        assertTrue(new LifePath(hills, from, to, 2, 5000, 1).search(100_000).isEmpty());
+        List<Vector> route = new LifePath(hills, from, to, 2, 5000, 3).search(100_000);
+        assertTrue(route.size() > 140 && route.size() < 200);
+        for (int i = 1; i < route.size(); i++) {
+            assertTrue(route.get(i).distance(route.get(i - 1)) < 1.8);
+        }
+    }
 }

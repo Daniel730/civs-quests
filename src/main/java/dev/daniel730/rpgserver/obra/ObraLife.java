@@ -67,6 +67,8 @@ final class ObraLife implements Listener {
     private static final double CHASE = 0.25;
 
     private static final double AWAKE = 48;
+    /** Who left with a load goes out of sight and comes back, instead of being home all of a sudden. */
+    private static final double ERRAND = 120;
     private static final double SCARY = 11;
     private static final double BRAVE = 16;
     private static final double HEARS = 10;
@@ -78,6 +80,9 @@ final class ObraLife implements Listener {
     private static final double BLOW = 2.4;
     private static final int CELLS_PER_STEP = 250;
     private static final int MOST_CELLS = 5000;
+    /** Further than this, up and down the hills, the shortest way would take too long to find. */
+    private static final double FAR = 40;
+    private static final double EAGER = 3;
     private static final long NO_WAY = 5 * 60 * 20L;
     private static final long GREETING = 5 * 60 * 20L;
 
@@ -222,10 +227,11 @@ final class ObraLife implements Listener {
                 continue;
             }
             Location at = body.getLocation();
-            if (players.stream().noneMatch(p -> p.getLocation().distanceSquared(at) < AWAKE * AWAKE)) {
+            Soul soul = souls.get(person.tag());
+            double reach = soul != null && soul.errand != null ? ERRAND : AWAKE;
+            if (players.stream().noneMatch(p -> p.getLocation().distanceSquared(at) < reach * reach)) {
                 continue;
             }
-            Soul soul = souls.get(person.tag());
             if (soul == null || soul.body != body) {
                 if (soul != null) {
                     dismiss(soul);
@@ -498,15 +504,21 @@ final class ObraLife implements Listener {
         return person.role().equals("morador") || person.role().equals("lavrador");
     }
 
-    void errand(String town, String who, Location from, Location to, Material item) {
-        souls.values().stream().filter(s -> s.person.town().equals(town) && s.person.name().equals(who)
-                && works(s.person) && s.mode == Mode.POST && !s.moving() && !s.searching && !sleepy(s)
-                && !s.body.getWorld().hasStorm() && !(s.body instanceof Cat) && open(s, from)
-                && s.body.getWorld().equals(from.getWorld())).findFirst().ifPresent(soul -> {
-                    soul.errand = new Errand(from.clone().add(0.5, 0, 0.5), to.clone().add(0.5, 0, 0.5),
-                            new ItemStack(item));
-                    send(soul, soul.errand.from, BESIDE, WALK, Mode.WALK, Mode.CARRY);
-                });
+    /** Awake, at home and with nothing to do, so that they can be sent on an errand from here. */
+    boolean idle(Person person, Location from) {
+        Soul soul = souls.get(person.tag());
+        return soul != null && soul.mode == Mode.POST && !soul.moving() && !soul.searching && !sleepy(soul)
+                && !(soul.body instanceof Cat) && soul.body.getWorld().equals(from.getWorld())
+                && !soul.body.getWorld().hasStorm() && open(soul, from.clone().add(0.5, 0, 0.5));
+    }
+
+    void errand(Person person, Location from, Location to, Material item) {
+        if (!idle(person, from)) {
+            return;
+        }
+        Soul soul = souls.get(person.tag());
+        soul.errand = new Errand(from.clone().add(0.5, 0, 0.5), to.clone().add(0.5, 0, 0.5), new ItemStack(item));
+        send(soul, soul.errand.from, BESIDE, WALK, Mode.WALK, Mode.CARRY);
     }
 
     /** At a chest: picks the load up, or puts it down and goes home. */
@@ -823,7 +835,7 @@ final class ObraLife implements Listener {
         soul.searching = true;
         searches.removeIf(s -> s.soul == soul);
         Search search = new Search(soul, new LifePath(new LifeGround(soul.body.getWorld()), soul.at().toVector(),
-                to.toVector(), near, MOST_CELLS), speed, mode, then);
+                to.toVector(), near, MOST_CELLS, soul.at().distance(to) > FAR ? EAGER : 1), speed, mode, then);
         soul.look = to;
         if (speed > WALK) {
             searches.addFirst(search);
@@ -849,7 +861,9 @@ final class ObraLife implements Listener {
         }
         if (route.isEmpty()) {
             noWay.put(way(soul, soul.look), now + (panicking(soul) ? 100 : NO_WAY));
-            if (next.then == null) {
+            if (next.then == Mode.CARRY) {
+                home(soul, WALK);
+            } else if (next.then == null) {
                 arrive(soul, null);
             } else if (soul.mode == Mode.FLEE) {
                 cower(soul);

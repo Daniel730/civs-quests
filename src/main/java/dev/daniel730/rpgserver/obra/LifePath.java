@@ -6,9 +6,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
 
 /** One search for a way that somebody of the town can walk there and back. Done in parts, a few cells per tick. */
 final class LifePath {
@@ -47,14 +49,24 @@ final class LifePath {
     private final Cell goal;
     private final double near;
     private final int most;
+    private final double eager;
     private final PriorityQueue<Step> open = new PriorityQueue<>(Comparator.comparingDouble(Step::rank));
     private final Map<Cell, Cell> cameFrom = new HashMap<>();
     private final Map<Cell, Double> costs = new HashMap<>();
+    private final Set<Cell> closed = new HashSet<>();
     private int seen;
     private List<Vector> route;
 
-    /** {@code near}: how close to the goal is good enough; {@code most}: cells to try before giving up. */
     LifePath(Ground ground, Vector from, Vector to, double near, int most) {
+        this(ground, from, to, near, most, 1);
+    }
+
+    /**
+     * {@code near}: how close to the goal is good enough; {@code most}: cells to try before giving up;
+     * {@code eager}: 1 finds the shortest way, more tries fewer cells and may go a bit round.
+     */
+    LifePath(Ground ground, Vector from, Vector to, double near, int most, double eager) {
+        this.eager = eager;
         this.ground = ground;
         this.near = near;
         this.most = most;
@@ -72,6 +84,9 @@ final class LifePath {
     List<Vector> search(int cells) {
         for (int i = 0; i < cells && route == null; i++) {
             Step next = open.poll();
+            if (next != null && !closed.add(next.cell)) {
+                continue; // a shorter way to it was tried first
+            }
             if (next == null || seen++ >= most) {
                 route = List.of();
             } else if (next.cell.far(goal) <= near) {
@@ -87,14 +102,14 @@ final class LifePath {
         double cost = costs.get(at);
         for (int[] way : WAYS) {
             Cell to = step(at, way[0], way[1]);
-            if (to == null) {
+            if (to == null || closed.contains(to)) {
                 continue;
             }
             double total = cost + at.far(to) + ground.toll(to.x, to.y, to.z);
             if (total < costs.getOrDefault(to, Double.MAX_VALUE)) {
                 costs.put(to, total);
                 cameFrom.put(to, at);
-                open.add(new Step(to, total + to.far(goal)));
+                open.add(new Step(to, total + eager * to.far(goal)));
             }
         }
     }
