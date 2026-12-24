@@ -566,7 +566,10 @@ public final class ObraService {
     record NpcPoi(String id, String name, String roleLabel, Location at, int reserveRadius, boolean plaza) {
     }
 
-    /** Collects village NPC POIs within {@code radius} of {@code (cx, cz)} in {@code world}. */
+    static final String ARRIVAL = "arrival-";
+    static final String GUIDE = "guide-";
+
+    /** Collects village NPC POIs and arrivals within {@code radius} of {@code (cx, cz)} in {@code world}. */
     List<NpcPoi> townNpcPois(String town, World world, int cx, int cz, int radius) {
         List<NpcPoi> out = new ArrayList<>();
         if (world == null) {
@@ -586,7 +589,16 @@ public final class ObraService {
                 case "builder" -> "Guia de Construtor";
                 default -> "Guia da Vila";
             };
-            out.add(new NpcPoi("guide-" + guide.id(), guide.name(), role, guide.at(), 2, true));
+            out.add(new NpcPoi(GUIDE + guide.id(), guide.name(), role, guide.at(), 2, true));
+        }
+        if (plugin.getPortalService() != null) { // where the arches of the lobby lead to
+            for (dev.daniel730.rpgserver.world.PortalService.Destination d : plugin.getPortalService().destinations()) {
+                Location at = dev.daniel730.rpgserver.world.NewcomerService.parsePoint(d.targetSpec());
+                if (at != null && world.equals(at.getWorld()) && Math.abs(at.getBlockX() - cx) <= radius
+                        && Math.abs(at.getBlockZ() - cz) <= radius) {
+                    out.add(new NpcPoi(ARRIVAL + d.id(), d.name(), "Chegada da vila", at, 2, true));
+                }
+            }
         }
         for (Work work : state.works(town)) {
             ObraDefinition obra = obra(work.id);
@@ -2287,7 +2299,7 @@ public final class ObraService {
                 int cx = town.center().getBlockX();
                 int cz = town.center().getBlockZ();
                 for (NpcPoi poi : townNpcPois(town.name(), w, cx, cz, town.radius())) {
-                    if (!poi.plaza() || poi.at() == null) {
+                    if (!poi.plaza() || poi.at() == null || poi.id().startsWith(ARRIVAL)) {
                         continue;
                     }
                     Location signLoc = poi.at().clone().add(0, 2.65, 0);

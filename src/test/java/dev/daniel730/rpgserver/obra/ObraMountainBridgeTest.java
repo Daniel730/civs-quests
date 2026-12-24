@@ -44,8 +44,8 @@ public class ObraMountainBridgeTest {
         // Deck stays elevated over the ravine at y=70 (NOT solid dirt fill from 65..69)
         String at0 = String.valueOf(blocks.entrySet().stream()
                 .filter(e -> e.getKey().x() == 0 && e.getKey().z() == 0).toList());
-        assertTrue("Expected spruce_planks deck over ravine at y=70, got path=" + path + " blocks@0,0=" + at0,
-                "spruce_planks".equals(blocks.get(new Pos(0, 70, 0))));
+        assertTrue("Expected stone_bricks deck over ravine at y=70, got path=" + path + " blocks@0,0=" + at0,
+                "stone_bricks".equals(blocks.get(new Pos(0, 70, 0))));
         assertFalse("Ravine bridge must NOT fill solid dirt underneath",
                 "dirt".equals(blocks.get(new Pos(0, 67, 0))));
 

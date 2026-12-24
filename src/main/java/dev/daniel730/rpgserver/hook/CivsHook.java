@@ -1582,6 +1582,35 @@ public final class CivsHook {
         }, List.of());
     }
 
+    /** Moves a guide for good: its place in Civs' own file changes and it appears there. */
+    public boolean moveGuide(String id, org.bukkit.Location to) {
+        if (!ensureCivsReady() || id == null || to.getWorld() == null) {
+            return false;
+        }
+        java.io.File file = new java.io.File(org.bukkit.Bukkit.getPluginsFolder(), "Civs/npc/guides.yml");
+        var yml = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
+        var guides = yml.getConfigurationSection("guides");
+        var guide = guides == null ? null : guides.getConfigurationSection(guides.getKeys(false).stream()
+                .filter(id::equalsIgnoreCase).findFirst().orElse(id));
+        if (guide == null) {
+            return false;
+        }
+        guide.set("world", to.getWorld().getName());
+        guide.set("x", to.getX());
+        guide.set("y", to.getY());
+        guide.set("z", to.getZ());
+        try {
+            yml.save(file);
+        } catch (java.io.IOException e) {
+            plugin.getLogger().warning("Guia " + id + ": " + e.getMessage());
+            return false;
+        }
+        return withCivs(() -> {
+            GuideNpcManager.getInstance().reload();
+            return true;
+        }, false);
+    }
+
     public static String territorialModifierId(String perkId) {
         if (perkId == null || perkId.isBlank()) {
             throw new IllegalArgumentException("perk id is required");

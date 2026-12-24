@@ -188,4 +188,35 @@ public class ObraPatherTest {
         assertTrue("should place intermediate step block at y=65",
                 model.blocks().containsKey(new Pos(-1, 65, 0)));
     }
+
+    @Test
+    public void lowAndHighPartShareOneClimbOfStone() {
+        ObraTerrain terrain = new ObraTerrain(-40, -40, 81);
+        for (int x = -40; x <= 40; x++) {
+            for (int z = -40; z <= 40; z++) {
+                int y = 64 + Math.max(0, Math.min(16, x));
+                terrain.set(x, z, y, y, false);
+            }
+        }
+        java.util.Map<Point, ObraPather.Style> doors = new java.util.LinkedHashMap<>();
+        for (int z : new int[]{-24, 0, 24}) {
+            doors.put(new Point(-12, z), ObraPather.Style.VILLAGE);
+            doors.put(new Point(28, z), ObraPather.Style.VILLAGE);
+        }
+        List<Point> unreached = new java.util.ArrayList<>();
+        ObraModel net = ObraPather.network(terrain, List.of(new Point(-30, 0)), doors, 120, true, unreached);
+        assertEquals(List.of(), unreached);
+        assertTrue(net.blocks().values().stream().noneMatch(b -> b.contains("oak_stairs") || b.contains("spruce_stairs")));
+        List<Integer> across = net.blocks().entrySet().stream()
+                .filter(e -> e.getKey().x() == 8 && !e.getValue().equals(ObraGrid.AIR) && !e.getValue().equals("dirt"))
+                .map(e -> e.getKey().z()).distinct().sorted().toList();
+        assertTrue("climbs at " + across, !across.isEmpty() && across.getLast() - across.getFirst() <= 6);
+    }
+
+    @Test
+    public void villageSplitsOnlyAtARealStep() {
+        assertEquals(Integer.valueOf(72), ObraPather.split(List.of(64, 65, 64, 80, 81, 82)));
+        assertEquals(null, ObraPather.split(List.of(64, 66, 68, 70, 72, 74)));
+        assertEquals(null, ObraPather.split(List.of(64, 65, 64, 65, 80)));
+    }
 }

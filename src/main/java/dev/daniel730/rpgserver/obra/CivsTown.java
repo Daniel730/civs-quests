@@ -1549,15 +1549,32 @@ final class CivsTown {
                 }
             }
             List<ObraService.NpcPoi> npcPois = obras.townNpcPois(batch.town, world, cx, cz, town.radius());
+            List<ObraInspect.Building> standing = buildings(world, batch.town, cx, cz, town.radius());
+            Map<Long, Integer> levels = ObraInspect.levels(standing);
             Map<Pos, String> npcPlazas = new LinkedHashMap<>();
             Set<Long> npcFixed = new HashSet<>();
             for (ObraService.NpcPoi poi : npcPois) {
                 if (!poi.plaza() || poi.at() == null) {
                     continue;
                 }
-                int nx = poi.at().getBlockX();
-                int nz = poi.at().getBlockZ();
-                int ny = poi.at().getBlockY() - 1;
+                Pos spot = spot(terrain, levels, poi, npcFixed);
+                if (spot == null) {
+                    continue;
+                }
+                int nx = spot.x();
+                int nz = spot.z();
+                int ny = spot.y();
+                Location now = new Location(world, nx + 0.5, ny + 1, nz + 0.5);
+                if (now.distanceSquared(poi.at()) > 2.5) {
+                    if (poi.id().startsWith(ObraService.GUIDE)) {
+                        plugin.getCivsHook().moveGuide(poi.id().substring(ObraService.GUIDE.length()), now);
+                        tell(batch, "§e⚒ " + poi.name() + " §7(" + poi.roleLabel() + ")§e estava tapado e mudou para "
+                                + nx + ", " + (ny + 1) + ", " + nz + ".");
+                    } else if (poi.id().equals("master")) {
+                        now.setYaw(poi.at().getYaw());
+                        obras.moveMaster(batch.town, now);
+                    }
+                }
                 npcPlazas.putAll(ObraPather.npcPlaza(terrain, nx, nz, ny));
                 for (int dx = -2; dx <= 2; dx++) {
                     for (int dz = -2; dz <= 2; dz++) {
@@ -1583,7 +1600,7 @@ final class CivsTown {
                 doors.keySet().stream().filter(p -> !ours.contains(p)).forEach(roots::add);
                 doors.keySet().retainAll(ours);
             }
-            Set<Long> yards = ObraInspect.yard(buildings(world, batch.town, cx, cz, town.radius()));
+            Set<Long> yards = levels.keySet();
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 try {
                     List<Point> unreached = new ArrayList<>();
@@ -1634,6 +1651,60 @@ final class CivsTown {
                 }
             });
         });
+    }
+
+    /** A villager under a building walks this far to a free place at most. */
+    private static final int ASIDE = 14;
+
+    /**
+     * Ground under somebody who waits in the town, or where people arrive: at their feet, or as high as the ground is
+     * by now. Beside the building when one stands there; null when nothing is free, or for an arrival, which stays.
+     */
+    private static Pos spot(ObraTerrain terrain, Map<Long, Integer> levels, ObraService.NpcPoi poi, Set<Long> busy) {
+        int x = poi.at().getBlockX();
+        int z = poi.at().getBlockZ();
+        int feet = poi.at().getBlockY() - 1;
+        if (!terrain.inside(x, z)) {
+            return null;
+        }
+        if (!terrain.taken(x, z)) {
+            int y = soon(terrain, levels, x, z);
+            return new Pos(x, Math.abs(y - feet) <= 1 ? feet : y, z);
+        }
+        if (poi.id().startsWith(ObraService.ARRIVAL)) {
+            return null;
+        }
+        Pos best = null;
+        double least = Double.MAX_VALUE;
+        for (int dx = -ASIDE; dx <= ASIDE; dx++) {
+            for (int dz = -ASIDE; dz <= ASIDE; dz++) {
+                int y = terrain.inside(x + dx, z + dz) ? soon(terrain, levels, x + dx, z + dz) : 0;
+                double far = Math.hypot(dx, dz) + 2 * Math.abs(y - feet);
+                if (far < least && open(terrain, levels, x + dx, y, z + dz, busy)) {
+                    least = far;
+                    best = new Pos(x + dx, y, z + dz);
+                }
+            }
+        }
+        return best;
+    }
+
+    private static int soon(ObraTerrain terrain, Map<Long, Integer> levels, int x, int z) {
+        Integer level = levels.get(ObraTerraform.columnKey(x, z));
+        return level == null ? terrain.surface(x, z) : level;
+    }
+
+    private static boolean open(ObraTerrain terrain, Map<Long, Integer> levels, int x, int y, int z, Set<Long> busy) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (!terrain.inside(x + dx, z + dz) || !terrain.open(x + dx, z + dz) || terrain.water(x + dx, z + dz)
+                        || busy.contains(ObraTerraform.columnKey(x + dx, z + dz))
+                        || Math.abs(soon(terrain, levels, x + dx, z + dz) - y) > 1) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** Adds to {@code blocks} the removal of the bits of hill and tree that hang in the air, see {@link ObraLoose}. */
@@ -1780,7 +1851,7 @@ final class CivsTown {
 
     /** Digs out what got buried before the roads are drawn, so that they lead along the walls as they should be. */
     private void inspect(Batch batch, World world) {
-        look(batch, world, (blocks, found) -> dig(batch, world, blocks, () -> {
+        look(batch, world, true, (blocks, found) -> dig(batch, world, blocks, () -> {
             batch.dug += found.dug();
             stage(batch, Batch.PAVING);
         }), () -> stage(batch, Batch.PAVING));
@@ -1793,7 +1864,7 @@ final class CivsTown {
 
     private void review(Batch batch, World world, String message, int round, int hung) {
         TownSnapshot town = obras.town(batch.town);
-        look(batch, world, (blocks, found) -> {
+        look(batch, world, round == 0, (blocks, found) -> {
             if (round == ROUNDS || blocks.isEmpty()) {
                 List<String> bad = new ArrayList<>(new TreeSet<>(found.inside().keySet()));
                 found.around().keySet().stream().filter(n -> !bad.contains(n)).forEach(bad::add);
@@ -1850,7 +1921,7 @@ final class CivsTown {
     }
 
     /** {@code nothing}: the town cannot be read now. */
-    private void look(Batch batch, World world, Seen then, Runnable nothing) {
+    private void look(Batch batch, World world, boolean first, Seen then, Runnable nothing) {
         TownSnapshot town = obras.town(batch.town);
         if (town == null) {
             nothing.run();
@@ -1872,9 +1943,13 @@ final class CivsTown {
                 ObraInspect.Result found = null;
                 try {
                     ObraInspect.Ground ground = ground(world, terrain, roadBlocks(batch.town));
+                    int r = town.radius();
                     found = ObraInspect.look(buildings, ground);
                     blocks.putAll(found.blocks());
-                    int r = town.radius();
+                    if (first) {
+                        ObraInspect.even(cx - r, cz - r, cx + r, cz + r, (x, z) -> bare(terrain, ground, x, z), ground,
+                                blocks);
+                    }
                     ObraInspect.smooth(cx - r, cz - r, cx + r, cz + r, (x, z) -> bare(terrain, ground, x, z), ground,
                             blocks);
                 } catch (RuntimeException e) {

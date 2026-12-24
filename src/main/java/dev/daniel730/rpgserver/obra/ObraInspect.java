@@ -53,6 +53,9 @@ final class ObraInspect {
     /** A column that sticks out of the ground, or a hole, of at least this many blocks. */
     private static final int STICKS_OUT = 3;
     private static final int PIT = 5;
+    /** Columns to each side that tell how high rough ground should be, and heights that make it a cliff. */
+    private static final int ROUGH = 2;
+    private static final int CLIFF = 7;
     /** Layers of the building whose sides are walls that one walks along. */
     private static final int WALL = 4;
 
@@ -85,6 +88,14 @@ final class ObraInspect {
     /** Columns around the buildings that the inspection levels, so that nobody else heaps up earth there. */
     static Set<Long> yard(List<Building> buildings) {
         return closest(buildings).keySet();
+    }
+
+    /** The same columns with how high their ground will be. */
+    static Map<Long, Integer> levels(List<Building> buildings) {
+        Map<Long, Integer> out = new HashMap<>();
+        closest(buildings).forEach((c, near) -> out.put(c, level(near, ObraTerraform.columnX(c),
+                ObraTerraform.columnZ(c))));
+        return out;
     }
 
     private static int rooms(Building b, Set<Pos> drawn, Ground ground, Map<Pos, String> out) {
@@ -303,6 +314,60 @@ final class ObraInspect {
                 }
             }
         }
+    }
+
+    /**
+     * Evens out rough ground in the open: every column goes to the middle height of those around it, which leaves
+     * slopes and cliffs as they are, and bare earth gets grass. Adds to {@code out} like {@link #smooth}.
+     */
+    static void even(int x0, int z0, int x1, int z1, Surface surface, Ground ground, Map<Pos, String> out) {
+        Map<Long, Integer> heights = new HashMap<>();
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                Integer y = surface.at(x, z);
+                while (y != null && ObraGrid.AIR.equals(out.get(new Pos(x, y, z)))) {
+                    y--;
+                }
+                if (y != null && ground.at(x, y, z) == Kind.EARTH) {
+                    heights.put(ObraTerraform.columnKey(x, z), y);
+                }
+            }
+        }
+        Map<Long, Integer> now = heights;
+        for (int round = 0; round < 3; round++) {
+            Map<Long, Integer> was = now;
+            Map<Long, Integer> next = new HashMap<>(was);
+            was.forEach((c, y) -> {
+                List<Integer> near = new ArrayList<>();
+                for (int dx = -ROUGH; dx <= ROUGH; dx++) {
+                    for (int dz = -ROUGH; dz <= ROUGH; dz++) {
+                        Integer h = was.get(ObraTerraform.columnKey(ObraTerraform.columnX(c) + dx,
+                                ObraTerraform.columnZ(c) + dz));
+                        if (h != null) {
+                            near.add(h);
+                        }
+                    }
+                }
+                near.sort(null);
+                if (near.size() * 2 > (2 * ROUGH + 1) * (2 * ROUGH + 1) && near.getLast() - near.getFirst() <= CLIFF) {
+                    next.put(c, near.get(near.size() / 2));
+                }
+            });
+            now = next;
+        }
+        now.forEach((c, to) -> {
+            int x = ObraTerraform.columnX(c);
+            int z = ObraTerraform.columnZ(c);
+            int y = heights.get(c);
+            if (to < y && y - to <= CLIFF) {
+                shave(x, y, to, z, ground, out);
+            } else if (to > y && to - y <= CLIFF) {
+                fill(x, y, to, z, ground, out);
+            } else if (to == y && !out.containsKey(new Pos(x, y, z)) && ground.soil(x, y, z)
+                    && ground.at(x, y + 1, z) == Kind.AIR) {
+                out.put(new Pos(x, y, z), "grass_block");
+            }
+        });
     }
 
     private static int shave(int x, int from, int to, int z, Ground ground, Map<Pos, String> out) {
