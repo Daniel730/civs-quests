@@ -24,6 +24,7 @@ final class WeaponBack {
 
     /** In degrees. Beyond this the wearer, in first person, would see the blade in front of the camera. */
     private static final float LOOKING_DOWN = 35f;
+    private static final int SWING_TICKS = 6;
     private static final float SCALE = 0.85f;
 
     /** The clients place the display; on the server it only has to stay near, to be sent to the right players. */
@@ -34,6 +35,8 @@ final class WeaponBack {
     private final Set<UUID> mounted = new HashSet<>();
     private final Player player;
     private final ItemStack weapon;
+    private final BodyYaw body;
+    private int swinging;
     private ItemDisplay display;
     private Transformation shape;
 
@@ -42,6 +45,12 @@ final class WeaponBack {
         this.mount = mount;
         this.player = player;
         this.weapon = weapon;
+        this.body = new BodyYaw(player.getX(), player.getZ(), player.getBodyYaw());
+    }
+
+    /** The body turns to where the player looks while the arm swings. */
+    void swing() {
+        swinging = SWING_TICKS;
     }
 
     ItemStack weapon() {
@@ -49,6 +58,8 @@ final class WeaponBack {
     }
 
     void update() throws ReflectiveOperationException {
+        float yaw = body.tick(player.getX(), player.getZ(), player.getYaw(), swinging > 0);
+        swinging = Math.max(0, swinging - 1);
         if (!visible()) {
             remove();
             return;
@@ -60,15 +71,15 @@ final class WeaponBack {
                 d.setItemStack(weapon);
                 d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
                 d.setBillboard(Display.Billboard.FIXED);
-                d.setTeleportDuration(2);
+                d.setTeleportDuration(1);
                 d.setInterpolationDuration(2);
-                d.setRotation(player.getBodyYaw(), 0f);
+                d.setRotation(yaw, 0f);
             });
             shape = null;
         } else if (display.getLocation().distanceSquared(player.getLocation()) > STRAY * STRAY) {
             display.teleport(player.getLocation());
         }
-        display.setRotation(player.getBodyYaw(), 0f);
+        display.setRotation(yaw, 0f);
         Transformation now = shape(player.getPose() == Pose.SNEAKING, armored());
         if (!now.equals(shape)) {
             shape = now;

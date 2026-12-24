@@ -19,6 +19,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -162,6 +163,14 @@ public final class WeaponSheathService implements Listener {
         byte[] saved = player.getPersistentDataContainer().get(weaponKey, PersistentDataType.BYTE_ARRAY);
         if (saved != null) {
             show(player, ItemStack.deserializeBytes(saved));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onSwing(PlayerAnimationEvent event) {
+        WeaponBack back = backs.get(event.getPlayer().getUniqueId());
+        if (back != null) {
+            back.swing();
         }
     }
 
