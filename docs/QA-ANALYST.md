@@ -8,6 +8,18 @@ Compara o que o jogador tentou fazer com o que o servidor fez, para achar proble
    `python3 qa_analyst.py --since 2026-12-23T20:00`. Só lê, e pode correr na máquina de produção.
 3. **Analista**: um Claude lê o relatório, decide o que é problema de verdade e anota em `qa/achados.md`, na pasta do projeto.
 
+## Perguntar ao jogador
+
+`scripts/qa/qa_questions.py` faz o Taverneiro perguntar em 🐛・bugs, marcando o jogador, se o que o QA viu foi bug.
+
+- `watch` corre por temporizador e põe na fila só sinais fortes: a mesma recusa 3 vezes seguidas, um botão clicado sem
+  resposta, sufocar em blocos, erro interno e quedas repetidas. No máximo 2 perguntas por jogador em 24 h, e nunca a mesma
+  em 14 dias.
+- `ask JOGADOR "texto" --finding N` põe na fila uma pergunta escrita pelo analista; `answers` mostra o que responderam.
+- O bot chama `attach()`, envia a fila e guarda as respostas em `~/taverna-qa/perguntas`. Só o jogador marcado usa os
+  botões, e responder à mensagem não abre uma issue. Sem conta do Discord ligada, ninguém é marcado.
+- O texto é de jogador: sem coordenadas, nada sobre outras pessoas, nada interno.
+
 ## Linhas do diário (`k`)
 
 | k | O que é |
@@ -26,5 +38,6 @@ Compara o que o jogador tentou fazer com o que o servidor fez, para achar proble
 
 - Senhas (`/login`, `/register`...) e mensagens privadas nunca são gravadas; IPs são apagados. Comando recusado perde os
   argumentos, porque antes do login pode ser uma senha digitada errado.
-- O diário fala do que cada pessoa faz: não vai para o Git, para issues públicas nem para canais que os jogadores vejam.
+- O diário fala do que cada pessoa faz: não vai para o Git, para issues públicas nem para canais que os jogadores vejam. A única
+  exceção é a pergunta ao próprio jogador, acima.
 - Gravação a cada 20 s, fora da thread principal; no máximo 20 MB por dia e 45 dias guardados.

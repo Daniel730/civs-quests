@@ -129,7 +129,7 @@ public final class PortalService implements Listener {
     }
 
     /** The place itself, or the closest open ground when hill or walls have closed it since. */
-    static Location landing(Location target) {
+    public static Location landing(Location target) {
         if (stands(target.getWorld(), target.getBlockX(), target.getBlockY(), target.getBlockZ())) {
             return target;
         }
