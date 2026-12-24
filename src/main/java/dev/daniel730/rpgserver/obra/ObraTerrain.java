@@ -41,11 +41,13 @@ final class ObraTerrain {
     final int size;
     private final int[] surface;   // highest ground or water block
     private final int[] floor;     // highest ground block, under the water
+    private final int[] baseline;  // ground height before Master Builder alterations (MIN_VALUE = unset)
     private final boolean[] taken;
     private final boolean[] road;
     private final boolean[] paved;  // a floor in the open, such as a road made by hand
     private final boolean[] rail;   // taken, but only by a railing that a road may open
     private final boolean[] overhead;
+    private final boolean[] playerEdited; // columns edited/sculpted by players
     private final byte[] crust;     // blocks of ground from the floor down to the first gap, up to THICK
     /** Buildings may go on an upper floor, over what stands under it. */
     private boolean tiered;
@@ -66,11 +68,14 @@ final class ObraTerrain {
         this.size = size;
         this.surface = new int[size * size];
         this.floor = new int[size * size];
+        this.baseline = new int[size * size];
+        Arrays.fill(this.baseline, Integer.MIN_VALUE);
         this.taken = new boolean[size * size];
         this.road = new boolean[size * size];
         this.paved = new boolean[size * size];
         this.rail = new boolean[size * size];
         this.overhead = new boolean[size * size];
+        this.playerEdited = new boolean[size * size];
         this.crust = new byte[size * size];
         Arrays.fill(crust, (byte) THICK);
     }
@@ -342,6 +347,65 @@ final class ObraTerrain {
 
     int floor(int x, int z) {
         return floor[at(clamp(x, x0), clamp(z, z0))];
+    }
+
+    void setBaseline(int x, int z, int y) {
+        if (inside(x, z)) {
+            baseline[at(x, z)] = y;
+        }
+    }
+
+    boolean hasBaseline(int x, int z) {
+        return inside(x, z) && baseline[at(x, z)] != Integer.MIN_VALUE;
+    }
+
+    /** Pre-alteration ground height before Master Builder terraforming, falling back to current surface. */
+    int baseline(int x, int z) {
+        return hasBaseline(x, z) ? baseline[at(x, z)] : surface(x, z);
+    }
+
+    /** Positive = prior Master Builder mound/fill; negative = prior Master Builder cut. */
+    int masterDelta(int x, int z) {
+        return surface(x, z) - baseline(x, z);
+    }
+
+    void setPlayerEdited(int x, int z, boolean edited) {
+        if (inside(x, z)) {
+            playerEdited[at(x, z)] = edited;
+        }
+    }
+
+    boolean playerEdited(int x, int z) {
+        return inside(x, z) && playerEdited[at(x, z)];
+    }
+
+    int playerEditedIn(int minX, int minZ, int maxX, int maxZ) {
+        int count = 0;
+        for (int x = Math.max(minX, x0); x <= Math.min(maxX, x0 + size - 1); x++) {
+            for (int z = Math.max(minZ, z0); z <= Math.min(maxZ, z0 + size - 1); z++) {
+                if (playerEdited[at(x, z)]) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    Fit baselineFit(int minX, int minZ, int maxX, int maxZ) {
+        int step = Math.max(1, Math.min(maxX - minX, maxZ - minZ) / 8);
+        List<Integer> heights = new ArrayList<>();
+        int wet = 0;
+        for (int x = minX; x <= maxX; x += step) {
+            for (int z = minZ; z <= maxZ; z += step) {
+                heights.add(baseline(x, z));
+                wet += water(x, z) ? 1 : 0;
+            }
+        }
+        int[] sorted = heights.stream().mapToInt(Integer::intValue).toArray();
+        Arrays.sort(sorted);
+        int n = sorted.length;
+        return new Fit(sorted[(n - 1) / 2], sorted[n - 1 - n / 20] - sorted[n / 20], wet * 100 / n,
+                takenIn(minX, minZ, maxX, maxZ));
     }
 
     private int clamp(int v, int from) {
@@ -652,11 +716,13 @@ final class ObraTerrain {
         ObraTerrain copy = new ObraTerrain(x0, z0, size);
         System.arraycopy(surface, 0, copy.surface, 0, surface.length);
         System.arraycopy(floor, 0, copy.floor, 0, floor.length);
+        System.arraycopy(baseline, 0, copy.baseline, 0, baseline.length);
         System.arraycopy(taken, 0, copy.taken, 0, taken.length);
         System.arraycopy(road, 0, copy.road, 0, road.length);
         System.arraycopy(paved, 0, copy.paved, 0, paved.length);
         System.arraycopy(rail, 0, copy.rail, 0, rail.length);
         System.arraycopy(overhead, 0, copy.overhead, 0, overhead.length);
+        System.arraycopy(playerEdited, 0, copy.playerEdited, 0, playerEdited.length);
         System.arraycopy(crust, 0, copy.crust, 0, crust.length);
         copy.tiered = tiered;
         copy.below.putAll(below);

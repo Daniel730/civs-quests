@@ -84,6 +84,7 @@ public final class ObraService {
     private ObraParty party;
     private final ObraDragon dragon;
     private final ObraCinematic cinematic;
+    private final ObraTerrainHistory terrainHistory;
     /** Makes the little buildings. */
     private CivsDesigner designer;
     private YamlConfiguration config = new YamlConfiguration();
@@ -113,6 +114,12 @@ public final class ObraService {
         this.watch = new ObraWatch(plugin, this);
         this.dragon = new ObraDragon(plugin, this);
         this.cinematic = new ObraCinematic(plugin, placement);
+        this.terrainHistory = new ObraTerrainHistory(new File(plugin.getDataFolder(), "obras-terrain"),
+                plugin.getLogger());
+    }
+
+    ObraTerrainHistory terrainHistory() {
+        return terrainHistory;
     }
 
     ObraCinematic cinematic() {
@@ -982,6 +989,7 @@ public final class ObraService {
         } catch (IOException e) {
             plugin.getLogger().warning("Não foi possível salvar obras-state.yml: " + e.getMessage());
         }
+        terrainHistory.saveAll();
     }
 
     // ---- choices ------------------------------------------------------------

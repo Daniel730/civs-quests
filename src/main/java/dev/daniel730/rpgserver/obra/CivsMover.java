@@ -331,42 +331,29 @@ final class CivsMover {
                 leave(job, "o lugar novo fica fora de " + town, done);
                 return;
             }
+            Set<Pos> going = going(job, old);
+            ObraTurn turn = ObraTurn.of(job.place(), to);
+            Set<Pos> places = targetPlaces(world, going, turn);
+            Rect scanRect = bounds(rect, places);
+            int[] yRange = yBounds(world, at.y(), shape.maxY(), places);
+            boolean needInspect = terrain.takenIn(scanRect.minX(), scanRect.minZ(), scanRect.maxX(), scanRect.maxZ()) > 0
+                    || places.stream().anyMatch(p -> !builder.free(world.getBlockAt(p.x(), p.y(), p.z())));
             Set<Pos> scrap = Set.of();
-            if (terrain.takenIn(rect.minX(), rect.minZ(), rect.maxX(), rect.maxZ()) > 0) {
-                int estY = at.y();
-                int minY = Math.max(world.getMinHeight() + 1, estY - 4);
-                int maxY = Math.min(world.getMaxHeight() - 1, estY + shape.maxY() + 4);
+            if (needInspect) {
                 ObraSiteJudge.BlockLookup seen = lookup(world);
-                Set<Pos> known = new HashSet<>(agreed.getOrDefault(
-                        town == null ? "" : town.toLowerCase(Locale.ROOT), Set.of()));
-                known.removeIf(p -> p.y() < minY || p.y() > maxY || p.x() < rect.minX() || p.x() > rect.maxX()
-                        || p.z() < rect.minZ() || p.z() > rect.maxZ() || seen.protectedAt(p.x(), p.y(), p.z())
-                        || ObraSiteJudge.isValuable(seen.at(p.x(), p.y(), p.z()))); // somebody used it meanwhile
-                ObraSiteJudge.Report report = ObraSiteJudge.judge(rect, minY, maxY, new ObraSiteJudge.BlockLookup() {
-                    @Override
-                    public Material at(int x, int y, int z) {
-                        Material m = known.contains(new Pos(x, y, z)) ? Material.AIR : seen.at(x, y, z);
-                        boolean buried = terrain.inside(x, z) && !terrain.taken(x, z) && y < terrain.surface(x, z)
-                                && !ObraSiteJudge.isValuable(m);
-                        return buried ? Material.AIR : m; // ruins under the grass are in nobody's way
-                    }
-
-                    @Override
-                    public boolean protectedAt(int x, int y, int z) {
-                        return seen.protectedAt(x, y, z);
-                    }
-                });
+                Set<Pos> known = filterAgreed(town, scanRect, yRange[0], yRange[1], seen);
+                ObraSiteJudge.Report report = inspectDestination(places, rect, yRange[0], yRange[1],
+                        terrain, known, seen);
                 if (!report.canBuild()) {
                     leave(job, report.reason() != null ? report.reason() : "já há algo construído no lugar novo", done);
                     return;
                 }
                 if (report.verdict() == ObraSiteJudge.Verdict.CLEAR_SCRAP || !known.isEmpty()) {
-                    known.addAll(report.scrap());
-                    scrap = known;
+                    scrap = new LinkedHashSet<>(report.scrap());
                     Material ring = plugin.getCivsHook().townRing();
                     Set<Pos> cleared = scrap;
-                    for (int x = rect.minX(); x <= rect.maxX(); x++) {
-                        for (int z = rect.minZ(); z <= rect.maxZ(); z++) {
+                    for (int x = scanRect.minX(); x <= scanRect.maxX(); x++) {
+                        for (int z = scanRect.minZ(); z <= scanRect.maxZ(); z++) {
                             if (!terrain.taken(x, z)) {
                                 continue;
                             }
@@ -378,10 +365,26 @@ final class CivsMover {
                         }
                     }
                     if (spot.y() == ANY) {
+                        int prevY = at.y();
                         at = new Spot(spot.x(), terrain.fit(rect.minX(), rect.minZ(), rect.maxX(),
                                 rect.maxZ()).level() + 1, spot.z(), spot.turns());
                         to = new Place(to.site(), at.x(), at.y() + job.y - floor, at.z(),
                                 Math.floorMod(at.turns(), 4), null);
+                        if (at.y() != prevY) {
+                            turn = ObraTurn.of(job.place(), to);
+                            places = targetPlaces(world, going, turn);
+                            scanRect = bounds(rect, places);
+                            yRange = yBounds(world, at.y(), shape.maxY(), places);
+                            known = filterAgreed(town, scanRect, yRange[0], yRange[1], seen);
+                            ObraSiteJudge.Report recheck = inspectDestination(places, rect, yRange[0], yRange[1],
+                                    terrain, known, seen);
+                            if (!recheck.canBuild()) {
+                                leave(job, recheck.reason() != null ? recheck.reason()
+                                        : "já há algo construído no lugar novo", done);
+                                return;
+                            }
+                            scrap = new LinkedHashSet<>(recheck.scrap());
+                        }
                     }
                 }
             }
@@ -445,6 +448,109 @@ final class CivsMover {
         return (obras != null && !obras.free(b))
                 || designer.taken(b)
                 || plugin.getCivsHook().isInRegion(b.getLocation());
+    }
+
+    /**
+     * Inspects the full destination volume (footprint {@code rect} plus every non-air target block in {@code places}),
+     * collecting buried non-protected non-valuable dead blocks into {@code scrap} so {@link #blocked} agrees with
+     * the planner while keeping protected and valuable blocks untouched.
+     */
+    static ObraSiteJudge.Report inspectDestination(Set<Pos> places, Rect rect, int minY, int maxY,
+                                                   ObraTerrain terrain, Set<Pos> agreedScrap,
+                                                   ObraSiteJudge.BlockLookup seen) {
+        Rect scanRect = bounds(rect, places);
+        int scanMinY = minY;
+        int scanMaxY = maxY;
+        Set<Pos> buriedScrap = new LinkedHashSet<>();
+        for (Pos p : places) {
+            scanMinY = Math.min(scanMinY, p.y());
+            scanMaxY = Math.max(scanMaxY, p.y());
+            Material m = seen.at(p.x(), p.y(), p.z());
+            if (m == null || m == Material.AIR || m == Material.CAVE_AIR || m == Material.VOID_AIR
+                    || ObraSiteJudge.isNatural(m)) {
+                continue;
+            }
+            if (seen.protectedAt(p.x(), p.y(), p.z())) {
+                return new ObraSiteJudge.Report(ObraSiteJudge.Verdict.PROTECTED, Set.of(),
+                        "há outra construção/obra em " + p.x() + ", " + p.y() + ", " + p.z());
+            }
+            if (!ObraSiteJudge.isValuable(m) && terrain.inside(p.x(), p.z()) && !terrain.taken(p.x(), p.z())
+                    && p.y() < terrain.surface(p.x(), p.z())) {
+                buriedScrap.add(p);
+            }
+        }
+        Set<Pos> agreed = agreedScrap == null ? Set.of() : agreedScrap;
+        ObraSiteJudge.Report report = ObraSiteJudge.judge(scanRect, scanMinY, scanMaxY,
+                new ObraSiteJudge.BlockLookup() {
+                    @Override
+                    public Material at(int x, int y, int z) {
+                        Pos pos = new Pos(x, y, z);
+                        if (agreed.contains(pos) || buriedScrap.contains(pos)) {
+                            return Material.AIR;
+                        }
+                        Material m = seen.at(x, y, z);
+                        boolean buried = terrain.inside(x, z) && !terrain.taken(x, z) && y < terrain.surface(x, z)
+                                && !seen.protectedAt(x, y, z) && !ObraSiteJudge.isValuable(m);
+                        return buried ? Material.AIR : m; // ruins under the grass are in nobody's way
+                    }
+
+                    @Override
+                    public boolean protectedAt(int x, int y, int z) {
+                        return seen.protectedAt(x, y, z);
+                    }
+                });
+        if (!report.canBuild()) {
+            return report;
+        }
+        Set<Pos> allScrap = new LinkedHashSet<>(agreed);
+        allScrap.addAll(buriedScrap);
+        allScrap.addAll(report.scrap());
+        return allScrap.isEmpty()
+                ? new ObraSiteJudge.Report(ObraSiteJudge.Verdict.CLEAR, Set.of(), null)
+                : new ObraSiteJudge.Report(ObraSiteJudge.Verdict.CLEAR_SCRAP, allScrap, null);
+    }
+
+    private Set<Pos> filterAgreed(String town, Rect scanRect, int minY, int maxY, ObraSiteJudge.BlockLookup seen) {
+        Set<Pos> known = new HashSet<>(agreed.getOrDefault(
+                town == null ? "" : town.toLowerCase(Locale.ROOT), Set.of()));
+        known.removeIf(p -> p.y() < minY || p.y() > maxY || p.x() < scanRect.minX() || p.x() > scanRect.maxX()
+                || p.z() < scanRect.minZ() || p.z() > scanRect.maxZ() || seen.protectedAt(p.x(), p.y(), p.z())
+                || ObraSiteJudge.isValuable(seen.at(p.x(), p.y(), p.z()))); // somebody used it meanwhile
+        return known;
+    }
+
+    private static Set<Pos> targetPlaces(World world, Set<Pos> going, ObraTurn turn) {
+        Set<Pos> out = new LinkedHashSet<>();
+        for (Pos p : going) {
+            if (!world.getType(p.x(), p.y(), p.z()).isAir()) {
+                out.add(turn.map(p));
+            }
+        }
+        return out;
+    }
+
+    private static Rect bounds(Rect rect, Set<Pos> places) {
+        int minX = rect.minX();
+        int minZ = rect.minZ();
+        int maxX = rect.maxX();
+        int maxZ = rect.maxZ();
+        for (Pos p : places) {
+            minX = Math.min(minX, p.x());
+            minZ = Math.min(minZ, p.z());
+            maxX = Math.max(maxX, p.x());
+            maxZ = Math.max(maxZ, p.z());
+        }
+        return new Rect(minX, minZ, maxX, maxZ);
+    }
+
+    private static int[] yBounds(World world, int estY, int shapeMaxY, Set<Pos> places) {
+        int minY = Math.max(world.getMinHeight() + 1, estY - 4);
+        int maxY = Math.min(world.getMaxHeight() - 1, estY + shapeMaxY + 4);
+        for (Pos p : places) {
+            minY = Math.min(minY, p.y());
+            maxY = Math.max(maxY, p.y());
+        }
+        return new int[]{minY, maxY};
     }
 
     /** Remembers the rubble that a plan of the town counted on, because the roads that go away change what touches it. */

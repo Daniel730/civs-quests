@@ -246,6 +246,27 @@ public final class ObraListener implements Listener, TabExecutor {
     // ---- expansion gate -----------------------------------------------------
     // Civs upgrades a town when its blueprint is placed inside it or with "/cv town" while holding it.
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlayerTerrainPlace(BlockPlaceEvent event) {
+        recordTerrainEdit(event.getBlock());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlayerTerrainBreak(BlockBreakEvent event) {
+        recordTerrainEdit(event.getBlock());
+    }
+
+    private void recordTerrainEdit(Block block) {
+        if (!service.enabled()) {
+            return;
+        }
+        String town = plugin.getCivsHook().townNameAt(block.getLocation());
+        if (town != null && !plugin.getCivsHook().isInRegion(block.getLocation())
+                && service.built(block) == null && (designer == null || designer.built(block) == null)) {
+            service.terrainHistory().recordPlayerEdit(town, block.getX(), block.getZ());
+        }
+    }
+
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onPlaceBlueprint(BlockPlaceEvent event) {
         Location at = event.getBlock().getLocation();

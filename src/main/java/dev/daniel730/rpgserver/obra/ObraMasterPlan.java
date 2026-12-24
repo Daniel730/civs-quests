@@ -38,8 +38,9 @@ final class ObraMasterPlan {
     private static final int SOIL_DEPTH = 3;
     private static final int BIG_LOT_PAD = 2;
     private static final int INTERNAL_STREET = ObraPlanner.STREET;
-    private static final int MAX_CARVE_DEPTH = 16;
-    private static final int MAX_FILL_HEIGHT = 14;
+    static final int SPAWN_RESERVE = 4;
+    static final int MAX_CARVE_DEPTH = 6;
+    static final int MAX_FILL_HEIGHT = 4;
     static final int MAX_TIERS_PER_DISTRICT = 4;
     private static final int MOST_YIELDING = 60;
     private static final int CORNER = 4;
@@ -156,9 +157,23 @@ final class ObraMasterPlan {
 
         List<Terrace> terraces = new ArrayList<>();
         List<Rect> reservedTerraces = new ArrayList<>();
+        Rect spawnPlaza = new Rect(cx - SPAWN_RESERVE, cz - SPAWN_RESERVE, cx + SPAWN_RESERVE, cz + SPAWN_RESERVE);
+        reservedTerraces.add(spawnPlaza.grow(APRON));
+        Set<Long> protectedCols = new HashSet<>();
+        for (int x = spawnPlaza.minX(); x <= spawnPlaza.maxX(); x++) {
+            for (int z = spawnPlaza.minZ(); z <= spawnPlaza.maxZ(); z++) {
+                protectedCols.add(ObraTerraform.columnKey(x, z));
+            }
+        }
         if (npcPois != null) {
             for (Point poi : npcPois) {
-                reservedTerraces.add(new Rect(poi.x() - 2, poi.z() - 2, poi.x() + 2, poi.z() + 2));
+                Rect poiBox = new Rect(poi.x() - 2, poi.z() - 2, poi.x() + 2, poi.z() + 2);
+                reservedTerraces.add(poiBox.grow(APRON));
+                for (int dx = -3; dx <= 3; dx++) {
+                    for (int dz = -3; dz <= 3; dz++) {
+                        protectedCols.add(ObraTerraform.columnKey(poi.x() + dx, poi.z() + dz));
+                    }
+                }
             }
         }
         Map<String, Spot> placedLots = new LinkedHashMap<>();
@@ -285,6 +300,12 @@ final class ObraMasterPlan {
         Map<String, DistrictKind> pieceDistrict = new LinkedHashMap<>();
         List<DistrictReport> reports = new ArrayList<>();
         List<Rect> occupiedRects = new ArrayList<>();
+        occupiedRects.add(spawnPlaza);
+        if (npcPois != null) {
+            for (Point poi : npcPois) {
+                occupiedRects.add(new Rect(poi.x() - 2, poi.z() - 2, poi.x() + 2, poi.z() + 2));
+            }
+        }
         for (Lot lot : orderedLots) {
             Spot sp = placedLots.get(lot.category());
             if (sp != null) {
@@ -359,7 +380,8 @@ final class ObraMasterPlan {
         }
 
         // Compute terraforming model against the original clean terrain.
-        ObraModel terraformingModel = buildTerraformModel(terraces, cleanTerrain, yielding, protectedDoorCols);
+        ObraModel terraformingModel = buildTerraformModel(terraces, cleanTerrain, yielding, protectedDoorCols,
+                protectedCols);
 
         // Phase 6: Build deadlock-free ordered step sequence.
         List<Rect> workRects = new ArrayList<>();
@@ -402,7 +424,11 @@ final class ObraMasterPlan {
                         continue;
                     }
                     ObraTerrain.Fit fit = sim.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
-                    if (fit.spread() > ObraTerraform.MAX_SPREAD) {
+                    if (fit.spread() > 8
+                            || maxSurface(sim, r) - fit.level() > 7
+                            || fit.level() - minSurface(sim, r) > 5
+                            || maxBaseline(sim, r) - fit.level() > 7
+                            || fit.level() - minBaseline(sim, r) > 5) {
                         continue;
                     }
                     double score = fit.spread() * 1.5 + fit.water() * 0.6
@@ -479,7 +505,9 @@ final class ObraMasterPlan {
         TerraceChoice best = null;
         int minAllowed = townGroundY - (kind == DistrictKind.RESIDENCIAL ? 4 : 6);
         int maxAllowed = townGroundY + (kind == DistrictKind.RESIDENCIAL ? 14 : 6);
-        int maxSpread = allowHeavyTerraform ? 24 : 8;
+        int maxSpread = allowHeavyTerraform ? 10 : 5;
+        int maxCarve = allowHeavyTerraform ? MAX_CARVE_DEPTH : 3;
+        int maxFill = allowHeavyTerraform ? MAX_FILL_HEIGHT : 2;
         int step = 2;
 
         for (TerraceLayout layout : layouts) {
@@ -495,10 +523,11 @@ final class ObraMasterPlan {
                         continue;
                     }
                     ObraTerrain.Fit fit = sim.fit(area.minX(), area.minZ(), area.maxX(), area.maxZ());
-                    if (fit.spread() > maxSpread || fit.water() > 35) {
+                    if (fit.spread() > maxSpread || fit.water() > 35
+                            || fit.level() < minAllowed || fit.level() > maxAllowed) {
                         continue;
                     }
-                    int targetY = Math.max(minAllowed, Math.min(maxAllowed, fit.level()));
+                    int targetY = fit.level();
                     Integer adjacentY = perimeterLevel(sim, area);
                     if (adjacentY != null && targetY == adjacentY + 1 && fit.spread() <= 4
                             && adjacentY >= minAllowed) {
@@ -508,7 +537,36 @@ final class ObraMasterPlan {
                     }
                     int carve = maxSurface(sim, area) - targetY;
                     int fill = targetY - minSurface(sim, area);
-                    if (allowHeavyTerraform && (carve > MAX_CARVE_DEPTH || fill > MAX_FILL_HEIGHT)) {
+                    int baseCarve = maxBaseline(sim, area) - targetY;
+                    int baseFill = targetY - minBaseline(sim, area);
+                    if (Math.max(carve, baseCarve) > maxCarve || Math.max(fill, baseFill) > maxFill) {
+                        continue;
+                    }
+                    int areaCols = (area.maxX() - area.minX() + 1) * (area.maxZ() - area.minZ() + 1);
+                    int playerCols = sim.playerEditedIn(area.minX(), area.minZ(), area.maxX(), area.maxZ());
+                    if (!allowHeavyTerraform && playerCols * 5 > areaCols) {
+                        continue;
+                    }
+                    int disturbedPlayer = 0;
+                    int flatPlayer = 0;
+                    if (playerCols > 0) {
+                        for (int px = area.minX(); px <= area.maxX(); px++) {
+                            for (int pz = area.minZ(); pz <= area.maxZ(); pz++) {
+                                if (sim.playerEdited(px, pz)) {
+                                    if (Math.abs(sim.surface(px, pz) - targetY) > 1) {
+                                        disturbedPlayer++;
+                                    } else {
+                                        flatPlayer++;
+                                    }
+                                }
+                            }
+                        }
+                        if (disturbedPlayer > 6) {
+                            continue;
+                        }
+                    }
+                    Point entry = terraceEntry(new Terrace(0, kind, area, targetY, APRON, false, false), cx, cz);
+                    if (sim.inside(entry.x(), entry.z()) && Math.abs(sim.surface(entry.x(), entry.z()) - targetY) > 5) {
                         continue;
                     }
                     double dist = anchor != null
@@ -522,7 +580,8 @@ final class ObraMasterPlan {
                         case RESIDENCIAL -> Math.max(0, targetY - townGroundY - 2) * 0.25 + dist * 0.15;
                         case OBRAS_MAIORES, LOTE -> dist * 0.15;
                     };
-                    double score = fit.spread() * 0.8 + fit.water() * 0.5 + elevPenalty
+                    double score = fit.spread() * 0.8 + fit.water() * 0.5 + carve * 1.2 + fill * 2.2
+                            + disturbedPlayer * 4.5 - flatPlayer * 0.25 + elevPenalty
                             - layout.capacity * 2.5 - (layout.rows == 2 ? 3.0 : 0.0);
                     if (best == null || score < best.score) {
                         best = new TerraceChoice(area, targetY, layout, score);
@@ -839,19 +898,21 @@ final class ObraMasterPlan {
     // ---- Terraforming model builder (for preview & Parte 2 execution) -------
 
     private static ObraModel buildTerraformModel(List<Terrace> terraces, ObraTerrain clean,
-                                                 Set<Long> yielding, Set<Long> protectedDoorCols) {
+                                                 Set<Long> yielding, Set<Long> protectedDoorCols,
+                                                 Set<Long> protectedCols) {
         Map<Pos, String> blocks = new LinkedHashMap<>();
         for (Terrace t : terraces) {
             Rect a = t.area;
             for (int x = a.minX() - t.apron; x <= a.maxX() + t.apron; x++) {
                 for (int z = a.minZ() - t.apron; z <= a.maxZ() + t.apron; z++) {
-                    if (!clean.inside(x, z) || (clean.taken(x, z) && !isYielding(yielding, x, z))) {
+                    if (!clean.inside(x, z) || (clean.taken(x, z) && !isYielding(yielding, x, z))
+                            || (protectedCols != null && protectedCols.contains(ObraTerraform.columnKey(x, z)))) {
                         continue;
                     }
                     int dx = Math.max(0, Math.max(a.minX() - x, x - a.maxX()));
                     int dz = Math.max(0, Math.max(a.minZ() - z, z - a.maxZ()));
                     int d = Math.max(dx, dz);
-                    if (d > 0 && Math.hypot(dx, dz) > t.apron + 0.5) {
+                    if (d > 0 && (Math.hypot(dx, dz) > t.apron + 0.5 || clean.playerEdited(x, z))) {
                         continue;
                     }
                     int nat = clean.surface(x, z);
@@ -942,6 +1003,26 @@ final class ObraMasterPlan {
         for (int x = r.minX(); x <= r.maxX(); x++) {
             for (int z = r.minZ(); z <= r.maxZ(); z++) {
                 min = Math.min(min, terrain.surface(x, z));
+            }
+        }
+        return min;
+    }
+
+    private static int maxBaseline(ObraTerrain terrain, Rect r) {
+        int max = Integer.MIN_VALUE;
+        for (int x = r.minX(); x <= r.maxX(); x++) {
+            for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                max = Math.max(max, terrain.baseline(x, z));
+            }
+        }
+        return max;
+    }
+
+    private static int minBaseline(ObraTerrain terrain, Rect r) {
+        int min = Integer.MAX_VALUE;
+        for (int x = r.minX(); x <= r.maxX(); x++) {
+            for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                min = Math.min(min, terrain.baseline(x, z));
             }
         }
         return min;

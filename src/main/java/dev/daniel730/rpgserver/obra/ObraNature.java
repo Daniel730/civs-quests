@@ -21,7 +21,8 @@ final class ObraNature {
     private static final int NEAR = 5;         // hills further from everything are as nature made them
     private static final int PASSAGE = 3;      // columns that stay free to walk before a slope
     private static final int ROOF = 3;
-    private static final int CRUMBLE = 12;      // the edge loses no more than this
+    private static final int CRUMBLE = 8;       // the edge loses no more than this
+    private static final double MAX_PILE = 3.0; // gentle talus only; never build tall artificial mounds
 
     /** What is at a place in the world. */
     interface Blocks {
@@ -161,7 +162,7 @@ final class ObraNature {
             int drop = drop(land, bare, out, line, k);
             int foot = land.surface(x + out[0], z + out[1]);
             int low = room(land, bare, x + out[0], z + out[1], out[0], out[1]);
-            double pile = drop * (0.9 * noise(x, z, 4, 1) + 0.3 * noise(x, z, 2, 2) - (cliff ? 0 : 0.1));
+            double pile = Math.min(MAX_PILE, drop * 0.5 * (0.6 * noise(x, z, 4, 1) + 0.4 * noise(x, z, 2, 2)));
             for (int far = 0; low - far > PASSAGE && Math.round(pile) > 0; far++) {
                 int px = x + out[0] * (far + 1);
                 int pz = z + out[1] * (far + 1);

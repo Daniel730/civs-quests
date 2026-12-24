@@ -459,4 +459,77 @@ public class ObraMasterPlanTest {
         assertEquals(t1, ObraMasterPlan.decodeTerrace(ObraMasterPlan.encodeTerrace(t1)));
         assertEquals(t2, ObraMasterPlan.decodeTerrace(ObraMasterPlan.encodeTerrace(t2)));
     }
+
+    @Test
+    public void masterPlanProtectsTownSpawnPointFromTerracesAndTerraforming() {
+        int radius = 36;
+        ObraTerrain terrain = new ObraTerrain(-radius, -radius, radius * 2 + 1);
+        for (int x = -radius; x <= radius; x++) {
+            for (int z = -radius; z <= radius; z++) {
+                int y = z < -10 ? Math.min(82, 67 + (-10 - z)) : 67;
+                terrain.set(x, z, y, y, false);
+            }
+        }
+        List<Piece> pieces = List.of(
+                new Piece("shop1", 3, "comercio", new Spot(-14, 68, 8, 0)),
+                new Piece("shop2", 3, "comercio", new Spot(14, 68, 12, 0)),
+                new Piece("house1", 3, "casas", new Spot(-10, 68, -14, 0)),
+                new Piece("house2", 3, "casas", new Spot(10, 68, -14, 0))
+        );
+        ObraMasterPlan.Result res = ObraMasterPlan.build(terrain, 0, 0, radius, pieces, List.of(), List.of(),
+                Set.of(), Set.of(), Set.of());
+        Rect spawn = new Rect(-ObraMasterPlan.SPAWN_RESERVE, -ObraMasterPlan.SPAWN_RESERVE,
+                ObraMasterPlan.SPAWN_RESERVE, ObraMasterPlan.SPAWN_RESERVE);
+        for (Terrace t : res.terraces()) {
+            assertFalse("terrace " + t.area() + " must not overlap spawn " + spawn,
+                    ObraPlanner.touch(t.area(), spawn));
+        }
+        res.terraformingModel().blocks().keySet().forEach(p ->
+                assertFalse("terraforming must not touch spawn column at " + p,
+                        p.x() >= spawn.minX() && p.x() <= spawn.maxX()
+                                && p.z() >= spawn.minZ() && p.z() <= spawn.maxZ()));
+    }
+
+    @Test
+    public void masterPlanRespectsLocalElevationWithoutGiantMounds() {
+        int radius = 38;
+        ObraTerrain terrain = new ObraTerrain(-radius, -radius, radius * 2 + 1);
+        for (int x = -radius; x <= radius; x++) {
+            for (int z = -radius; z <= radius; z++) {
+                int y = 64 + Math.max(0, Math.min(20, (x - 8)));
+                terrain.set(x, z, y, y, false);
+            }
+        }
+        Point npc = new Point(-10, 0);
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                terrain.take(npc.x() + dx, npc.z() + dz, npc.x() + dx, npc.z() + dz);
+            }
+        }
+        List<Piece> pieces = List.of(
+                new Piece("farm1", 3, "campo", new Spot(-18, 65, -12, 0)),
+                new Piece("farm2", 3, "campo", new Spot(-18, 65, 12, 0)),
+                new Piece("work1", 3, "oficinas", new Spot(18, 75, -10, 0)),
+                new Piece("work2", 3, "oficinas", new Spot(18, 75, 10, 0))
+        );
+        ObraMasterPlan.Result res = ObraMasterPlan.build(terrain, 0, 0, radius, pieces, List.of(), List.of(),
+                Set.of(), Set.of(), Set.of(), List.of(npc));
+        Rect npcBox = new Rect(npc.x() - 2, npc.z() - 2, npc.x() + 2, npc.z() + 2);
+        for (Terrace t : res.terraces()) {
+            int maxS = Integer.MIN_VALUE;
+            int minS = Integer.MAX_VALUE;
+            for (int x = t.area().minX(); x <= t.area().maxX(); x++) {
+                for (int z = t.area().minZ(); z <= t.area().maxZ(); z++) {
+                    maxS = Math.max(maxS, terrain.surface(x, z));
+                    minS = Math.min(minS, terrain.surface(x, z));
+                }
+            }
+            assertTrue("terrace carve exceeds cap: " + (maxS - t.targetY()) + " in " + t,
+                    maxS - t.targetY() <= ObraMasterPlan.MAX_CARVE_DEPTH);
+            assertTrue("terrace fill exceeds cap: " + (t.targetY() - minS) + " in " + t,
+                    t.targetY() - minS <= ObraMasterPlan.MAX_FILL_HEIGHT);
+            assertFalse("terrace apron must not overlap NPC POI " + npcBox,
+                    ObraPlanner.touch(t.area().grow(t.apron()), npcBox));
+        }
+    }
 }
