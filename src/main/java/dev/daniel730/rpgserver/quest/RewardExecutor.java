@@ -1,5 +1,6 @@
 package dev.daniel730.rpgserver.quest;
 
+import dev.daniel730.rpgserver.progression.CivsSkillNames;
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.perk.PerkDefinition;
 import org.bukkit.entity.Player;
@@ -82,7 +83,7 @@ public final class RewardExecutor {
             }
             if (plugin.getCivsHook().addSkillXp(player, entry.getKey(), amount)) {
                 summaryLines.add("<green>🏗</green> <white>+" + formatXp(amount)
-                        + " XP Civs em " + displayCivsSkill(entry.getKey()) + "</white>");
+                        + " XP Civs em " + CivsSkillNames.of(entry.getKey()) + "</white>");
             }
         }
     }
@@ -181,15 +182,6 @@ public final class RewardExecutor {
             case "excavation" -> "Escavação";
             case "enchanting" -> "Encantamento";
             case "alchemy" -> "Alquimia";
-            default -> capitalize(skill);
-        };
-    }
-
-    private static String displayCivsSkill(String skill) {
-        return switch (skill.toLowerCase(Locale.ROOT)) {
-            case "mining" -> "Mineração";
-            case "building" -> "Construção";
-            case "sword", "axe", "bow" -> capitalize(skill);
             default -> capitalize(skill);
         };
     }

@@ -5,6 +5,7 @@ import dev.daniel730.rpgserver.config.PluginConfig;
 import dev.daniel730.rpgserver.hook.CivsHook;
 import dev.daniel730.rpgserver.obra.ObraService;
 import dev.daniel730.rpgserver.profile.PlayerProfile;
+import dev.daniel730.rpgserver.perk.PerkDefinition;
 import dev.daniel730.rpgserver.progression.SkillTreeManager;
 import dev.daniel730.rpgserver.quest.Quest;
 import dev.daniel730.rpgserver.quest.QuestManager;
@@ -281,10 +282,13 @@ public final class PlayerHubGui {
             traitLore.add(messages.parse("<green>Buff:</green> <white>" + formatTrait(trait.buffStat(), trait.buffValue()) + "</white>"));
             traitLore.add(messages.parse("<red>Debuff:</red> <white>" + formatTrait(trait.debuffStat(), trait.debuffValue()) + "</white>"));
         } else {
-            traitLore.add(messages.parse("<gray>Sem traços de caminho configurados.</gray>"));
+            for (PerkDefinition perk : plugin.getSkillTreeManager().getPerksForBranch(archetype, "")) {
+                traitLore.add(messages.parse("<green>" + perk.getName() + ":</green> <white>"
+                        + perk.getDescription() + "</white>"));
+            }
         }
         inventorySet(holder, content, 20, infoItem(Material.GOLDEN_APPLE,
-                messages.parse("<gold>Traços do Caminho</gold>"), traitLore));
+                messages.parse(trait != null ? "<gold>Traços do Caminho</gold>" : "<gold>Poderes do Caminho</gold>"), traitLore));
 
         List<Quest> chain = questManager.getArchetypeStoryQuests(player, profile, archetype);
         List<Component> chainLore = new ArrayList<>();

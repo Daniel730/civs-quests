@@ -73,4 +73,10 @@ public class HeartStacksTest {
         assertEquals("26/26", HeartStacks.numbers(25.2, 25.2));
         assertEquals("1/20", HeartStacks.numbers(0.3, 20));
     }
+
+    @Test
+    public void textWidthFollowsTheVanillaFont() {
+        assertEquals(64, HeartStacks.textWidth("20/20 24/24"));
+        assertEquals(2 + 3 + 4 + 5 + 6, HeartStacks.textWidth("iltfa"));
+    }
 }
