@@ -745,6 +745,17 @@ public final class ObraService {
         return (int) smallWorks(town).stream().filter(j -> small(j.type).role().equals("morador")).count();
     }
 
+    /** Names of whoever lives in the little houses and gardens of the town. */
+    public List<String> residents(String town) {
+        return people.all().stream().filter(p -> p.town().equals(town) && ObraLife.works(p)).map(Person::name)
+                .distinct().sorted().toList();
+    }
+
+    /** Shows this resident carrying something, when somebody is there to see it. Moves no items. */
+    public void errand(String town, String who, Location from, Location to, Material item) {
+        watch.life().errand(town, who, from, to, item);
+    }
+
     /** Tells Civs who lives in the little houses, because they count for the town to grow. */
     private void reportResidents() {
         towns().forEach(t -> plugin.getCivsHook().reportResidents(t.name(), houseResidents(t.name())));

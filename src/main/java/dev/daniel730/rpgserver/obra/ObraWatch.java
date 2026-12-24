@@ -62,6 +62,10 @@ final class ObraWatch implements Listener {
         this.life = new ObraLife(plugin, service, this);
     }
 
+    ObraLife life() {
+        return life;
+    }
+
     void start() {
         stop();
         tasks.add(Bukkit.getScheduler().runTaskTimer(plugin, this::patrol, 130L, 40L));
