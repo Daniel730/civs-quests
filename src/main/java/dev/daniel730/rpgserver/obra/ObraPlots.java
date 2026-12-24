@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,6 +30,7 @@ final class ObraPlots {
     private static final int[][] WANTED = {{15, 2}, {13, 4}, {11, 3}, {9, 7}, {7, 3}};
     /** Height over the ground that has to be free under an upper floor. */
     static final int HEADROOM = 11;
+    private static final int TALL = 20;
     static final int BANK = 3;                 // columns around a plot where the ground leans to it
     private static final int ALLEY = 2;        // columns between a plot and anything else
     private static final int CUT = 13;
@@ -185,24 +187,38 @@ final class ObraPlots {
 
     /**
      * New plots besides those in {@code kept}. {@code land}: the town from above, with everything marked that has to
-     * stay; {@code under}: the same from under its upper floors, for the plots down there.
+     * stay; {@code under}: the same from under its upper floors, for the plots down there. {@code first}:
+     * buildings that already wait for a plot, which choose before all others and lie in the open, because nobody knows
+     * how high they get; {@code reserved}: ids of the kept ones that wait for such a building. Without
+     * {@code more} there are no others.
      */
     static Plan plan(ObraTerrain land, ObraTerrain under, int cx, int cz, int radius, Collection<Point> from,
-                     List<Terrace> kept, int firstId) {
+                     List<Terrace> kept, int firstId, List<ObraNeeds.Need> first, Set<Integer> reserved, boolean more) {
         List<Terrace> plots = new ArrayList<>();
         List<Rect> busy = new ArrayList<>();
         kept.forEach(t -> busy.add(t.area().grow(ALLEY)));
         Walks above = walks(land, from);
         Walks below = walks(under, from);
         int id = firstId;
-        for (int[] want : WANTED) {
+        List<int[]> wanted = new ArrayList<>();
+        first.forEach(n -> wanted.add(new int[]{n.side(), 1, n.least()}));
+        for (int[] want : more ? WANTED : new int[0][]) {
+            wanted.add(new int[]{want[0], want[1] - (int) kept.stream().filter(t -> side(t) == want[0]
+                    && !reserved.contains(t.id())).count(), 0});
+        }
+        Map<Integer, List<Candidate>> open = new HashMap<>();
+        for (int at = 0; at < wanted.size(); at++) {
+            int[] want = wanted.get(at);
             int side = want[0];
-            int left = want[1] - (int) kept.stream().filter(t -> side(t) == side).count();
+            int left = want[1];
             if (left <= 0) {
                 continue;
             }
-            List<Candidate> found = new ArrayList<>(candidates(land, above, cx, cz, radius, side, false));
-            found.addAll(candidates(under, below, cx, cz, radius, side, true));
+            List<Candidate> found = new ArrayList<>(open.computeIfAbsent(side, s -> candidates(land, above, cx, cz,
+                    radius, s, false)));
+            if (want[2] == 0) {
+                found.addAll(candidates(under, below, cx, cz, radius, side, true));
+            }
             found.sort(Comparator.comparingDouble(Candidate::score)); // stable, so ties go to the first one
             for (Candidate c : found) {
                 Rect door = doorstep(c);
@@ -219,6 +235,9 @@ final class ObraPlots {
                         c.y - range[0] >= 4));
                 left--;
             }
+            if (left > 0 && side - 2 >= want[2] && want[2] > 0) { // a smaller one of its kind is better than none
+                wanted.add(at + 1, new int[]{side - 2, left, want[2]});
+            }
         }
         reachable(land, under, from, plots, kept);
         Map<Pos, String> blocks = new LinkedHashMap<>(model(land, plots.stream().filter(t -> !hung(under, t)).toList()));
@@ -228,11 +247,20 @@ final class ObraPlots {
 
     /** The plot lies under an upper floor. */
     static boolean hung(ObraTerrain under, Terrace t) {
+        return covered(under, t, Integer.MAX_VALUE);
+    }
+
+    /** What is over the plot, be it a floor or a stray block, leaves no room for a building with a high roof. */
+    static boolean low(ObraTerrain under, Terrace t) {
+        return covered(under, t, TALL);
+    }
+
+    private static boolean covered(ObraTerrain under, Terrace t, int height) {
         Rect a = t.area();
         for (int x = a.minX(); x <= a.maxX(); x++) {
             for (int z = a.minZ(); z <= a.maxZ(); z++) {
                 Integer lid = under.lid(x, z);
-                if (lid != null && lid > t.targetY()) {
+                if (lid != null && lid > t.targetY() && lid - t.targetY() < height) {
                     return true;
                 }
             }

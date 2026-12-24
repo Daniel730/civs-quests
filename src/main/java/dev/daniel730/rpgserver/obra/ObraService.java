@@ -2,6 +2,7 @@ package dev.daniel730.rpgserver.obra;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.hook.CivsHook;
+import dev.daniel730.rpgserver.hook.CivsHook.GrowthNeeds;
 import dev.daniel730.rpgserver.hook.CivsHook.TownGrowth;
 import dev.daniel730.rpgserver.hook.CivsHook.TownSnapshot;
 import dev.daniel730.rpgserver.obra.ObraDefinition.Npc;
@@ -645,6 +646,28 @@ public final class ObraService {
         } else {
             lots.release(town, category);
             then.run();
+        }
+    }
+
+    /** Civs buildings that the town misses to become the next type and that need ground. */
+    List<ObraNeeds.Need> needs(Player player, String town, Collection<String> coming) {
+        return ObraNeeds.of(growthNeeds(player, town), coming, k -> lots != null && lots.released(town, k));
+    }
+
+    GrowthNeeds growthNeeds(Player player, String town) {
+        reportResidents();
+        return plugin.getCivsHook().growthNeeds(player, town);
+    }
+
+    /** The owner lets the plots for a building of the next type go, or wants them back. */
+    void toggleNeed(Player player, String town, String key) {
+        if (refuse(player, town)) {
+            return;
+        }
+        if (lots.released(town, ObraNeeds.MARK + key)) {
+            lots.want(town, ObraNeeds.MARK + key);
+        } else {
+            lots.release(town, ObraNeeds.MARK + key);
         }
     }
 

@@ -626,7 +626,13 @@ public final class CivsDesigner {
             ObraTerrain under = terrain.under();
             List<ObraMasterPlan.Terrace> waiting = town == null ? List.of()
                     : planner.waiting(world, town.name(), terrain, under);
+            ObraNeeds.Kept kept = town == null ? ObraNeeds.Kept.NONE
+                    : planner.kept(player, world, town.name(), waiting, under);
             survey(world, terrain, draft);
+            if (draft.old == null) {
+                draft.reserved = CivsTown.reserved(kept, waiting, draft.blueprint.key());
+                draft.reserved.keySet().forEach(t -> terrain.hold(t.area()));
+            }
             int r = draft.spec.radius();
             int baseTolerance = r <= 3 ? 4 : 8; // level places come first anyway
             int tolerance = draft.terraform ? Math.max(baseTolerance, ObraTerraform.MAX_SPREAD) : baseTolerance;
@@ -637,10 +643,15 @@ public final class CivsDesigner {
                 return;
             }
             ObraShape shape = draft.shape();
-            List<ObraMasterPlan.Terrace> plots = waiting.stream().filter(t -> roof(under, t, shape)).toList();
+            List<ObraMasterPlan.Terrace> plots = waiting.stream().filter(t -> roof(under, t, shape)
+                    && !draft.reserved.containsKey(t)).toList();
             plots.forEach(t -> terrain.level(t.area(), t.targetY()));
-            List<Spot> ready = ObraPlots.suggest(shape, terrain, plots, List.of(new ObraPather.Point(cx, cz)),
-                    SUGGESTIONS);
+            List<Spot> ready = new ArrayList<>(); // first the plots that wait for this very building
+            for (boolean mine : new boolean[]{true, false}) {
+                ready.addAll(ObraPlots.suggest(shape, terrain, plots.stream().filter(t -> kept.holds(t) == mine)
+                        .toList(), List.of(new ObraPather.Point(cx, cz)), SUGGESTIONS - ready.size()));
+            }
+            long waited = plots.stream().filter(kept::holds).count();
             String group = CivsTown.group(draft.small != null ? draft.small.type() : draft.blueprint.key());
             ObraMasterPlan.DistrictKind distKind = "luzes".equals(group)
                     ? null : ObraMasterPlan.DistrictKind.fromGroup(group);
@@ -665,7 +676,9 @@ public final class CivsDesigner {
                     }
                 }
                 Bukkit.getScheduler().runTask(plugin, () -> {
-                    if (suggest && !ready.isEmpty()) {
+                    if (suggest && waited > 0 && !ready.isEmpty()) {
+                        player.sendMessage("§a⚒ Há lugar guardado para esta construção, que a vila precisa para crescer.");
+                    } else if (suggest && !ready.isEmpty()) {
                         player.sendMessage("§a⚒ " + (ready.size() == 1 ? "Há 1 lote pronto" : "Há " + ready.size()
                                 + " lotes prontos") + " para esta construção, com o terreno já nivelado.");
                     } else if (suggest && !distSpots.isEmpty()) {
@@ -776,6 +789,10 @@ public final class CivsDesigner {
         ObraLots.Lot lot = draft.old == null ? obras.lotAt(player.getWorld(), draft.box(at)) : null;
         if (lot != null) {
             return obras.lotNotice(lot);
+        }
+        String kept = draft.old != null ? null : CivsTown.notice(draft.reserved, draft.box(at), at.y());
+        if (kept != null) {
+            return kept;
         }
         if (draft.small != null) {
             return smallRefusal(player, draft, at);

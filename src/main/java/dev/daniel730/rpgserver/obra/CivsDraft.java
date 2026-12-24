@@ -43,6 +43,8 @@ final class CivsDraft {
     private Design design;
     /** Where it goes, once chosen. */
     Spot spot;
+    /** Plots there that wait for buildings of the next type of the town, which this one is not. */
+    Map<ObraMasterPlan.Terrace, ObraNeeds.Need> reserved = Map.of();
     /** Optional terraforming with block return before construction. */
     boolean terraform;
     /** Optional automatic path connecting the entrance to nearby buildings/roads. */

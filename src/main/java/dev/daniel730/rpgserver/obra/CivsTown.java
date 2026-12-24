@@ -63,7 +63,18 @@ final class CivsTown {
     record Proposal(TownSnapshot town, World world, boolean tidy, ObraPlanner.Plan plan,
                     Map<String, ObraLots.Design> designs, List<Fence> walls, Map<String, Found> found,
                     Set<Long> streets, ObraMasterPlan.Result master, int npcPoiCount,
-                    List<ObraService.NpcPoi> npcPois) {
+                    List<ObraService.NpcPoi> npcPois, Room room) {
+        Proposal(TownSnapshot town, World world, boolean tidy, ObraPlanner.Plan plan,
+                 Map<String, ObraLots.Design> designs, List<Fence> walls, Map<String, Found> found,
+                 Set<Long> streets, ObraMasterPlan.Result master, int npcPoiCount, List<ObraService.NpcPoi> npcPois) {
+            this(town, world, tidy, plan, designs, walls, found, streets, master, npcPoiCount, npcPois, Room.NONE);
+        }
+
+        Proposal with(Room room) {
+            return new Proposal(town, world, tidy, plan, designs, walls, found, streets, master, npcPoiCount, npcPois,
+                    room);
+        }
+
         /** Where a great work that stands goes, by its id. */
         Map<String, Spot> works() {
             Map<String, Spot> out = new LinkedHashMap<>();
@@ -94,12 +105,34 @@ final class CivsTown {
 
         boolean empty() {
             return moving() == 0 && plan.lots().isEmpty() && again().isEmpty()
-                    && (master == null || master.terraformingModel().blocks().isEmpty());
+                    && (master == null || master.terraformingModel().blocks().isEmpty()) && room.fresh.isEmpty();
+        }
+
+        /** Whether the plan leaves this ground alone. */
+        boolean spares(Rect r) {
+            return plan.steps().stream().noneMatch(s -> ObraPlanner.touch(r, s.piece().rect(s.to())))
+                    && plan.lots().entrySet().stream().noneMatch(e -> ObraPlanner.touch(r,
+                    designs.get(e.getKey()).shape().rect(e.getValue())))
+                    && (master == null || master.terraces().stream().noneMatch(t -> ObraPlanner.touch(r,
+                    t.area().grow(t.apron()))) && !on(master.roads(), r));
         }
 
         /** Buildings that end up somewhere else. */
         int moving() {
             return (int) plan.steps().stream().map(s -> s.piece().id()).distinct().count();
+        }
+    }
+
+    /**
+     * Ground that a plan keeps for the next type of the town. {@code waiting}: plots of the town that are ready;
+     * {@code fresh}: the ones that are made ready along with it, and how; {@code kept}: what they wait for.
+     */
+    record Room(List<ObraMasterPlan.Terrace> waiting, List<ObraMasterPlan.Terrace> fresh, ObraModel model,
+                ObraNeeds.Kept kept) {
+        static final Room NONE = new Room(List.of(), List.of(), null, ObraNeeds.Kept.NONE);
+
+        List<ObraMasterPlan.Terrace> reserved() {
+            return java.util.stream.Stream.concat(waiting.stream(), fresh.stream()).filter(kept::holds).toList();
         }
     }
 
@@ -244,8 +277,11 @@ final class CivsTown {
                     if (terrain == null || !player.isOnline() || !player.getWorld().equals(world)) {
                         return;
                     }
+                    Map<ObraMasterPlan.Terrace, ObraNeeds.Need> reserved = town == null ? Map.of()
+                            : reserved(player, world, town.name(), terrain, job.type);
                     designer.survey(world, terrain);
                     obras.holdLots(world, terrain, null);
+                    reserved.keySet().forEach(t -> terrain.hold(t.area()));
                     ObraPlacement.Area area = new ObraPlacement.Area(terrain, centre.getBlockX(), centre.getBlockZ(),
                             reach, ObraTerraform.MAX_SPREAD, town == null ? "fica longe demais" : "fica fora da vila",
                             true);
@@ -254,12 +290,13 @@ final class CivsTown {
                                 reach, ObraTerraform.MAX_SPREAD, 5);
                         Bukkit.getScheduler().runTask(plugin, () -> placement.start(player,
                                 new ObraPlacement.Request(job.name, shape, s -> s, area, spots, -1, null,
-                                        controls(player, job, shape))));
+                                        controls(player, job, shape, reserved))));
                     });
                 });
     }
 
-    private ObraPlacement.Controls controls(Player player, Job job, ObraShape shape) {
+    private ObraPlacement.Controls controls(Player player, Job job, ObraShape shape,
+                                           Map<ObraMasterPlan.Terrace, ObraNeeds.Need> reserved) {
         World world = Bukkit.getWorld(job.world);
         return new ObraPlacement.Controls() {
             @Override
@@ -289,9 +326,68 @@ final class CivsTown {
             @Override
             public String check(Spot at) {
                 ObraLots.Lot lot = obras.lotAt(world, shape.rect(at));
-                return lot == null ? null : obras.lotNotice(lot);
+                return lot != null ? obras.lotNotice(lot) : notice(reserved, shape.rect(at), at.y());
             }
         };
+    }
+
+    // ---- ground for the next type of the town --------------------------------
+
+    /** Which of the {@code waiting} plots are kept for buildings that the town needs to grow. */
+    ObraNeeds.Kept kept(Player player, World world, String town, List<ObraMasterPlan.Terrace> waiting,
+                        ObraTerrain under) {
+        return ObraNeeds.keep(needs(player, world, town), open(waiting, under));
+    }
+
+    private List<ObraNeeds.Need> needs(Player player, World world, String town) {
+        return obras.needs(player, town, state.jobs.values().stream().filter(j -> j.active()
+                && j.world.equals(world.getName()) && town.equalsIgnoreCase(j.town != null ? j.town
+                : plugin.getCivsHook().townNameAt(CivsDesigner.mark(j)))).map(j -> j.type).toList());
+    }
+
+    /** Under a low floor nobody knows whether the building fits. */
+    private static List<ObraMasterPlan.Terrace> open(List<ObraMasterPlan.Terrace> plots, ObraTerrain under) {
+        return plots.stream().filter(t -> !ObraPlots.low(under, t)).toList();
+    }
+
+    private Map<ObraMasterPlan.Terrace, ObraNeeds.Need> reserved(Player player, World world, String town,
+                                                                 ObraTerrain terrain, String type) {
+        ObraTerrain under = terrain.under();
+        List<ObraMasterPlan.Terrace> waiting = waiting(world, town, terrain, under);
+        return reserved(kept(player, world, town, waiting, under), waiting, type);
+    }
+
+    /** The plots where a building of this type may not go, and what they wait for. */
+    static Map<ObraMasterPlan.Terrace, ObraNeeds.Need> reserved(ObraNeeds.Kept kept,
+                                                                List<ObraMasterPlan.Terrace> plots, String type) {
+        Map<ObraMasterPlan.Terrace, ObraNeeds.Need> out = new LinkedHashMap<>();
+        plots.stream().filter(t -> kept.refuses(t, type)).forEach(t -> out.put(t, kept.plots().get(t.id())));
+        return out;
+    }
+
+    /** Why nothing else goes there, or null. */
+    static String notice(Map<ObraMasterPlan.Terrace, ObraNeeds.Need> reserved, Rect r, int y) {
+        return reserved.entrySet().stream().filter(e -> ObraPlanner.touch(e.getKey().area(), r)
+                        && Math.abs(y - 1 - e.getKey().targetY()) < ObraPlots.HEADROOM)
+                .map(e -> "lugar guardado para " + e.getValue().name() + ", que a vila precisa para crescer; o dono"
+                        + " libera em /obra").findFirst().orElse(null);
+    }
+
+    /** Reads the town to tell the {@code then} which plots wait for what. */
+    void room(Player player, String name, Consumer<Room> then) {
+        TownSnapshot town = obras.town(name);
+        World world = town == null ? null : town.center().getWorld();
+        if (world == null) {
+            return;
+        }
+        ObraTerrain.scan(plugin, world, town.center().getBlockX(), town.center().getBlockZ(), town.radius() + AROUND,
+                terrain -> {
+                    if (terrain != null) {
+                        ObraTerrain under = terrain.under();
+                        List<ObraMasterPlan.Terrace> waiting = waiting(world, name, terrain, under);
+                        then.accept(new Room(waiting, List.of(), null, kept(player, world, name, waiting, under)));
+                    }
+                });
     }
 
     // ---- the plan -----------------------------------------------------------
@@ -304,6 +400,16 @@ final class CivsTown {
 
     /** Draws the town anew. {@code tidy}: every building in rows; otherwise only what is in the way moves. */
     void propose(Player player, String name, boolean tidy, Consumer<Proposal> then) {
+        if (busy() != null || !obras.mayChoose(player, name) || obras.town(name) == null) {
+            propose(player, name, tidy, Room.NONE, then); // says why not
+        } else if (tidy) { // room for what the town needs to grow comes before everything else
+            plots(player, name, false, p -> propose(player, name, true, p.room(), then));
+        } else {
+            room(player, name, room -> propose(player, name, false, room, then));
+        }
+    }
+
+    private void propose(Player player, String name, boolean tidy, Room room, Consumer<Proposal> then) {
         TownSnapshot town = obras.town(name);
         World world = town == null ? null : town.center().getWorld();
         if (world == null || !obras.mayChoose(player, name)) {
@@ -415,10 +521,26 @@ final class CivsTown {
                             rects, loose, kinds, npcPoiPoints, npcPois, fixedDoorPoints);
                     return roomier(draft.apply(null, false), built, freed -> draft.apply(freed, true));
                 };
-                Proposal done = best.apply(terrain);
+                Proposal done = keeping(terrain, room, best);
                 Bukkit.getScheduler().runTask(plugin, () -> then.accept(done));
             });
         });
+    }
+
+    /** The great works come before the plots, when there is no room for both. */
+    static Proposal keeping(ObraTerrain terrain, Room room, Function<ObraTerrain, Proposal> best) {
+        if (room.reserved().isEmpty()) {
+            return best.apply(terrain).with(new Room(room.waiting, List.of(), null, room.kept));
+        }
+        ObraTerrain land = terrain.copy();
+        room.reserved().forEach(t -> take(land, t.area().grow(1)));
+        Proposal with = best.apply(land).with(room);
+        if (with.kinds(false).isEmpty() && with.stuck().isEmpty()) {
+            return with;
+        }
+        Proposal without = best.apply(terrain);
+        return without.kinds(true).size() > with.kinds(true).size() || without.stuck().size() < with.stuck().size()
+                ? without.with(new Room(room.waiting, List.of(), null, ObraNeeds.Kept.NONE)) : with;
     }
 
     /**
@@ -1011,6 +1133,8 @@ final class CivsTown {
                     + " NPCs da vila protegidos em praça própria e ligados aos caminhos.");
         }
         proposal.again().forEach(w -> posts(player, proposal.world, w, shown));
+        proposal.room.reserved().forEach(t -> outline(player, proposal.world, t.area(), t.targetY(),
+                Material.MAGENTA_CONCRETE.createBlockData(), shown));
         proposal.plan.lots().forEach((kind, spot) -> outline(player, proposal.world,
                 proposal.designs.get(kind).shape().rect(spot), Material.GOLD_BLOCK.createBlockData(), shown));
         Set<Long> roadPreview = master != null ? master.roads() : proposal.streets();
@@ -1115,24 +1239,48 @@ final class CivsTown {
         if (proposal.tidy || !batch.trips.isEmpty() || crossed(town, proposal)) {
             batch.oldRoads.addAll(builder.saved(ObraService.roadPrefix(town)));
         }
-        if (proposal.master != null && !proposal.master.terraformingModel().blocks().isEmpty()) {
+        Map<Pos, String> levelled = new LinkedHashMap<>();
+        if (proposal.master != null) {
+            levelled.putAll(proposal.master.terraformingModel().blocks());
+        }
+        if (!proposal.room.fresh.isEmpty()) {
+            levelled.putAll(proposal.room.model.blocks());
+        }
+        if (!levelled.isEmpty()) {
             String tSite = terraceSite(batch);
             try {
-                builder.saveInstance(tSite, proposal.master.terraformingModel());
+                builder.saveInstance(tSite, ObraGrid.model(List.of(levelled)));
                 batch.terraceSite = tSite;
             } catch (IOException e) {
                 plugin.getLogger().warning("Terraplanagem de " + town + ": " + e.getMessage());
             }
         }
-        if (proposal.master != null) {
+        if (proposal.master != null || !proposal.room.fresh.isEmpty()) {
             obras.allDistricts(town).forEach(t -> batch.previousDistricts.add(ObraMasterPlan.encodeTerrace(t)));
-            proposal.master.terraces().stream()
-                    .filter(t -> t.kind() != ObraMasterPlan.DistrictKind.OBRAS_MAIORES)
-                    .forEach(t -> batch.plannedDistricts.add(ObraMasterPlan.encodeTerrace(t)));
+            after(proposal, obras.allDistricts(town)).forEach(t ->
+                    batch.plannedDistricts.add(ObraMasterPlan.encodeTerrace(t)));
         }
         batch.stage = Batch.CLEARING;
         designer.save();
         go(batch);
+    }
+
+    /** The districts of the plan, and the plots that it leaves alone. */
+    static List<ObraMasterPlan.Terrace> after(Proposal proposal, List<ObraMasterPlan.Terrace> now) {
+        List<ObraMasterPlan.Terrace> out = new ArrayList<>(proposal.master == null
+                ? now.stream().filter(t -> t.kind() != ObraMasterPlan.DistrictKind.LOTE).toList()
+                : proposal.master.terraces().stream().filter(t -> t.kind()
+                != ObraMasterPlan.DistrictKind.OBRAS_MAIORES).toList());
+        int id = java.util.stream.Stream.concat(now.stream(), proposal.master == null ? java.util.stream.Stream.empty()
+                : proposal.master.terraces().stream()).mapToInt(ObraMasterPlan.Terrace::id).max().orElse(0);
+        List<ObraMasterPlan.Terrace> plots = new ArrayList<>(proposal.room.waiting.stream().filter(t ->
+                proposal.room.kept.holds(t) || proposal.spares(t.area())).toList());
+        plots.addAll(proposal.room.fresh);
+        for (ObraMasterPlan.Terrace t : plots) {
+            out.add(new ObraMasterPlan.Terrace(++id, t.kind(), t.area(), t.targetY(), t.apron(), t.carvedMountain(),
+                    t.raisedFill()));
+        }
+        return out;
     }
 
     /** Whether a road of today runs through the room of a new work, which would cut it in two. */
@@ -1171,11 +1319,20 @@ final class CivsTown {
     // ---- plots that wait for a building --------------------------------------
 
     /** New plots for a town, before anybody agreed to them. */
-    record PlotPlan(TownSnapshot town, World world, List<ObraMasterPlan.Terrace> waiting, ObraPlots.Plan plan) {
+    record PlotPlan(TownSnapshot town, World world, List<ObraMasterPlan.Terrace> waiting, ObraPlots.Plan plan,
+                    ObraNeeds.Kept kept) {
+        Room room() {
+            return new Room(waiting, plan.plots(), plan.model(), kept);
+        }
     }
 
     /** Looks for ground that can be made ready for the next buildings; what stands and the streets stay. */
     void plots(Player player, String name, Consumer<PlotPlan> then) {
+        plots(player, name, true, then);
+    }
+
+    /** Without {@code more} only the plots that the town needs to grow. */
+    private void plots(Player player, String name, boolean more, Consumer<PlotPlan> then) {
         TownSnapshot town = obras.town(name);
         World world = town == null ? null : town.center().getWorld();
         if (world == null || !obras.mayChoose(player, name)) {
@@ -1187,6 +1344,11 @@ final class CivsTown {
             return;
         }
         plugin.getHudMessageService().show(player, Component.text("§6O mestre está procurando lugar para os lotes..."));
+        obras.measureLots(name, () -> plots(player, town, world, more, then)); // the great buildings choose first
+    }
+
+    private void plots(Player player, TownSnapshot town, World world, boolean more, Consumer<PlotPlan> then) {
+        String name = town.name();
         int cx = town.center().getBlockX();
         int cz = town.center().getBlockZ();
         ObraTerrain.scan(plugin, world, cx, cz, town.radius() + AROUND, terrain -> {
@@ -1198,6 +1360,9 @@ final class CivsTown {
             List<ObraStairs.Stairs> flights = stairs(world, terrain);
             List<ObraMasterPlan.Terrace> all = obras.districts(name, ObraMasterPlan.DistrictKind.LOTE);
             List<ObraMasterPlan.Terrace> waiting = waiting(world, name, terrain, under);
+            List<ObraNeeds.Need> needs = needs(player, world, name);
+            ObraTerrain now = under.copy();
+            ObraNeeds.Kept kept = ObraNeeds.keep(needs, open(waiting, now));
             Map<Rect, Integer> keep = new LinkedHashMap<>(); // and how high it is
             obras.lots(name).forEach(l -> keep.put(l.rect().grow(1), l.at().y()));
             all.forEach(t -> keep.put(t.area().grow(1), t.targetY() + 1));
@@ -1226,8 +1391,12 @@ final class CivsTown {
             int next = obras.allDistricts(name).stream().mapToInt(ObraMasterPlan.Terrace::id).max().orElse(0) + 1;
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 ObraPlots.Plan plan = ObraPlots.plan(terrain, under, cx, cz, town.radius(), List.of(new Point(cx, cz)),
-                        waiting, next);
-                Bukkit.getScheduler().runTask(plugin, () -> then.accept(new PlotPlan(town, world, waiting, plan)));
+                        waiting, next, kept.open(), kept.plots().keySet(), more);
+                List<ObraMasterPlan.Terrace> both = new ArrayList<>(waiting);
+                both.addAll(plan.plots());
+                ObraNeeds.Kept last = ObraNeeds.keep(needs, open(both, now));
+                Bukkit.getScheduler().runTask(plugin, () -> then.accept(new PlotPlan(town, world, waiting, plan,
+                        last)));
             });
         });
     }
@@ -1306,7 +1475,10 @@ final class CivsTown {
                 Material.LIME_CONCRETE.createBlockData(), shown));
         plan.waiting.forEach(t -> outline(player, plan.world, t.area(), t.targetY(),
                 Material.LIGHT_BLUE_CONCRETE.createBlockData(), shown));
-        player.sendMessage(Component.text("§7Verde: lotes novos. Azul: os que já estão prontos. Somem em " + SHOWN / 20
+        plan.room().reserved().forEach(t -> outline(player, plan.world, t.area(), t.targetY(),
+                Material.MAGENTA_CONCRETE.createBlockData(), shown));
+        player.sendMessage(Component.text("§7Verde: lotes novos. Azul: os que já estão prontos. §dRosa§7: guardados"
+                + " para a vila crescer. Somem em " + SHOWN / 20
                 + " segundos. ").append(Component.text("§b§n[Esconder agora]")
                         .clickEvent(ClickEvent.runCommand("/obra reorganizar esconder"))));
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -1365,7 +1537,8 @@ final class CivsTown {
 
     /** Plots that the streets have to reach: those of the town, or the ones being made right now. */
     private List<ObraMasterPlan.Terrace> plots(Batch batch) {
-        return !batch.plotsOnly ? obras.districts(batch.town, ObraMasterPlan.DistrictKind.LOTE)
+        return batch.undoing() || batch.plannedDistricts.isEmpty()
+                ? obras.districts(batch.town, ObraMasterPlan.DistrictKind.LOTE)
                 : batch.plannedDistricts.stream().map(ObraMasterPlan::decodeTerrace).filter(t -> t != null
                         && t.kind() == ObraMasterPlan.DistrictKind.LOTE).toList();
     }
@@ -1563,8 +1736,8 @@ final class CivsTown {
         } catch (IOException e) {
             plugin.getLogger().warning("Caminhos de " + batch.town + ": " + e.getMessage());
         }
-        Set<Long> lots = lots(batch.town, 0);
-        Set<Long> banks = lots(batch.town, ObraPlots.BANK);
+        Set<Long> lots = lots(batch, 0);
+        Set<Long> banks = lots(batch, ObraPlots.BANK);
         unpave(batch.oldRoads.reversed(), world, (c, paved) -> lots.contains(c) || !paved && banks.contains(c), () -> {
             if (!batch.oldRoads.isEmpty()) {
                 obras.lastRoad(batch.town, null);
@@ -1574,9 +1747,9 @@ final class CivsTown {
     }
 
     /** Columns of the ready plots, with {@code more} around them: their ground is as it should be. */
-    private Set<Long> lots(String town, int more) {
+    private Set<Long> lots(Batch batch, int more) {
         Set<Long> out = new HashSet<>();
-        obras.districts(town, ObraMasterPlan.DistrictKind.LOTE).forEach(t -> out.addAll(columns(t.area().grow(more))));
+        plots(batch).forEach(t -> out.addAll(columns(t.area().grow(more))));
         return out;
     }
 
@@ -2196,7 +2369,7 @@ final class CivsTown {
         int cx = town.center().getBlockX();
         int cz = town.center().getBlockZ();
         int r = town.radius();
-        Set<Long> lots = lots(batch.town, 1);
+        Set<Long> lots = lots(batch, 1);
         ObraTerrain.scan(plugin, world, cx, cz, r + AROUND, terrain -> {
             if (terrain == null) {
                 then.run();
@@ -2296,7 +2469,7 @@ final class CivsTown {
         }
         int cx = town.center().getBlockX();
         int cz = town.center().getBlockZ();
-        Set<Long> lots = lots(batch.town, 1);
+        Set<Long> lots = lots(batch, 1);
         ObraTerrain.scan(plugin, world, cx, cz, town.radius() + AROUND, terrain -> {
             if (terrain == null) {
                 nothing.run();
