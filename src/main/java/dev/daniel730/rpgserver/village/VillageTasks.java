@@ -80,7 +80,7 @@ public final class VillageTasks {
                 need.at());
     }
 
-    private static VillageTask town(CivsHook.TownNeed need) {
+    static VillageTask town(CivsHook.TownNeed need) {
         return switch (need.kind()) {
             case POWER -> new VillageTask(VillageTask.Kind.TOWN, Material.REDSTONE_LAMP, need.town() + ": pouca energia",
                     List.of(gray("Energia: " + need.has() + " de " + need.of() + "."),
@@ -88,8 +88,8 @@ public final class VillageTasks {
                     HubClick.civsMenu("shop?parent=utilities"), "ver construções", null);
             case HOUSING -> new VillageTask(VillageTask.Kind.TOWN, Material.RED_BED, need.town() + ": sem casas livres",
                     List.of(gray("Moradores: " + need.has() + " de " + need.of() + "."),
-                            gray("Construa casas para a vila crescer.")),
-                    HubClick.civsMenu("shop?parent=housing"), "ver casas", null);
+                            gray("Construa casas de NPC para aumentar habitação e moradores.")),
+                    HubClick.civsMenu("shop?parent=npchousing"), "ver casas", null);
             case VOTE -> new VillageTask(VillageTask.Kind.TOWN, Material.PAPER, need.town() + ": falta o seu voto",
                     List.of(gray("Escolha quem deve cuidar da vila.")),
                     HubClick.civsMenu("people?town=" + need.town()), "votar", null);
