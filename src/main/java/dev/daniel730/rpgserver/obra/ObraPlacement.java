@@ -249,7 +249,7 @@ public final class ObraPlacement implements Listener {
             GameMode restore = s.savedMode != null && s.savedMode != GameMode.SPECTATOR
                     ? s.savedMode : GameMode.SURVIVAL;
             if (s.savedLocation != null && s.savedLocation.getWorld() != null) {
-                s.player.teleport(s.savedLocation);
+                s.player.teleport(ObraFooting.free(s.savedLocation));
             }
             s.player.setGameMode(restore);
         }
@@ -712,8 +712,8 @@ public final class ObraPlacement implements Listener {
                 World w = Bukkit.getWorld(parts[0]);
                 if (w != null) {
                     try {
-                        p.teleport(new Location(w, Double.parseDouble(parts[1]), Double.parseDouble(parts[2]),
-                                Double.parseDouble(parts[3]), Float.parseFloat(parts[4]), Float.parseFloat(parts[5])));
+                        p.teleport(ObraFooting.free(new Location(w, Double.parseDouble(parts[1]), Double.parseDouble(parts[2]),
+                                Double.parseDouble(parts[3]), Float.parseFloat(parts[4]), Float.parseFloat(parts[5]))));
                     } catch (NumberFormatException ignored) {
                         // ignore malformed fallback
                     }

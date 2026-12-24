@@ -57,6 +57,10 @@ final class CivsTown {
     private static final int AROUND = 28;       // blocks read beyond the town
     /** Times that the master repairs what an inspection finds after a job. */
     private static final int ROUNDS = 3;
+    /** Ground around a single building that moved which the master may touch; the rest of the town stays as it is. */
+    private static final int NEARBY = 8;
+    /** Ground beyond it that tells how high its edge should be. */
+    private static final int MARGIN = 4;
     private static final long SHOWN = 20 * 90L; // ticks that the outlines of a plan stay
 
     /** A plan that nobody accepted yet. */
@@ -1947,6 +1951,7 @@ final class CivsTown {
         }
         int cx = town.center().getBlockX();
         int cz = town.center().getBlockZ();
+        Zone zone = zone(batch, town, false);
         ObraTerrain.scan(plugin, world, cx, cz, town.radius() + AROUND, terrain -> {
             if (terrain == null) {
                 finish(batch, done(batch, moved.size()));
@@ -2012,8 +2017,9 @@ final class CivsTown {
                 if (!poi.plaza() || poi.at() == null) {
                     continue;
                 }
-                Pos spot = batch.plotsOnly ? null : spot(terrain, levels, poi, npcFixed);
-                if (batch.plotsOnly) { // the way to a plot goes around everybody
+                boolean stays = batch.plotsOnly || !zone.has(poi.at().getBlockX(), poi.at().getBlockZ());
+                Pos spot = stays ? null : spot(terrain, levels, poi, npcFixed);
+                if (stays) { // the way to a plot goes around everybody
                     npcFixed.addAll(columns(around(new Point(poi.at().getBlockX(), poi.at().getBlockZ()), 2)));
                 }
                 if (spot == null) {
@@ -2071,11 +2077,13 @@ final class CivsTown {
                     Set<Long> fixed = new HashSet<>(npcFixed);
                     fixed.addAll(yards);
                     roads.blocks().keySet().forEach(p -> fixed.add(ObraTerraform.columnKey(p.x(), p.z())));
-                    Map<Pos, String> lifted = batch.plotsOnly ? Map.of() : ObraPaving.blocks(old, fixed, all);
+                    Map<Pos, String> lifted = batch.plotsOnly ? new HashMap<>() : ObraPaving.blocks(old, fixed, all);
+                    lifted.keySet().removeIf(p -> !zone.has(p.x(), p.z()));
                     old.forEach(p -> fixed.add(ObraTerraform.columnKey(p.x(), p.z())));
                     doors.keySet().forEach(p -> fixed.addAll(around(p)));
                     plots.forEach(t -> fixed.addAll(columns(t.area().grow(1))));
                     Map<Long, Integer> worn = ObraNature.heights(terrain, built, fixed, cx, cz, town.radius());
+                    worn.keySet().removeIf(c -> !zone.has(c));
                     if (batch.plotsOnly) {
                         Set<Long> near = new HashSet<>();
                         plots.forEach(t -> near.addAll(columns(t.area().grow(ObraPlots.BANK * 2))));
@@ -2106,7 +2114,7 @@ final class CivsTown {
                                 tell(batch, "§eNão achei caminho até: §f" + String.join("§7; §f", cutOff)
                                         + "§e. Mude de lugar pelo mestre ou abra uma passagem no morro.");
                             }
-                            sweep(world, cx, cz, town.radius(), blocks, swept -> {
+                            sweep(world, zone, blocks, swept -> {
                                 grass(world, blocks);
                                 build(batch, world, ObraGrid.model(List.of(blocks)), swept, moved.size());
                             });
@@ -2209,8 +2217,10 @@ final class CivsTown {
     }
 
     /** Adds to {@code blocks} the removal of the bits of hill and tree that hang in the air, see {@link ObraLoose}. */
-    private void sweep(World world, int cx, int cz, int radius, Map<Pos, String> blocks,
-                       Consumer<Set<Pos>> then) {
+    private void sweep(World world, Zone zone, Map<Pos, String> blocks, Consumer<Set<Pos>> then) {
+        int cx = zone.x();
+        int cz = zone.z();
+        int radius = zone.columns() == null ? zone.radius() : zone.radius() + MARGIN; // what leaves the box counts as held
         Map<Pos, ObraLoose.Kind> planned = new HashMap<>();
         int bottom = Integer.MAX_VALUE;
         int top = Integer.MIN_VALUE;
@@ -2250,7 +2260,8 @@ final class CivsTown {
                 plugin.getLogger().log(java.util.logging.Level.WARNING, "Blocos soltos", error);
             } else {
                 List<int[]> others = others(world);
-                bits.stream().filter(bit -> bit.stream().allMatch(p -> obras.free(world.getBlockAt(p.x(), p.y(), p.z()))
+                bits.stream().filter(bit -> bit.stream().anyMatch(p -> zone.has(p.x(), p.z()))
+                        && bit.stream().allMatch(p -> obras.free(world.getBlockAt(p.x(), p.y(), p.z()))
                         && !within(others, p.x(), p.y(), p.z())))
                         .forEach(swept::addAll);
                 swept.forEach(p -> blocks.put(p, ObraGrid.AIR));
@@ -2351,6 +2362,51 @@ final class CivsTown {
 
     // ---- looking at how it turned out ---------------------------------------
 
+    /** Columns that may change; {@code null} means the whole town. */
+    private record Zone(Set<Long> columns, int x, int z, int radius) {
+        boolean has(long column) {
+            return columns == null || columns.contains(column);
+        }
+
+        boolean has(int x, int z) {
+            return has(ObraTerraform.columnKey(x, z));
+        }
+    }
+
+    /** Where to work after a batch: around the old and the new place when it was one building, or in all the town. */
+    private Zone zone(Batch batch, TownSnapshot town, boolean roads) {
+        List<Move> moves = state.moves.stream().filter(m -> batch.id.equals(m.batch)).toList();
+        Job job = moves.isEmpty() ? null : state.jobs.get(moves.get(0).job);
+        if (job == null || moves.stream().anyMatch(m -> !m.job.equals(job.id)) || batch.roadsOnly || batch.plotsOnly
+                || !batch.trips.isEmpty() || !batch.lots.isEmpty() || !batch.oldRoads.isEmpty()
+                || batch.terraceSite != null || !batch.plannedDistricts.isEmpty()) {
+            return new Zone(null, town.center().getBlockX(), town.center().getBlockZ(), town.radius());
+        }
+        Set<Long> out = new HashSet<>();
+        for (Move move : moves) {
+            for (CivsJobs.Place place : List.of(move.from, move.to)) {
+                out.addAll(columns(around(new Point(place.x(), place.z()), job.radius + NEARBY)));
+            }
+        }
+        for (String road : roads ? batch.newRoads : List.<String>of()) {
+            try {
+                builder.instance(road).blocks().keySet().forEach(p ->
+                        out.addAll(columns(around(new Point(p.x(), p.z()), 2))));
+            } catch (IOException e) {
+                plugin.getLogger().warning("Caminho " + road + ": " + e.getMessage());
+            }
+        }
+        return zone(out);
+    }
+
+    private static Zone zone(Set<Long> columns) {
+        int x0 = columns.stream().mapToInt(ObraTerraform::columnX).min().orElse(0);
+        int x1 = columns.stream().mapToInt(ObraTerraform::columnX).max().orElse(0);
+        int z0 = columns.stream().mapToInt(ObraTerraform::columnZ).min().orElse(0);
+        int z1 = columns.stream().mapToInt(ObraTerraform::columnZ).max().orElse(0);
+        return new Zone(columns, (x0 + x1) / 2, (z0 + z1) / 2, (Math.max(x1 - x0, z1 - z0) + 1) / 2 + MARGIN);
+    }
+
     /** Digs out what got buried before the roads are drawn, so that they lead along the walls as they should be. */
     private void inspect(Batch batch, World world) {
         shape(batch, world, () -> look(batch, world, true, (blocks, found) -> dig(batch, world, blocks, () -> {
@@ -2416,7 +2472,7 @@ final class CivsTown {
                 return;
             }
             batch.dug += found.dug();
-            sweep(world, town.center().getBlockX(), town.center().getBlockZ(), town.radius(), blocks, swept ->
+            sweep(world, zone(batch, town, true), blocks, swept ->
                     dig(batch, world, blocks, () -> review(batch, world, message, round + 1, hung + swept.size())));
         }, () -> finish(batch, message));
     }
@@ -2467,17 +2523,20 @@ final class CivsTown {
             nothing.run();
             return;
         }
-        int cx = town.center().getBlockX();
-        int cz = town.center().getBlockZ();
+        Zone zone = zone(batch, town, true);
+        int cx = zone.x();
+        int cz = zone.z();
+        int r = zone.radius();
         Set<Long> lots = lots(batch, 1);
-        ObraTerrain.scan(plugin, world, cx, cz, town.radius() + AROUND, terrain -> {
+        ObraTerrain.scan(plugin, world, cx, cz, r + AROUND, terrain -> {
             if (terrain == null) {
                 nothing.run();
                 return;
             }
             terrain.lowerDecks();
             spare(terrain, stairs);
-            List<ObraInspect.Building> buildings = buildings(world, batch.town, cx, cz, town.radius());
+            List<ObraInspect.Building> buildings = buildings(world, batch.town, cx, cz,
+                    zone.columns() == null ? r : r + AROUND);
             Set<Pos> places = new HashSet<>();
             buildings.forEach(b -> places.addAll(b.drawn()));
             builder.hold(world, places, release -> {
@@ -2486,20 +2545,16 @@ final class CivsTown {
                 try {
                     Set<Pos> roads = roadBlocks(batch.town);
                     ObraInspect.Ground ground = ground(world, terrain, roads);
-                    int r = town.radius();
-                    found = ObraInspect.look(buildings, ground);
+                    ObraInspect.Surface open = (x, z) -> lots.contains(ObraTerraform.columnKey(x, z)) ? null
+                            : bare(terrain, ground, x, z);
+                    found = ObraInspect.look(buildings, ground, zone::has);
                     blocks.putAll(found.blocks());
                     if (first) {
-                        ObraInspect.even(cx - r, cz - r, cx + r, cz + r, (x, z) -> lots.contains(ObraTerraform.columnKey(x, z)) ? null
-                            : bare(terrain, ground, x, z), ground,
-                                blocks);
+                        ObraInspect.even(cx - r, cz - r, cx + r, cz + r, open, ground, blocks);
                     }
-                    ObraInspect.smooth(cx - r, cz - r, cx + r, cz + r, (x, z) -> lots.contains(ObraTerraform.columnKey(x, z)) ? null
-                            : bare(terrain, ground, x, z), ground,
-                            blocks);
-                    ObraShelf.rocks(cx - r, cz - r, cx + r, cz + r, (x, z) -> lots.contains(ObraTerraform.columnKey(x, z)) ? null
-                            : bare(terrain, ground, x, z), ground,
-                            blocks);
+                    ObraInspect.smooth(cx - r, cz - r, cx + r, cz + r, open, ground, blocks);
+                    ObraShelf.rocks(cx - r, cz - r, cx + r, cz + r, open, ground, blocks);
+                    blocks.keySet().removeIf(p -> !zone.has(p.x(), p.z())); // it had to see the ground beyond
                 } catch (RuntimeException e) {
                     plugin.getLogger().log(java.util.logging.Level.WARNING, "Vistoria de " + batch.town, e);
                 }
