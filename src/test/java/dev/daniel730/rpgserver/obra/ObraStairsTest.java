@@ -130,4 +130,105 @@ public class ObraStairsTest {
     public void railsLeaveDoorsOpen() {
         assertNull(flight(6, 3, Set.of(new Point(2, 2))).get(new Pos(2, 68, 1)));
     }
+
+    @Test
+    public void threeWideClimbAlignsAllThreeRowsAndStairs() {
+        ObraTerrain land = new ObraTerrain(-10, -10, 30);
+        List<Point> center = new ArrayList<>();
+        int[] heights = new int[10];
+        boolean[] bridge = new boolean[10];
+        for (int x = 0; x < 10; x++) {
+            int y = x < 2 ? 64 : x < 8 ? 64 + (x - 1) : 70;
+            for (int z = -10; z <= 10; z++) {
+                land.set(x, z, y, y, false);
+            }
+            center.add(new Point(x, 0));
+            heights[x] = y;
+        }
+        ObraPather.Route route = new ObraPather.Route(center, heights, bridge);
+        Map<Pos, String> blocks = new LinkedHashMap<>(
+                ObraPather.paveRoute(route, land, ObraPather.Style.STONE, 1, null, false).blocks());
+        Map<Point, Integer> level = new LinkedHashMap<>();
+        Map<Point, ObraPather.Style> styles = new LinkedHashMap<>();
+        blocks.forEach((p, state) -> {
+            if (!state.equals(ObraGrid.AIR) && !ObraPather.railing(state)) {
+                level.put(new Point(p.x(), p.z()), p.y());
+                styles.put(new Point(p.x(), p.z()), ObraPather.Style.STONE);
+            }
+        });
+        for (int x = 2; x < 8; x++) {
+            int mid = level.get(new Point(x, 0));
+            assertEquals("row z=-1 must match center at x=" + x, mid, (int) level.get(new Point(x, -1)));
+            assertEquals("row z=+1 must match center at x=" + x, mid, (int) level.get(new Point(x, 1)));
+        }
+        ObraPather.steps(blocks, level, styles, land);
+        for (int x = 3; x < 7; x++) {
+            int y = heights[x];
+            for (int z = -1; z <= 1; z++) {
+                assertTrue("aligned stairs expected at (" + x + "," + (y + 1) + "," + z + ")",
+                        ObraPather.step(blocks.getOrDefault(new Pos(x, y + 1, z), "")));
+            }
+        }
+    }
+
+    @Test
+    public void alleyClimbAlignsBothRowsInAllDirections() {
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int[] d : dirs) {
+            ObraTerrain land = new ObraTerrain(-15, -15, 31);
+            List<Point> center = new ArrayList<>();
+            int[] heights = new int[8];
+            boolean[] bridge = new boolean[8];
+            for (int x = -15; x <= 15; x++) {
+                for (int z = -15; z <= 15; z++) {
+                    int along = x * d[0] + z * d[1];
+                    int y = 64 + Math.max(0, Math.min(6, along - 1));
+                    land.set(x, z, y, y, false);
+                }
+            }
+            for (int i = 0; i < 8; i++) {
+                center.add(new Point(d[0] * i, d[1] * i));
+                heights[i] = 64 + Math.max(0, Math.min(6, i - 1));
+            }
+            Map<Pos, String> blocks = ObraPather.paveRoute(
+                    new ObraPather.Route(center, heights, bridge), land, ObraPather.Style.STONE,
+                    ObraPather.ALLEY, null, false).blocks();
+            Map<Point, Integer> top = new LinkedHashMap<>();
+            blocks.forEach((p, state) -> {
+                if (!state.equals(ObraGrid.AIR) && !ObraPather.railing(state)) {
+                    top.merge(new Point(p.x(), p.z()), p.y(), Math::max);
+                }
+            });
+            for (int i = 2; i < 6; i++) {
+                Point c = center.get(i);
+                int mid = top.get(c);
+                Point side = d[0] != 0 ? new Point(c.x(), c.z() + 1) : new Point(c.x() + 1, c.z());
+                assertEquals("alley side must match center along (" + d[0] + "," + d[1] + ") step " + i,
+                        mid, (int) top.get(side));
+            }
+        }
+    }
+
+    @Test
+    public void mountainRampNearHillsideHasSolidFoundation() {
+        ObraTerrain land = new ObraTerrain(-5, -5, 15);
+        for (int x = -5; x < 10; x++) {
+            for (int z = -5; z < 10; z++) {
+                land.set(x, z, 64, 64, false);
+            }
+        }
+        List<Point> center = List.of(new Point(0, 0), new Point(1, 0), new Point(2, 0));
+        int[] heights = {66, 67, 68};
+        boolean[] bridge = {true, true, true}; // MOUNTAIN_RAMP flags bridge at s.y - surf >= 2
+        Map<Pos, String> blocks = ObraPather.paveRoute(
+                new ObraPather.Route(center, heights, bridge), land, ObraPather.Style.STONE, 0, null, false).blocks();
+        for (int i = 0; i < center.size(); i++) {
+            Point c = center.get(i);
+            for (int y = 65; y < heights[i]; y++) {
+                String fill = blocks.get(new Pos(c.x(), y, c.z()));
+                assertTrue("missing solid foundation at (" + c.x() + "," + y + "," + c.z() + ")",
+                        fill != null && !fill.equals(ObraGrid.AIR));
+            }
+        }
+    }
 }

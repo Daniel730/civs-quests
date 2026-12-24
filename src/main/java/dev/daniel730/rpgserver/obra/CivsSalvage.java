@@ -172,7 +172,7 @@ final class CivsSalvage {
 
     private static boolean same(String was, String is) {
         return was.equals(is) || SOIL.contains(was) && SOIL.contains(is) || WILD.contains(was) && WILD.contains(is)
-                || was.contains("copper") && aged(was).equals(aged(is));
+                || (was.contains("copper") || was.endsWith("lightning_rod")) && aged(was).equals(aged(is));
     }
 
     private static String aged(String copper) {

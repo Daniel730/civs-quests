@@ -8,8 +8,10 @@ import org.bukkit.Tag;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -21,6 +23,8 @@ final class ObraLoose {
     static final int MOST_EARTH = 80;
     static final int MOST_TREE = 900;
     static final int MOST_PAVING = 4;
+    /** Disconnected narrow catwalks/railings left floating in mid-air (never vertical walls or 3x3+ platforms). */
+    static final int MOST_WALKWAY = 40;
     /** Same, mixed with rock as in the roads of the master. */
     static final int MOST_MIXED = 24;
     /** A flat floor of earth this large with straight sides was laid by somebody. */
@@ -62,6 +66,8 @@ final class ObraLoose {
             };
         }
         return ObraItems.paving(m) || Tag.PLANKS.isTagged(m) || Tag.WOODEN_FENCES.isTagged(m)
+                || m.name().endsWith("LIGHTNING_ROD")
+                || m == Material.STONE_BRICK_WALL || m == Material.SANDSTONE_WALL
                 ? Kind.PAVING : Kind.KEPT; // old roads leave pieces of their bridges
     }
 
@@ -238,8 +244,48 @@ final class ObraLoose {
                 return false; // branches grow from corner to corner
             }
             boolean mixed = streaks > 0 && streaks < earth; // nobody lays a floor like that
+            if (!mixed && wood == 0 && paving == earth && paving > MOST_PAVING && paving <= MOST_WALKWAY
+                    && floatingWalkway(part, x1 - x0 + 1, z1 - z0 + 1)) {
+                return true;
+            }
             return earth <= MOST_EARTH && wood <= MOST_TREE && paving <= (mixed ? MOST_MIXED : MOST_PAVING)
                     && (mixed || earth < FLOOR || lowest < highest || earth * 5 < (x1 - x0 + 1) * (z1 - z0 + 1) * 4);
+        }
+
+        private boolean floatingWalkway(List<Integer> part, int spanX, int spanZ) {
+            if (Math.max(spanX, spanZ) < 4) {
+                return false;
+            }
+            Map<Long, int[]> colY = new HashMap<>();
+            for (int i : part) {
+                if (kinds[i] != Kind.PAVING) {
+                    continue;
+                }
+                int y = i % high;
+                int z = i / high % deep;
+                int x = i / high / deep;
+                long col = ObraTerraform.columnKey(x, z);
+                int[] range = colY.computeIfAbsent(col, k -> new int[]{y, y});
+                range[0] = Math.min(range[0], y);
+                range[1] = Math.max(range[1], y);
+                if (range[1] - range[0] + 1 > 2) {
+                    return false; // vertical wall or thick structure
+                }
+            }
+            for (long col : colY.keySet()) {
+                int cx = ObraTerraform.columnX(col);
+                int cz = ObraTerraform.columnZ(col);
+                boolean full3x3 = true;
+                for (int dx = -1; dx <= 1 && full3x3; dx++) {
+                    for (int dz = -1; dz <= 1 && full3x3; dz++) {
+                        full3x3 = colY.containsKey(ObraTerraform.columnKey(cx + dx, cz + dz));
+                    }
+                }
+                if (full3x3) {
+                    return false; // 3x3+ platform
+                }
+            }
+            return true;
         }
     }
 }

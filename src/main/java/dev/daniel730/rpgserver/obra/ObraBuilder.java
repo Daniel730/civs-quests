@@ -404,7 +404,7 @@ final class ObraBuilder {
         List<ObraModel.Entry> entries = before.stages().get(0).reversed();
         Set<Long> own = rooms(new ObraModel(model.palette(), List.of(model.stages().get(stage))), 1);
         withChunks(world, entries, release -> placeCounting(world, entries, states(before), perTick, evacuation,
-                block -> block.getType() == expected.get(block.getBlockKey()) || replaceable(block), own, n -> {
+                block -> sameOrAged(expected.get(block.getBlockKey()), block.getType()) || replaceable(block), own, n -> {
                     release.run();
                     if (!backup.delete()) {
                         plugin.getLogger().warning("Não foi possível apagar " + backup);
@@ -473,10 +473,33 @@ final class ObraBuilder {
         });
         entries.sort(Comparator.comparingInt(ObraModel.Entry::y));
         withChunks(world, entries, release -> place(world, entries, states(now), perTick, null,
-                block -> block.getType() == expected.get(block.getBlockKey()), () -> {
+                block -> sameOrAged(expected.get(block.getBlockKey()), block.getType()), () -> {
                     release.run();
                     whenDone.run();
                 }));
+    }
+
+    /** Matches identical materials or oxidized/waxed variants of expected copper and lightning rods. */
+    static boolean sameOrAged(Material expected, Material actual) {
+        if (expected == null || actual == null) {
+            return false;
+        }
+        return expected == actual || sameOrAgedKey(expected.getKey().getKey(), actual.getKey().getKey());
+    }
+
+    static boolean sameOrAgedKey(String expected, String actual) {
+        if (expected == null || actual == null) {
+            return false;
+        }
+        if (expected.equals(actual)) {
+            return true;
+        }
+        boolean ageable = expected.contains("copper") || expected.endsWith("lightning_rod");
+        return ageable && agedKey(expected).equals(agedKey(actual));
+    }
+
+    private static String agedKey(String key) {
+        return key.replaceFirst("^(waxed_)?(exposed_|weathered_|oxidized_)?", "").replace("copper_block", "copper");
     }
 
     private boolean replaceable(Block block) {

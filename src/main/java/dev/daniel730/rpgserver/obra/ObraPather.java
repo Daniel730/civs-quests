@@ -1603,27 +1603,42 @@ final class ObraPather {
         Set<Point> centerSet = new HashSet<>(center);
 
         Map<Point, Integer> nearest = new LinkedHashMap<>();
-        if (halfWidth == ALLEY) { // two blocks, where there is room for the second
+        if (halfWidth == ALLEY) { // two blocks, where there is room for the second; orthogonal before diagonal
             for (int i = 0; i < center.size(); i++) {
                 nearest.put(center.get(i), i);
             }
             for (int i = 0; i < center.size(); i++) {
                 Point c = center.get(i);
-                for (Point p : List.of(new Point(c.x + 1, c.z), new Point(c.x, c.z + 1),
-                        new Point(c.x + 1, c.z + 1))) {
-                    nearest.putIfAbsent(p, i);
-                }
+                nearest.putIfAbsent(new Point(c.x + 1, c.z), i);
+                nearest.putIfAbsent(new Point(c.x, c.z + 1), i);
+            }
+            for (int i = 0; i < center.size(); i++) {
+                Point c = center.get(i);
+                nearest.putIfAbsent(new Point(c.x + 1, c.z + 1), i);
             }
         }
-        for (int far = 0; far <= halfWidth; far++) { // across its width the road is as high as in the middle
-            for (int i = 0; i < center.size(); i++) {
-                for (int dx = -far; dx <= far; dx++) {
-                    for (int dz = -far; dz <= far; dz++) {
-                        if (Math.max(Math.abs(dx), Math.abs(dz)) == far) {
-                            nearest.putIfAbsent(new Point(center.get(i).x + dx, center.get(i).z + dz), i);
-                        }
+        if (halfWidth >= 0) { // orthogonal neighbors align across the whole centerline before diagonals fill corners
+            List<int[]> offsets = new ArrayList<>();
+            for (int dx = -halfWidth; dx <= halfWidth; dx++) {
+                for (int dz = -halfWidth; dz <= halfWidth; dz++) {
+                    offsets.add(new int[]{dx, dz, dx * dx + dz * dz});
+                }
+            }
+            offsets.sort(Comparator.comparingInt(o -> o[2]));
+            for (int start = 0; start < offsets.size(); ) {
+                int distSq = offsets.get(start)[2];
+                int end = start;
+                while (end < offsets.size() && offsets.get(end)[2] == distSq) {
+                    end++;
+                }
+                for (int i = 0; i < center.size(); i++) {
+                    Point c = center.get(i);
+                    for (int k = start; k < end; k++) {
+                        int[] off = offsets.get(k);
+                        nearest.putIfAbsent(new Point(c.x + off[0], c.z + off[1]), i);
                     }
                 }
+                start = end;
             }
         }
 
@@ -1755,13 +1770,13 @@ final class ObraPather {
         boolean elevated = bridge || terrain.water(x, z)
                 || (overpassMode && (taken || y > ground))
                 || (!overpassMode && !taken && y - ground > MAX_FILL_EMBANKMENT);
-        if (!elevated && !overpassMode && !taken && ground < y) {
+        if (!overpassMode && !taken && !terrain.water(x, z) && ground < y && y - ground <= MAX_FILL_EMBANKMENT) {
             String embankment = style == Style.DESERT ? "sandstone"
                     : style == Style.STONE ? "stone" : "cobblestone";
             for (int fill = ground + 1; fill < y; fill++) {
                 boolean solidBase = y - ground >= 2 && fill < y - 1;
                 blocks.put(new Pos(x, fill, z), solidBase ? embankment
-                        : style == Style.DESERT ? "sandstone" : "dirt");
+                        : style == Style.DESERT ? "sandstone" : style == Style.STONE ? "stone_bricks" : "dirt");
             }
         }
 

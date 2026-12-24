@@ -72,4 +72,24 @@ public class ObraUpgradeTest {
         now.put(new Pos(1, 65, 0), "air");
         assertTrue(CivsSalvage.altered(model, mark, now::get));
     }
+
+    @Test
+    public void oxidizedLightningRodAndCopperAreRecognizedAsTheSameBlock() {
+        assertTrue(ObraBuilder.sameOrAgedKey("lightning_rod", "exposed_lightning_rod"));
+        assertTrue(ObraBuilder.sameOrAgedKey("lightning_rod", "weathered_lightning_rod"));
+        assertTrue(ObraBuilder.sameOrAgedKey("lightning_rod", "oxidized_lightning_rod"));
+        assertTrue(ObraBuilder.sameOrAgedKey("copper_block", "oxidized_copper"));
+        assertTrue(ObraBuilder.sameOrAgedKey("copper_block", "waxed_weathered_copper"));
+        assertFalse(ObraBuilder.sameOrAgedKey("lightning_rod", "oak_fence"));
+        assertFalse(ObraBuilder.sameOrAgedKey("stone_bricks", "andesite"));
+
+        Pos mark = new Pos(0, 65, 0);
+        Map<Pos, String> model = new LinkedHashMap<>();
+        model.put(mark, "air");
+        model.put(new Pos(1, 70, 0), "lightning_rod[facing=up]");
+        Map<Pos, String> now = new LinkedHashMap<>();
+        now.put(mark, "chest");
+        now.put(new Pos(1, 70, 0), "oxidized_lightning_rod");
+        assertFalse(CivsSalvage.altered(model, mark, now::get));
+    }
 }

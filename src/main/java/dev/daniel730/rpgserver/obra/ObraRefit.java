@@ -480,7 +480,7 @@ final class ObraRefit {
             Block block = world.getBlockAt(there.x(), there.y(), there.z());
             BlockData data = state.getBlockData().clone();
             data.rotate(turn.rotation());
-            boolean same = block.getType() == state.getType();
+            boolean same = ObraBuilder.sameOrAged(state.getType(), block.getType());
             String old = before.get(p);
             String drawn = after.get(there);
             boolean instead = old != null && drawn != null && ObraGrid.name(old).equals(ObraGrid.name(drawn));
