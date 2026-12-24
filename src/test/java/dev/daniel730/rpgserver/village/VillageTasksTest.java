@@ -1,5 +1,6 @@
 package dev.daniel730.rpgserver.village;
 
+import dev.daniel730.rpgserver.gui.PlayerHubHolder.HubClick;
 import dev.daniel730.rpgserver.hook.CivsHook;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
@@ -82,6 +83,14 @@ public class VillageTasksTest {
         boolean[] noPower = CivsHook.evaluateStockedBlockers(List.of(false, true), List.of(true, false));
         assertFalse(noPower[0]);
         assertFalse(noPower[1]);
+    }
+
+    @Test
+    public void housingAlertLinksToNpcHousingShop() {
+        VillageTask task = VillageTasks.town(new CivsHook.TownNeed("Benders", CivsHook.TownNeedKind.HOUSING, 16, 18));
+        assertEquals(HubClick.civsMenu("shop?parent=npchousing"), task.open());
+        assertEquals(List.of("Moradores: 16 de 18.", "Construa casas de NPC para aumentar habitação e moradores."),
+                plain(task.lines()));
     }
 
     private static List<Component> names(int amount) {
