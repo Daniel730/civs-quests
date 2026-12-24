@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.LongPredicate;
 
 /**
  * The master walks around the town after a job and looks at every building: earth and trunks inside it, a heap on its
@@ -70,18 +71,23 @@ final class ObraInspect {
     }
 
     static Result look(List<Building> buildings, Ground ground) {
+        return look(buildings, ground, column -> true);
+    }
+
+    /** {@code within}: the columns that may change. */
+    static Result look(List<Building> buildings, Ground ground, LongPredicate within) {
         Map<Pos, String> blocks = new LinkedHashMap<>();
         Map<String, Integer> inside = new LinkedHashMap<>();
         Map<String, Integer> around = new LinkedHashMap<>();
         Set<Pos> drawn = new HashSet<>();
         buildings.forEach(b -> drawn.addAll(b.drawn()));
         for (Building b : buildings) {
-            int dug = rooms(b, drawn, ground, blocks);
+            int dug = rooms(b, drawn, ground, within, blocks);
             if (dug > 0) {
                 inside.merge(b.name(), dug, Integer::sum);
             }
         }
-        yards(buildings, drawn, ground, blocks, around);
+        yards(buildings, drawn, ground, within, blocks, around);
         return new Result(blocks, inside, around);
     }
 
@@ -98,12 +104,13 @@ final class ObraInspect {
         return out;
     }
 
-    private static int rooms(Building b, Set<Pos> drawn, Ground ground, Map<Pos, String> out) {
+    private static int rooms(Building b, Set<Pos> drawn, Ground ground, LongPredicate within,
+                             Map<Pos, String> out) {
         Map<Long, Integer> tops = new HashMap<>();
         b.drawn().forEach(p -> tops.merge(column(p), p.y(), Math::max));
         int before = out.size();
         for (Pos p : b.rooms()) {
-            if (drawn.contains(p) || !lump(b, ground, p.x(), p.y(), p.z())) {
+            if (!within.test(column(p)) || drawn.contains(p) || !lump(b, ground, p.x(), p.y(), p.z())) {
                 continue;
             }
             if (p.y() < tops.getOrDefault(column(p), b.floor())) {
@@ -114,7 +121,8 @@ final class ObraInspect {
         }
         tops.forEach((c, top) -> {
             Pos over = new Pos(ObraTerraform.columnX(c), top + 1, ObraTerraform.columnZ(c));
-            if (top >= b.floor() && !drawn.contains(over) && lump(b, ground, over.x(), over.y(), over.z())) {
+            if (within.test(c) && top >= b.floor() && !drawn.contains(over)
+                    && lump(b, ground, over.x(), over.y(), over.z())) {
                 heap(b, drawn, ground, over, out);
             }
         });
@@ -200,9 +208,12 @@ final class ObraInspect {
         return out;
     }
 
-    private static void yards(List<Building> buildings, Set<Pos> drawn, Ground ground, Map<Pos, String> out,
-                              Map<String, Integer> around) {
+    private static void yards(List<Building> buildings, Set<Pos> drawn, Ground ground, LongPredicate within,
+                              Map<Pos, String> out, Map<String, Integer> around) {
         closest(buildings).forEach((c, near) -> {
+            if (!within.test(c)) {
+                return;
+            }
             int x = ObraTerraform.columnX(c);
             int z = ObraTerraform.columnZ(c);
             int level = level(near, x, z);

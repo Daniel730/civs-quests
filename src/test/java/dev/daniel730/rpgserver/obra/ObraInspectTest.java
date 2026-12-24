@@ -124,6 +124,19 @@ public class ObraInspectTest {
     }
 
     @Test
+    public void onlyDigsWithinTheGroundThatMayChange() {
+        Building casa = house("casa", 15, 15, FLOOR);
+        put(Kind.EARTH, 0, FLOOR, 0, 14, FLOOR + 5, 40);
+        world.put(new Pos(17, FLOOR, 17), Kind.EARTH);
+        ObraInspect.Result all = look(casa);
+        ObraInspect.Result near = ObraInspect.look(List.of(casa), ground(),
+                c -> ObraTerraform.columnZ(c) >= 18);
+        assertFalse(near.blocks().isEmpty());
+        assertTrue(near.blocks().keySet().stream().allMatch(p -> p.z() >= 18 && all.blocks().containsKey(p)));
+        assertTrue(near.dug() < all.dug());
+    }
+
+    @Test
     public void aTallHillOnlyOpensBesideTheWalls() {
         Building casa = house("casa", 15, 15, FLOOR);
         put(Kind.EARTH, 0, FLOOR, 0, 14, FLOOR + 20, 40);

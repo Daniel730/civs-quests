@@ -549,6 +549,9 @@ final class ObraBuilder {
                     evacuate(world, block, evacuation);
                 }
                 block.setBlockData(data, false);
+                if (evacuation == null && data.getMaterial().isSolid()) {
+                    ObraFooting.lift(block);
+                }
                 totalPlaced[0]++;
                 if (data.getMaterial() == Material.WATER) {
                     water.add(block);
