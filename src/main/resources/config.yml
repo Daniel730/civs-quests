@@ -164,6 +164,8 @@ world-life:
       town-cooldown-hours: 24
       base-size: 5
       per-defender: 3
+      per-town-rank: 3     # monstros a mais por tamanho da vila (village 1, town 2, city 3, metropolis 4)
+      hunt: 2              # quanto cada um vale nas obras que pedem caça
       mobs: [ZOMBIE, ZOMBIE, SKELETON, PILLAGER, VINDICATOR, SPIDER]
       reward: {money: 120, town-bank: 250, skill-xp: {sword: 300}}
     boss:
@@ -173,6 +175,12 @@ world-life:
       health: 800
       scale: 2.0
       damage: 14
+      # Cada vez que cai, o próximo volta mais resistente e bate mais forte, até o limite.
+      toughness-per-kill: 0.15
+      max-toughness: 2.5
+      damage-per-kill: 0.05
+      max-damage-growth: 1.5
+      hunt: 25             # quanto vale nas obras que pedem caça (para quem dá o último golpe)
       location: ""         # "mundo,x,y,z" para arena fixa; vazio = sorteia 250-600 blocos do spawn
       min-distance: 250
       max-distance: 600

@@ -1,0 +1,22 @@
+id: warrior_terras_selvagens
+name: "Terras Selvagens"
+archetype: warrior
+tier: 5
+category: story
+description: "A vila está segura. O resto do mundo não. Leve a guerra até onde os monstros são mais fortes."
+lore:
+  - "Longe das muralhas, os monstros batem mais forte e aguentam mais."
+  - "Coma bem antes de sair."
+requires:
+  - hunt_frost_watchtower
+objectives:
+  - id: wild_kills
+    type: zone_kill
+    amount: 60
+    description: "Mate 60 monstros nas zonas selvagem ou mortal"
+rewards:
+  money: 300
+  skill-xp:
+    fighting: 800
+  loot-table: hunt_rare
+  permission: rpg.quest.warrior_terras_selvagens

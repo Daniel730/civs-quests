@@ -44,6 +44,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -1166,6 +1167,19 @@ public final class CivsDesigner {
         }
     }
 
+    /** Each kind counts once for a player's quests: taking a building down gives everything back. */
+    private boolean firstOfItsKind(Player player, String type) {
+        NamespacedKey key = new NamespacedKey(plugin, "models_built");
+        String built = player.getPersistentDataContainer().getOrDefault(key, PersistentDataType.STRING, "");
+        String kind = type.toLowerCase(Locale.ROOT);
+        if (List.of(built.split(",")).contains(kind)) {
+            return false;
+        }
+        player.getPersistentDataContainer().set(key, PersistentDataType.STRING,
+                built.isEmpty() ? kind : built + "," + kind);
+        return true;
+    }
+
     /** Civs takes note of the building as if the player had just placed its block. */
     private void register(Player player, Job job) {
         Location mark = mark(job);
@@ -1206,6 +1220,9 @@ public final class CivsDesigner {
             });
         }
         job.stage = CivsJobs.READY;
+        if (!job.reform && firstOfItsKind(player, job.type)) {
+            plugin.getQuestManager().handleObraStage(player, 1);
+        }
         ObraBuilder.mendHalfChests(List.of(block));
         boolean another = job.old == null;
         settleOld(job);

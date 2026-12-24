@@ -1,0 +1,30 @@
+id: merchant_cofre_da_vila
+name: "Cofre da Vila"
+archetype: merchant
+tier: 6
+category: story
+description: "Vila que cresce dá dinheiro. Vila que cai não paga ninguém."
+lore:
+  - "Só conta o que você juntar depois de aceitar. Gastar diminui."
+requires:
+  - merchant_rota_perigosa
+objectives:
+  - id: village
+    type: town_type
+    town-type: village
+    description: "Faça parte de uma vila de nível Village ou maior"
+  - id: earnings
+    type: earn_money
+    amount: 4000
+    description: "Junte mais 4.000 moedas"
+  - id: horde
+    type: world_event
+    event: horde
+    amount: 1
+    description: "Ajude a derrotar 1 horda"
+rewards:
+  money: 500
+  skill-xp:
+    farming: 1000
+  loot-table: hunt_rare
+  permission: rpg.quest.merchant_cofre_da_vila

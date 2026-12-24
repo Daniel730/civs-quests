@@ -663,6 +663,9 @@ public final class WildVillageService implements Listener {
                 Player p = Bukkit.getPlayer(id);
                 if (p != null) {
                     rewards.grant(p, reward, 1.0, null);
+                    if (b.kind == WildBattle.Kind.CONQUEST) {
+                        plugin.getQuestManager().handleWorldEvent(p, "conquest");
+                    }
                 }
             }
         }

@@ -27,6 +27,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
@@ -60,6 +61,10 @@ import java.util.stream.IntStream;
 public final class ObraService {
 
     static final String MASTER = "mestre";
+    /** Kept with the experience waiting for who is away; no skill has this name. */
+    private static final String STAGES = "@etapas";
+    /** Share of a stage's deliveries that counts as having helped with it, for the quests. */
+    private static final double HELPED_SHARE = 0.1;
     /** Higher than this above a work hangs only the border of the town. */
     private static final int REACH = 48;
     private static final long PREVIEW_TICKS = 20L * 20;
@@ -368,8 +373,35 @@ public final class ObraService {
         return obras.stream().filter(o -> o.availableIn(town)).toList();
     }
 
-    /** Why the capital cannot become this type yet, or null when it can. */
+    /** Weekly bosses that the people of any town must have defeated before it can be of this type. */
+    int bossesRequired(String townType) {
+        // the server keeps its own obras.yml, so the numbers have to work without the block too
+        int usual = switch (townType.toLowerCase(Locale.ROOT)) {
+            case "town" -> 1;
+            case "city" -> 3;
+            case "metropolis" -> 6;
+            default -> 0;
+        };
+        return config.getInt("boss-gate." + townType.toLowerCase(Locale.ROOT), usual);
+    }
+
+    /** The same for the next type of the town. */
+    int bossesToGrow(String town) {
+        String next = CivsHook.nextTownRank(plugin.getCivsHook().townType(town));
+        return next == null ? 0 : bossesRequired(next);
+    }
+
+    int bossesDefeated(String town) {
+        return plugin.getWorldEventService().bossesDefeated(town);
+    }
+
+    /** Why the town cannot become this type yet, or null when it can. */
     String expansionBlock(String town, String townType) {
+        int bosses = bossesRequired(townType) - bossesDefeated(town);
+        if (bosses > 0) {
+            return "§eAntes de crescer, o povo de " + town + " precisa ajudar a derrotar §f" + bosses
+                    + (bosses == 1 ? " chefe da semana" : " chefes da semana") + "§e. Veja onde ele está em §f/mundo§e.";
+        }
         int ring = town.equalsIgnoreCase(capital()) ? ringsRequired(townType) : 0;
         if (ring == 0 || ringFinished(town, ring)) {
             return null;
@@ -1430,7 +1462,7 @@ public final class ObraService {
      * A monster counts for the first building of the hunter's towns that asks for hunting, else the capital's.
      * Buildings that do not stand yet come before upgrades.
      */
-    void countHunt(Player player) {
+    void countHunt(Player player, int worth) {
         List<String> names = new ArrayList<>(towns().stream()
                 .filter(t -> t.members().contains(player.getUniqueId())).map(TownSnapshot::name).toList());
         names.add(capital());
@@ -1441,12 +1473,18 @@ public final class ObraService {
                     Stage stage = obra == null ? null : openStage(work, obra);
                     if (stage != null && work.done >= obra.base() == upgrades
                             && stage.missing(ObraDefinition.HUNT, work.paid) > 0) {
-                        contribute(player, work, obra, ObraDefinition.HUNT, 1);
+                        contribute(player, work, obra, ObraDefinition.HUNT,
+                                Math.min(worth, stage.missing(ObraDefinition.HUNT, work.paid)));
                         return;
                     }
                 }
             }
         }
+    }
+
+    /** Harder monsters count as more than one. */
+    int huntWorth(Entity mob) {
+        return Math.max(plugin.getWorldEventService().huntWorth(mob), plugin.getMonsterZones().huntWorth(mob));
     }
 
     private void contribute(Player player, Work work, ObraDefinition obra, String key, int amount) {
@@ -1734,6 +1772,11 @@ public final class ObraService {
         work.helpers.forEach((id, weight) -> stage.skillXp().forEach((skill, xp) ->
                 state.pendingXp.computeIfAbsent(id, k -> new LinkedHashMap<>())
                         .merge(skill, xp * weight / total, Double::sum)));
+        work.helpers.forEach((id, weight) -> {
+            if (weight >= total * HELPED_SHARE) {
+                state.pendingXp.computeIfAbsent(id, k -> new LinkedHashMap<>()).merge(STAGES, 1.0, Double::sum);
+            }
+        });
         work.done = index + 1;
         work.building = false;
         work.paid.clear();
@@ -2051,9 +2094,15 @@ public final class ObraService {
         }
         Map<String, Double> xp = state.pendingXp.remove(player.getUniqueId().toString());
         if (xp != null) {
+            Double stages = xp.remove(STAGES);
             xp.forEach((skill, amount) -> plugin.getCivsHook().addSkillXp(player, skill, amount));
-            player.sendMessage("§6⚒ Sua ajuda nas obras rendeu experiência de construção.");
+            if (!xp.isEmpty()) {
+                player.sendMessage("§6⚒ Sua ajuda nas obras rendeu experiência de construção.");
+            }
             save();
+            if (stages != null) {
+                plugin.getQuestManager().handleObraStage(player, stages.intValue());
+            }
         }
     }
 

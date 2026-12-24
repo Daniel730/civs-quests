@@ -81,7 +81,8 @@ public final class SkillTreeManager {
                 "warrior_senhor_da_guerra.yml",
                 "builder_maos_de_pedreiro.yml", "builder_braco_longo.yml", "builder_pes_leves.yml",
                 "builder_cidadela.yml",
-                "merchant_heroi_da_aldeia.yml", "merchant_selo_da_guilda.yml", "merchant_labia.yml"
+                "merchant_heroi_da_aldeia.yml", "merchant_selo_da_guilda.yml", "merchant_labia.yml",
+                "warrior_lenda.yml", "builder_lenda.yml", "merchant_lenda.yml"
         };
         for (String resource : defaults) {
             try {

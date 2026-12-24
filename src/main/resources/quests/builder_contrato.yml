@@ -1,0 +1,32 @@
+id: builder_contrato
+name: "Contrato do Construtor"
+archetype: builder
+tier: 9
+category: combat
+schedule: weekly
+description: "Trabalho novo toda semana para quem terminou o caminho."
+lore:
+  - "Volta na segunda-feira seguinte a cada entrega. O que falta não se perde."
+requires:
+  - hunt_quarry_depths
+objectives:
+  - id: deepslate
+    type: mine_block
+    block: deepslate
+    amount: 512
+    description: "Mine 512 de ardósia profunda"
+  - id: kills
+    type: zone_kill
+    amount: 40
+    description: "Mate 40 monstros nas zonas selvagem ou mortal"
+  - id: boss
+    type: world_event
+    event: boss
+    amount: 1
+    description: "Ajude a derrotar o chefe da semana"
+rewards:
+  money: 350
+  civs-skill-xp:
+    building: 250
+  loot-table: hunt_rare
+  permission: rpg.quest.builder_contrato

@@ -128,7 +128,7 @@ public final class ObraListener implements Listener, TabExecutor {
         Player killer = event.getEntity().getKiller();
         if (service.enabled() && killer != null && event.getEntity() instanceof Enemy
                 && !service.arena().owns(event.getEntity())) {
-            service.countHunt(killer);
+            service.countHunt(killer, service.huntWorth(event.getEntity()));
             service.folk().hunted(killer, event.getEntityType());
         }
     }

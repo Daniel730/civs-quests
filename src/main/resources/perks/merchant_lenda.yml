@@ -1,0 +1,11 @@
+id: merchant_lenda
+name: "Magnata do Reino"
+description: "+1 de sorte em baús e pescaria"
+archetype: merchant
+tier: 5
+requires:
+  - merchant_lenda
+type: attribute
+stat: luck
+value: 1.0
+operation: add

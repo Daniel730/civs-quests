@@ -1,0 +1,27 @@
+id: warrior_queda_do_rei
+name: "Queda do Rei"
+archetype: warrior
+tier: 7
+category: story
+description: "O chefe da semana volta mais forte a cada queda. Derrube-o e tome uma vila inimiga."
+lore:
+  - "Reúna os amigos: a vida do chefe não regenera."
+requires:
+  - warrior_cacador_de_elite
+objectives:
+  - id: bosses
+    type: world_event
+    event: boss
+    amount: 2
+    description: "Ajude a derrotar 2 chefes da semana"
+  - id: conquest
+    type: world_event
+    event: conquest
+    amount: 1
+    description: "Conquiste uma vila do mundo"
+rewards:
+  money: 800
+  skill-xp:
+    fighting: 2000
+  loot-table: warrior_rare
+  permission: rpg.quest.warrior_queda_do_rei

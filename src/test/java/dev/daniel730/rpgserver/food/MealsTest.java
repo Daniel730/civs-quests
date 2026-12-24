@@ -63,8 +63,8 @@ public class MealsTest {
 
     @Test
     public void zonesStartPastTheirDistance() {
-        List<MonsterZones.Zone> zones = List.of(new MonsterZones.Zone("selvagem", 150, "", 0, 0, 0, 0),
-                new MonsterZones.Zone("mortal", 600, "", 0, 0, 0, 0));
+        List<MonsterZones.Zone> zones = List.of(new MonsterZones.Zone("selvagem", 150, "", 0, 0, 0, 0, 1),
+                new MonsterZones.Zone("mortal", 600, "", 0, 0, 0, 0, 1));
         assertNull(MonsterZones.zoneFor(zones, 150));
         assertEquals("selvagem", MonsterZones.zoneFor(zones, 151).id());
         assertEquals("mortal", MonsterZones.zoneFor(zones, 601).id());

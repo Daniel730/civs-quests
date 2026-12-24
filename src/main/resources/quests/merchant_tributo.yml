@@ -1,0 +1,31 @@
+id: merchant_tributo
+name: "Tributo"
+archetype: merchant
+tier: 7
+category: story
+description: "Uma vila conquistada paga tributo. Conquiste uma e abra novas rotas."
+lore:
+  - "Toque o sino de uma vila do mundo para começar a conquista."
+requires:
+  - merchant_cofre_da_vila
+objectives:
+  - id: conquest
+    type: world_event
+    event: conquest
+    amount: 1
+    description: "Conquiste uma vila do mundo"
+  - id: treasure
+    type: world_event
+    event: treasure
+    amount: 3
+    description: "Encontre 3 baús do tesouro"
+  - id: revenue
+    type: shop_revenue
+    amount: 1500
+    description: "Receba 1.500 moedas de vendas nas suas lojas"
+rewards:
+  money: 800
+  skill-xp:
+    farming: 1600
+  loot-table: hunt_rare
+  permission: rpg.quest.merchant_tributo

@@ -30,6 +30,19 @@ builder_path → sprint2_civs_skills → builder_town_hall → construtor_armaze
 Perks: builder_discount → builder_master; weekly_builder → builder_fortress
 ```
 
+## After the path (2026-12)
+
+Each path goes on from its hunt with four quests (tier 5 to 8) and a weekly contract (tier 9):
+
+```
+warrior:  terras_selvagens → cacador_de_elite → queda_do_rei → lenda
+builder:  mestre_de_obras → grande_vila → metal_do_ceu → lenda
+merchant: rota_perigosa → cofre_da_vila → tributo → lenda
+```
+
+The last one asks for a Town, which needs all three paths: works, money and weekly bosses. A new quest or perk file
+has to be copied to `plugins/RPGServer/` by hand, because the jar only fills an empty folder.
+
 ## Dailies / weeklies (by archetype)
 
 | Archetype | Daily | Weekly |

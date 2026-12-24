@@ -174,7 +174,12 @@ final class ObraMenu {
     /** What the town needs before it may grow. */
     private ItemStack ring(Player player, String town) {
         int ring = service.currentRing(town);
-        List<String> growth = growth(service.growth(player, town));
+        List<String> growth = new ArrayList<>(growth(service.growth(player, town)));
+        int bosses = growth.isEmpty() ? 0 : service.bossesToGrow(town);
+        if (bosses > 0) {
+            int fallen = service.bossesDefeated(town);
+            growth.add(mark(fallen >= bosses) + "Chefes da semana: " + Math.min(fallen, bosses) + "/" + bosses);
+        }
         if (ring == 0) {
             return item(Material.LIME_DYE, "§a✔ Todos os anéis abertos estão completos",
                     growth.isEmpty() ? List.of("§7A vila já pode crescer.") : growth);

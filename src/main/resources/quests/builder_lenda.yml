@@ -1,0 +1,31 @@
+id: builder_lenda
+name: "Arquiteto do Reino"
+archetype: builder
+tier: 8
+category: story
+description: "Deixe uma cidade que o reino inteiro reconheça."
+lore:
+  - "Uma vila grande precisa de quem a construa, de quem a sustente e de quem a defenda."
+requires:
+  - builder_metal_do_ceu
+objectives:
+  - id: great_town
+    type: town_type
+    town-type: town
+    description: "Faça parte de uma vila de nível Town ou maior"
+  - id: stages
+    type: obra_stage
+    amount: 10
+    description: "Conclua 10 etapas de obra ou construções prontas novas"
+  - id: boss
+    type: world_event
+    event: boss
+    amount: 2
+    description: "Ajude a derrotar 2 chefes da semana"
+rewards:
+  money: 1500
+  civs-skill-xp:
+    building: 1500
+  loot-table: hunt_rare
+  permission: rpg.quest.builder_lenda
+unlocks-perk: builder_lenda

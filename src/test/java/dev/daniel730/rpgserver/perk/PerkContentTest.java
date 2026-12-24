@@ -14,13 +14,13 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-/** Each path ships 3–4 concise perks, each with a known type, a description and one existing quest. */
+/** Each path ships 4–5 concise perks, each with a known type, a description and one existing quest. */
 public class PerkContentTest {
 
     private static final File RESOURCES = new File("src/main/resources");
 
     @Test
-    public void eachPathHasThreeOrFourValidPerks() {
+    public void eachPathHasFourOrFiveValidPerks() {
         Set<String> questIds = new HashSet<>();
         for (File file : yamlFiles("quests")) {
             questIds.add(YamlConfiguration.loadConfiguration(file).getString("id"));
@@ -41,7 +41,7 @@ public class PerkContentTest {
 
         assertEquals(Set.of("warrior", "builder", "merchant"), perksPerPath.keySet());
         perksPerPath.forEach((path, count) ->
-                assertTrue(path + " tem " + count + " perks", count >= 3 && count <= 4));
+                assertTrue(path + " tem " + count + " perks", count >= 4 && count <= 5));
     }
 
     private static File[] yamlFiles(String dir) {

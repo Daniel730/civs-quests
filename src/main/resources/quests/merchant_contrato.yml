@@ -1,0 +1,32 @@
+id: merchant_contrato
+name: "Contrato do Mercador"
+archetype: merchant
+tier: 9
+category: combat
+schedule: weekly
+description: "Trabalho novo toda semana para quem terminou o caminho."
+lore:
+  - "Volta na segunda-feira seguinte a cada entrega. O que falta não se perde."
+requires:
+  - hunt_sunken_caravan
+objectives:
+  - id: treasure
+    type: world_event
+    event: treasure
+    amount: 1
+    description: "Encontre 1 baú do tesouro"
+  - id: kills
+    type: zone_kill
+    amount: 40
+    description: "Mate 40 monstros nas zonas selvagem ou mortal"
+  - id: boss
+    type: world_event
+    event: boss
+    amount: 1
+    description: "Ajude a derrotar o chefe da semana"
+rewards:
+  money: 350
+  skill-xp:
+    farming: 500
+  loot-table: hunt_rare
+  permission: rpg.quest.merchant_contrato
