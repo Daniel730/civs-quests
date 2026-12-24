@@ -56,6 +56,9 @@ final class ObraInspect {
     /** Columns to each side that tell how high rough ground should be, and heights that make it a cliff. */
     private static final int ROUGH = 2;
     private static final int CLIFF = 7;
+    /** Columns from a street in which a pit gets closed, and how thick the ground over it is. */
+    private static final int BESIDE = 10;
+    private static final int LID = 5;
     /** Layers of the building whose sides are walls that one walks along. */
     private static final int WALL = 4;
 
@@ -368,6 +371,98 @@ final class ObraInspect {
                 out.put(new Pos(x, y, z), "grass_block");
             }
         });
+    }
+
+    /**
+     * Closes pits beside the streets: open ground that lies deep below a street close by comes up to a gentle slope
+     * down from it, when it is ringed by higher ground. Cliffs, wide valleys and shafts with something in them stay.
+     * {@code streets}: column to height; {@code open}: natural ground or water, null elsewhere; {@code most}: how
+     * high earth may lie beside the buildings.
+     */
+    static void cover(Map<Long, Integer> streets, Surface open, Map<Long, Integer> most, Ground ground,
+                      Map<Pos, String> out) {
+        Map<Long, Integer> wanted = new HashMap<>();
+        streets.forEach((c, y) -> {
+            for (int dx = -BESIDE; dx <= BESIDE; dx++) {
+                for (int dz = -BESIDE; dz <= BESIDE; dz++) {
+                    int far = (int) Math.round(Math.hypot(dx, dz));
+                    if (far <= BESIDE) {
+                        wanted.merge(ObraTerraform.columnKey(ObraTerraform.columnX(c) + dx,
+                                ObraTerraform.columnZ(c) + dz), y - far / 2, Math::max);
+                    }
+                }
+            }
+        });
+        most.forEach((c, y) -> wanted.computeIfPresent(c, (k, w) -> Math.min(w, y)));
+        Map<Long, Integer> now = new HashMap<>();
+        Map<Long, Integer> pits = new HashMap<>();
+        wanted.forEach((c, to) -> {
+            Integer y = height(c, open, out);
+            if (y != null && !streets.containsKey(c)) {
+                now.put(c, y);
+                if (to - y >= STICKS_OUT) {
+                    pits.put(c, to);
+                }
+            }
+        });
+        Set<Long> seen = new HashSet<>();
+        for (long start : pits.keySet()) {
+            if (!seen.add(start)) {
+                continue;
+            }
+            List<Long> pit = new ArrayList<>(List.of(start));
+            int deepest = 0;
+            boolean ringed = true;
+            for (int i = 0; i < pit.size(); i++) {
+                long c = pit.get(i);
+                int x = ObraTerraform.columnX(c);
+                int z = ObraTerraform.columnZ(c);
+                int to = pits.get(c);
+                deepest = Math.max(deepest, to - now.get(c));
+                for (int[] step : ObraGrid.STEP) {
+                    long n = ObraTerraform.columnKey(x + step[0], z + step[1]);
+                    if (pits.containsKey(n)) {
+                        if (seen.add(n)) {
+                            pit.add(n);
+                        }
+                        continue;
+                    }
+                    Integer beside = height(n, open, out);
+                    ringed &= beside == null || to - beside <= STICKS_OUT;
+                }
+                for (int y = now.get(c) + 1; y <= to && ringed; y++) {
+                    ringed = ground.at(x, y, z) != Kind.KEPT;
+                }
+            }
+            if (!ringed || deepest < CLIFF) {
+                continue;
+            }
+            for (long c : pit) {
+                int x = ObraTerraform.columnX(c);
+                int z = ObraTerraform.columnZ(c);
+                int to = pits.get(c);
+                for (int y = Math.max(now.get(c) + 1, to - LID); y <= to; y++) { // what lies far below stays a cave
+                    out.put(new Pos(x, y, z), y == to ? "grass_block" : y >= to - 2 ? "dirt" : "stone");
+                }
+            }
+        }
+    }
+
+    private static Integer height(long c, Surface open, Map<Pos, String> out) {
+        int x = ObraTerraform.columnX(c);
+        int z = ObraTerraform.columnZ(c);
+        Integer y = open.at(x, z);
+        if (y == null) {
+            return null;
+        }
+        while (ObraGrid.AIR.equals(out.get(new Pos(x, y, z)))) {
+            y--;
+        }
+        for (String over = out.get(new Pos(x, y + 1, z)); over != null && !over.equals(ObraGrid.AIR);
+                over = out.get(new Pos(x, y + 1, z))) {
+            y++;
+        }
+        return y;
     }
 
     private static int shave(int x, int from, int to, int z, Ground ground, Map<Pos, String> out) {

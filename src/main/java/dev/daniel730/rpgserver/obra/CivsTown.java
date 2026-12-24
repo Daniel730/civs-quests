@@ -1942,7 +1942,8 @@ final class CivsTown {
                 Map<Pos, String> blocks = new LinkedHashMap<>();
                 ObraInspect.Result found = null;
                 try {
-                    ObraInspect.Ground ground = ground(world, terrain, roadBlocks(batch.town));
+                    Set<Pos> roads = roadBlocks(batch.town);
+                    ObraInspect.Ground ground = ground(world, terrain, roads);
                     int r = town.radius();
                     found = ObraInspect.look(buildings, ground);
                     blocks.putAll(found.blocks());
@@ -1952,6 +1953,17 @@ final class CivsTown {
                     }
                     ObraInspect.smooth(cx - r, cz - r, cx + r, cz + r, (x, z) -> bare(terrain, ground, x, z), ground,
                             blocks);
+                    if (first && !roads.isEmpty()) {
+                        Map<Long, Integer> streets = new HashMap<>();
+                        roads.forEach(p -> {
+                            if (terrain.inside(p.x(), p.z()) && terrain.surface(p.x(), p.z()) == p.y()) {
+                                streets.put(ObraTerraform.columnKey(p.x(), p.z()), p.y());
+                            }
+                        });
+                        ObraInspect.cover(streets, (x, z) -> !terrain.inside(x, z) || terrain.taken(x, z) ? null
+                                : terrain.water(x, z) ? Integer.valueOf(terrain.surface(x, z))
+                                : bare(terrain, ground, x, z), ObraInspect.levels(buildings), ground, blocks);
+                    }
                 } catch (RuntimeException e) {
                     plugin.getLogger().log(java.util.logging.Level.WARNING, "Vistoria de " + batch.town, e);
                 }
