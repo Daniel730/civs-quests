@@ -50,7 +50,8 @@ public final class PvpToggleService implements Listener, CommandExecutor, TabCom
         player.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) (on ? 1 : 0));
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    /** Before Civs (NORMAL), which tags both players as in combat unless the hit is already cancelled. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onDamage(EntityDamageByEntityEvent event) {
         if (!featureEnabled() || !(event.getEntity() instanceof Player victim)) {
             return;
