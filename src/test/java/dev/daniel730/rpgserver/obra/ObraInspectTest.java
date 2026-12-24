@@ -55,7 +55,11 @@ public class ObraInspectTest {
     }
 
     private ObraInspect.Result look(Building... all) {
-        return ObraInspect.look(List.of(all), new ObraInspect.Ground() {
+        return ObraInspect.look(List.of(all), ground());
+    }
+
+    private ObraInspect.Ground ground() {
+        return new ObraInspect.Ground() {
             @Override
             public Kind at(int x, int y, int z) {
                 return world.getOrDefault(new Pos(x, y, z), Kind.AIR);
@@ -65,7 +69,7 @@ public class ObraInspectTest {
             public boolean soil(int x, int y, int z) {
                 return at(x, y, z) == Kind.EARTH;
             }
-        });
+        };
     }
 
     private void apply(ObraInspect.Result r) {
@@ -187,5 +191,36 @@ public class ObraInspectTest {
         assertEquals(6, out.values().stream().filter(ObraGrid.AIR::equals).count());
         assertEquals("grass_block", out.get(new Pos(20, FLOOR - 1, 20)));
         assertTrue(out.keySet().stream().noneMatch(p -> p.x() >= 30));
+    }
+
+    private Map<Pos, String> evened() {
+        Map<Pos, String> out = new HashMap<>();
+        ObraInspect.even(2, 2, 38, 38, (x, z) -> {
+            for (int y = 40; y >= 0; y--) {
+                if (world.getOrDefault(new Pos(x, y, z), Kind.AIR) != Kind.AIR) {
+                    return y;
+                }
+            }
+            return null;
+        }, ground(), out);
+        return out;
+    }
+
+    @Test
+    public void bumpsAndHolesAreEvenedOut() {
+        put(Kind.EARTH, 10, FLOOR, 10, 10, FLOOR + 1, 11);
+        put(Kind.AIR, 20, FLOOR - 2, 20, 20, FLOOR - 1, 21);
+        Map<Pos, String> out = evened();
+        assertEquals(ObraGrid.AIR, out.get(new Pos(10, FLOOR, 10)));
+        assertEquals(ObraGrid.AIR, out.get(new Pos(10, FLOOR + 1, 11)));
+        assertTrue(out.containsKey(new Pos(20, FLOOR - 1, 20)));
+        assertFalse(ObraGrid.AIR.equals(out.get(new Pos(20, FLOOR - 1, 21))));
+    }
+
+    @Test
+    public void cliffStaysAsItIs() {
+        put(Kind.EARTH, 20, FLOOR, 0, 40, FLOOR + 11, 40);
+        assertTrue(evened().values().stream().noneMatch(ObraGrid.AIR::equals));
+        assertTrue(evened().keySet().stream().noneMatch(p -> p.x() < 20 && p.y() >= FLOOR));
     }
 }

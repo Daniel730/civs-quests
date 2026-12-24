@@ -2,9 +2,13 @@ package dev.daniel730.rpgserver.world;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import net.kyori.adventure.text.Component;
+import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -54,6 +58,10 @@ public final class PortalService implements Listener {
 
     private record Arch(String id, String name, Area from, String to) {
     }
+
+    /** How far from the place itself, and how much higher or lower, one may arrive when it is closed. */
+    private static final int LANDING = 8;
+    private static final int CLIMB = 14;
 
     private final RpgServerPlugin plugin;
     private final Set<UUID> travelling = new HashSet<>();
@@ -114,15 +122,53 @@ public final class PortalService implements Listener {
         if (target == null || player.isInsideVehicle() || !travelling.add(player.getUniqueId())) {
             return;
         }
-        player.teleportAsync(target).whenComplete((ok, error) -> {
-            travelling.remove(player.getUniqueId());
-            if (error != null || !ok) {
-                player.sendMessage("§cO arco não conseguiu te levar agora. Saia dele e tente de novo.");
-                return;
-            }
-            player.playSound(target, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 1.2f);
-            player.getWorld().spawnParticle(Particle.PORTAL, target.clone().add(0, 1, 0), 40, 0.4, 0.8, 0.4, 0.2);
-            player.sendActionBar(Component.text("Você chegou a " + arch.name()));
+        target.getWorld().getChunkAtAsync(target).whenComplete((chunk, failed) -> {
+            Location free = failed == null ? landing(target) : target;
+            player.teleportAsync(free).whenComplete((ok, error) -> arrived(player, arch, free, ok, error));
         });
+    }
+
+    /** The place itself, or the closest open ground when hill or walls have closed it since. */
+    static Location landing(Location target) {
+        if (stands(target.getWorld(), target.getBlockX(), target.getBlockY(), target.getBlockZ())) {
+            return target;
+        }
+        for (int far = 0; far <= LANDING; far++) {
+            for (int dx = -far; dx <= far; dx++) {
+                for (int dz = -far; dz <= far; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != far) {
+                        continue;
+                    }
+                    int x = target.getBlockX() + dx;
+                    int z = target.getBlockZ() + dz;
+                    int y = target.getWorld().getHighestBlockYAt(x, z, HeightMap.MOTION_BLOCKING_NO_LEAVES) + 1;
+                    if (Math.abs(y - target.getBlockY()) <= CLIMB && stands(target.getWorld(), x, y, z)) {
+                        Location at = target.clone();
+                        at.set(x + 0.5, y, z + 0.5);
+                        return at;
+                    }
+                }
+            }
+        }
+        return target;
+    }
+
+    private static boolean stands(World world, int x, int y, int z) {
+        Block feet = world.getBlockAt(x, y, z);
+        Block head = feet.getRelative(BlockFace.UP);
+        Block floor = feet.getRelative(BlockFace.DOWN);
+        return feet.isPassable() && !feet.isLiquid() && head.isPassable() && !head.isLiquid()
+                && (!floor.isPassable() || !floor.getRelative(BlockFace.DOWN).isPassable()) && !floor.isLiquid();
+    }
+
+    private void arrived(Player player, Arch arch, Location target, Boolean ok, Throwable error) {
+        travelling.remove(player.getUniqueId());
+        if (error != null || !ok) {
+            player.sendMessage("§cO arco não conseguiu te levar agora. Saia dele e tente de novo.");
+            return;
+        }
+        player.playSound(target, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 1.2f);
+        player.getWorld().spawnParticle(Particle.PORTAL, target.clone().add(0, 1, 0), 40, 0.4, 0.8, 0.4, 0.2);
+        player.sendActionBar(Component.text("Você chegou a " + arch.name()));
     }
 }

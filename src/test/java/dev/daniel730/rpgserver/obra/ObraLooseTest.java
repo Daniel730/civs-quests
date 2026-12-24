@@ -80,4 +80,19 @@ public class ObraLooseTest {
         put(Kind.STREAK, 5, 10, 5, 9, 10, 6);
         assertEquals(25, swept().size());
     }
+
+    @Test
+    public void walkwayOnStiltsThatLeadsNowhereGoes() {
+        put(Kind.PAVING, 5, 12, 5, 14, 12, 6);
+        put(Kind.PAVING, 9, 2, 5, 9, 11, 5); // its only post
+        assertEquals(30, swept().size());
+    }
+
+    @Test
+    public void walkwayThatReachesTheHillStays() {
+        put(Kind.EARTH, 15, 2, 5, 18, 12, 8);
+        put(Kind.PAVING, 5, 12, 5, 14, 12, 6);
+        put(Kind.PAVING, 9, 2, 5, 9, 11, 5);
+        assertEquals(Set.of(), swept());
+    }
 }

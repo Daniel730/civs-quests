@@ -25,6 +25,7 @@ final class ObraLoose {
     static final int MOST_MIXED = 24;
     /** A flat floor of earth this large with straight sides was laid by somebody. */
     static final int FLOOR = 16;
+    static final int MOST_STILTS = 90;
 
     /** {@code EARTH}: ground; {@code STREAK}: rock that runs through it in veins; {@code WOOD}: trunks and leaves; {@code PLANT}: what hangs or climbs on either;
      * {@code SPROUT}: what needs a block under it. */
@@ -71,6 +72,7 @@ final class ObraLoose {
         box.parts(false, out); // trees grow over the corners, so whole trees hang only when no corner holds them
         box.sprouts(out);
         box.parts(true, out);  // earth in the air over a corner still looks loose
+        box.stilts(out);
         return out;
     }
 
@@ -142,6 +144,57 @@ final class ObraLoose {
                     }
                 }
                 if (!held && loose(part, faces)) {
+                    Set<Pos> bit = new LinkedHashSet<>();
+                    part.forEach(i -> {
+                        kinds[i] = Kind.AIR;
+                        bit.add(new Pos(low.x() + i / high / deep, low.y() + i % high, low.z() + i / high % deep));
+                    });
+                    out.add(bit);
+                }
+            }
+        }
+
+        /** Narrow walkways on posts that lead nowhere any more: only the feet of the posts touch anything. */
+        void stilts(List<Set<Pos>> out) {
+            BitSet seen = new BitSet(kinds.length);
+            for (int start = 0; start < kinds.length; start++) {
+                if (kinds[start] != Kind.PAVING || seen.get(start)) {
+                    continue;
+                }
+                List<Integer> part = new ArrayList<>(List.of(start));
+                seen.set(start);
+                boolean alone = true;
+                int feet = 0;
+                BitSet deck = new BitSet(kinds.length);
+                for (int i = 0; i < part.size(); i++) {
+                    int at = part.get(i);
+                    int y = at % high;
+                    int z = at / high % deep;
+                    int x = at / high / deep;
+                    if (y == 0 || x == 0 || z == 0 || x == wide - 1 || y == high - 1 || z == deep - 1) {
+                        alone = false;
+                        continue;
+                    }
+                    for (int next : new int[]{at - 1, at + 1, at - high, at + high, at - high * deep, at + high * deep}) {
+                        if (kinds[next] == Kind.PAVING) {
+                            if (!seen.get(next)) {
+                                seen.set(next);
+                                part.add(next);
+                            }
+                        } else if (kinds[next] != Kind.AIR) {
+                            boolean post = kinds[at + 1] == Kind.PAVING && kinds[at - 1] != Kind.AIR;
+                            alone &= next == at - 1 || post; // a post may pass close by a wall
+                            feet += next == at - 1 ? 1 : 0;
+                        } else if (next == at - 1) {
+                            deck.set(at);
+                        }
+                    }
+                }
+                boolean narrow = deck.stream().noneMatch(i -> deck.get(i + high) && deck.get(i + 2 * high)
+                        && deck.get(i + high * deep) && deck.get(i + 2 * high * deep)
+                        && deck.get(i + 2 * high * deep + 2 * high));
+                if (alone && narrow && part.size() <= MOST_STILTS && deck.cardinality() >= 3
+                        && feet > 0 && feet * 2 <= deck.cardinality()) {
                     Set<Pos> bit = new LinkedHashSet<>();
                     part.forEach(i -> {
                         kinds[i] = Kind.AIR;
