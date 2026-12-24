@@ -2,6 +2,7 @@ package dev.daniel730.rpgserver.hook;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.perk.TerritorialPerk;
+import dev.daniel730.rpgserver.storage.WorkRecipe;
 import dev.daniel730.rpgserver.village.StopReason;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -817,6 +818,85 @@ public final class CivsHook {
             }
         });
         return out;
+    }
+
+    /**
+     * A building of the town that uses up or makes items. {@code at}: the chest it works from. {@code supplied}:
+     * whether it works and its owner lets the warehouse bring things to it.
+     */
+    public record Workplace(String type, org.bukkit.Location at, Set<UUID> owners, RegionBounds bounds, boolean farm,
+                            boolean supplied, List<WorkRecipe> recipes) { }
+
+    /** Loads no chunks. */
+    public List<Workplace> workplaces(String townName) {
+        if (!ensureCivsReady() || townName == null || TownManager.getInstance().getTown(townName) == null) {
+            return List.of();
+        }
+        return withCivs(() -> {
+            List<Workplace> out = new ArrayList<>();
+            for (Region region : TownManager.getInstance().getContainingRegions(townName)) {
+                if (!(ItemManager.getInstance().getItemType(region.getType()) instanceof RegionType type)
+                        || region.getEffects().containsKey(WarehouseEffect.KEY)) {
+                    continue;
+                }
+                List<WorkRecipe> recipes = type.getUpkeeps().stream().map(CivsHook::recipe)
+                        .filter(r -> r != null && !(r.uses().isEmpty() && r.tools().isEmpty() && r.makes().isEmpty()))
+                        .toList();
+                if (!recipes.isEmpty()) {
+                    out.add(new Workplace(region.getType(), region.getLocation().toBlockLocation(),
+                            withRole(region.getRawPeople(), Constants.OWNER), boundsOf(region),
+                            RegionChestUtil.isFarmRegion(region),
+                            region.isWarehouseEnabled() && region.getMissingBlocks().isEmpty(), recipes));
+                }
+            }
+            return out;
+        }, List.of());
+    }
+
+    /** Null when it asks for something that is not a plain item, which nobody else can get for it. */
+    private static WorkRecipe recipe(RegionUpkeep upkeep) {
+        List<WorkRecipe.Need> uses = new ArrayList<>();
+        List<WorkRecipe.Need> tools = new ArrayList<>();
+        Util.consumableReagents(upkeep.getReagents()).forEach(g -> uses.add(need(g, false)));
+        upkeep.getInputs().forEach(g -> uses.add(need(g, true)));
+        Util.mergeToolRequirements(upkeep.getReagents(), upkeep.getTools()).forEach(g -> tools.add(need(g, false)));
+        if (uses.stream().anyMatch(n -> n.any().isEmpty()) || tools.stream().anyMatch(n -> n.any().isEmpty())) {
+            return null;
+        }
+        Set<Material> makes = new LinkedHashSet<>();
+        upkeep.getOutputs().forEach(g -> g.stream().filter(CivsHook::isPlain).forEach(i -> makes.add(i.getMat())));
+        return new WorkRecipe(uses, tools.stream().distinct().toList(), makes,
+                Math.max(0, upkeep.getPayout() + upkeep.getBankPayout()));
+    }
+
+    private static WorkRecipe.Need need(List<CVItem> group, boolean delivered) {
+        Map<Material, Integer> any = new LinkedHashMap<>();
+        group.stream().filter(CivsHook::isPlain).forEach(i -> any.putIfAbsent(i.getMat(), Math.max(1, i.getQty())));
+        return new WorkRecipe.Need(any, delivered);
+    }
+
+    private static boolean isPlain(CVItem item) {
+        return item.getMat() != null && item.getMat().isItem() && item.getDisplayName() == null
+                && item.getLore().isEmpty() && !item.createItemStack().hasItemMeta();
+    }
+
+    /** People who live in the town, in houses of Civs or of the master builder. */
+    public int residents(String townName) {
+        if (!ensureCivsReady() || townName == null) {
+            return 0;
+        }
+        return withCivs(() -> {
+            Town town = TownManager.getInstance().getTown(townName);
+            return town == null ? 0 : growthPopulation(town);
+        }, 0);
+    }
+
+    /** Name of a kind of building in the player's language. */
+    public String buildingName(Player player, String type) {
+        return withCivs(() -> {
+            CivItem item = ItemManager.getInstance().getItemType(type);
+            return item == null ? type : item.getDisplayName(player);
+        }, type);
     }
 
     /** Blueprints and other items of Civs, which it does not let anyone pass on through a chest. */

@@ -233,7 +233,7 @@ public final class VillageCrafting implements Listener {
     // ---- items ----------------------------------------------------------------
 
     /** What goes in each cell, or null for recipes that are not a list of ingredients. */
-    private static RecipeChoice[] layout(Recipe recipe) {
+    static RecipeChoice[] layout(Recipe recipe) {
         RecipeChoice[] out = new RecipeChoice[CELLS];
         if (recipe instanceof ShapedRecipe shaped) {
             String[] rows = shaped.getShape();

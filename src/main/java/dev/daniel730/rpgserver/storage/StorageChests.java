@@ -170,12 +170,16 @@ final class StorageChests {
         return clockwise.get((clockwise.indexOf(facing) + (isLeft ? 1 : 3)) % 4);
     }
 
-    private NamespacedKey key(String mark) {
+    NamespacedKey key(String mark) {
         return new NamespacedKey(plugin, mark);
     }
 
     void mark(Found found, String mark, boolean on) {
-        for (Block block : found.blocks()) {
+        mark(found.blocks(), mark, on);
+    }
+
+    void mark(List<Block> blocks, String mark, boolean on) {
+        for (Block block : blocks) {
             Chest chest = (Chest) block.getState();
             if (on) {
                 chest.getPersistentDataContainer().set(key(mark), PersistentDataType.BYTE, (byte) 1);

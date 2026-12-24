@@ -64,7 +64,9 @@ import dev.daniel730.rpgserver.seat.SeatAnimationService;
 import dev.daniel730.rpgserver.storage.StorageCommand;
 import dev.daniel730.rpgserver.storage.VillageCrafting;
 import dev.daniel730.rpgserver.storage.VillageStorageService;
+import dev.daniel730.rpgserver.storage.VillageWorkService;
 import dev.daniel730.rpgserver.storage.WithdrawMenu;
+import dev.daniel730.rpgserver.storage.WorkCommand;
 import dev.daniel730.rpgserver.tracker.TrackerCommand;
 import dev.daniel730.rpgserver.tracker.WaypointTrackerService;
 import dev.daniel730.rpgserver.util.MessageUtil;
@@ -125,6 +127,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private WaypointTrackerService waypointTrackerService;
     private VillageStorageService villageStorageService;
     private VillageCrafting villageCrafting;
+    private VillageWorkService villageWorkService;
     private NewcomerService newcomerService;
     private PortalService portalService;
     private ObraService obraService;
@@ -295,8 +298,15 @@ public final class RpgServerPlugin extends JavaPlugin {
             getCommand("pegar").setExecutor(withdrawMenu);
             getCommand("pegar").setTabCompleter(withdrawMenu);
         }
+        villageWorkService = new VillageWorkService(this, villageStorageService);
+        if (getCommand("trabalho") != null) {
+            WorkCommand workCommand = new WorkCommand(villageWorkService);
+            getCommand("trabalho").setExecutor(workCommand);
+            getCommand("trabalho").setTabCompleter(workCommand);
+        }
         villageStorageService.recover();
         villageStorageService.start();
+        villageWorkService.start();
         newcomerService = new NewcomerService(this);
         getServer().getPluginManager().registerEvents(newcomerService, this);
         newcomerService.start();
@@ -406,6 +416,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         if (villageCrafting != null) {
             villageCrafting.stop();
         }
+        if (villageWorkService != null) {
+            villageWorkService.stop();
+        }
         if (villageStorageService != null) {
             villageStorageService.stop();
         }
@@ -507,6 +520,7 @@ public final class RpgServerPlugin extends JavaPlugin {
                 seatAnimationService.start();
             }
             villageStorageService.start();
+            villageWorkService.start();
             newcomerService.start();
             portalService.reload();
             foodService.start();
