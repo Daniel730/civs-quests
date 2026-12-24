@@ -1,0 +1,30 @@
+id: builder_metal_do_ceu
+name: "Metal do Céu"
+archetype: builder
+tier: 7
+category: story
+description: "As maiores obras pedem um material que não existe no chão do reino."
+lore:
+  - "Os meteoros avisam onde caem. Chegue antes que o núcleo esfrie."
+requires:
+  - builder_grande_vila
+objectives:
+  - id: meteors
+    type: world_event
+    event: meteor
+    amount: 2
+    description: "Extraia o núcleo de 2 meteoros"
+  - id: stages
+    type: obra_stage
+    amount: 8
+    description: "Conclua 8 etapas de obra ou construções prontas novas"
+  - id: guard
+    type: zone_kill
+    amount: 75
+    description: "Mate 75 monstros nas zonas selvagem ou mortal"
+rewards:
+  money: 800
+  civs-skill-xp:
+    building: 800
+  loot-table: hunt_rare
+  permission: rpg.quest.builder_metal_do_ceu

@@ -1,0 +1,31 @@
+id: builder_mestre_de_obras
+name: "Mestre de Obras"
+archetype: builder
+tier: 5
+category: story
+description: "Uma casa qualquer um faz. Agora erga as obras do reino, e proteja quem trabalha nelas."
+lore:
+  - "Conta cada etapa de obra em que você entregou ao menos um décimo."
+  - "Cada tipo de construção pronta do Mestre conta uma vez."
+requires:
+  - hunt_quarry_depths
+objectives:
+  - id: stages
+    type: obra_stage
+    amount: 3
+    description: "Conclua 3 etapas de obra ou construções prontas novas"
+  - id: deepslate
+    type: mine_block
+    block: deepslate
+    amount: 384
+    description: "Mine 384 de ardósia profunda"
+  - id: guard
+    type: zone_kill
+    amount: 25
+    description: "Mate 25 monstros nas zonas selvagem ou mortal"
+rewards:
+  money: 300
+  civs-skill-xp:
+    building: 300
+  loot-table: hunt_rare
+  permission: rpg.quest.builder_mestre_de_obras

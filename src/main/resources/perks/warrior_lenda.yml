@@ -1,0 +1,11 @@
+id: warrior_lenda
+name: "Lenda do Reino"
+description: "+10% de velocidade de ataque"
+archetype: warrior
+tier: 5
+requires:
+  - warrior_lenda
+type: attribute
+stat: attack_speed
+value: 0.10
+operation: multiply

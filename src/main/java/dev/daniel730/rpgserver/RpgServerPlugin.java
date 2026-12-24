@@ -384,6 +384,7 @@ public final class RpgServerPlugin extends JavaPlugin {
         boolean checkEconomy = vaultHook != null && vaultHook.isEnabled();
         for (org.bukkit.entity.Player online : Bukkit.getOnlinePlayers()) {
             questManager.resetExpiredScheduledQuests(online);
+            questManager.checkTownTypes(online);
             if (checkEconomy) {
                 questManager.checkEconomyObjectives(online);
             }
@@ -742,6 +743,14 @@ public final class RpgServerPlugin extends JavaPlugin {
 
     public PortalService getPortalService() {
         return portalService;
+    }
+
+    public MonsterZones getMonsterZones() {
+        return monsterZones;
+    }
+
+    public WorldEventService getWorldEventService() {
+        return worldEventService;
     }
 
     public FoodService getFoodService() {

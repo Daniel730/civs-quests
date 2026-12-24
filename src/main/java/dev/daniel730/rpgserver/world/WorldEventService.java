@@ -35,6 +35,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
@@ -77,6 +78,7 @@ public final class WorldEventService implements Listener {
     private final WorldLifeStore store;
     private final WorldRewards rewards;
     private final NamespacedKey eventKey;
+    private final NamespacedKey toughKey;
     private BukkitTask tickTask;
     private BukkitTask leashTask;
     private boolean enabled;
@@ -86,6 +88,7 @@ public final class WorldEventService implements Listener {
         this.store = store;
         this.rewards = rewards;
         this.eventKey = new NamespacedKey(plugin, "world_event");
+        this.toughKey = new NamespacedKey(plugin, "boss_toughness");
     }
 
     private ConfigurationSection cfg() {
@@ -544,7 +547,8 @@ public final class WorldEventService implements Listener {
             return null;
         }
         CivsHook.TownSnapshot town = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
-        int size = c.getInt("base-size", 5) + c.getInt("per-defender", 3) * defenders.get(town.name()).size();
+        int size = c.getInt("base-size", 5) + c.getInt("per-defender", 3) * defenders.get(town.name()).size()
+                + c.getInt("per-town-rank", 3) * Math.max(0, CivsHook.townRank(civs.townType(town.name())));
         List<String> types = c.getStringList("mobs");
         if (types.isEmpty()) {
             types = List.of("ZOMBIE", "ZOMBIE", "SKELETON", "PILLAGER", "VINDICATOR", "SPIDER");
@@ -555,7 +559,8 @@ public final class WorldEventService implements Listener {
         for (int i = 0; i < size; i++) {
             double angle = r.nextDouble() * Math.PI * 2;
             double dist = town.radius() + 6 + r.nextInt(8);
-            Location at = town.center().clone().add(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+            double[] off = aroundSquare(angle, dist);
+            Location at = town.center().clone().add(off[0], 0, off[1]);
             at = at.getWorld().getHighestBlockAt(at).getLocation().add(0.5, 1, 0.5);
             EntityType et;
             try {
@@ -564,6 +569,9 @@ public final class WorldEventService implements Listener {
                 et = EntityType.ZOMBIE;
             }
             Entity e = at.getWorld().spawnEntity(at, et);
+            if (!e.isValid()) {
+                continue; // refused: nobody could kill it, and the horde would never be over
+            }
             if (e instanceof LivingEntity le) {
                 le.setRemoveWhenFarAway(false);
                 le.setPersistent(true);
@@ -579,6 +587,9 @@ public final class WorldEventService implements Listener {
             tag(e, id);
             uuids.add(e.getUniqueId().toString());
         }
+        if (uuids.isEmpty()) {
+            return null;
+        }
         active().set(id + ".type", Type.HORDE.name());
         active().set(id + ".town", town.name());
         active().set(id + ".loc", fmt(town.center()));
@@ -590,9 +601,17 @@ public final class WorldEventService implements Listener {
             p.showTitle(Title.title(Component.text("§cHorda!"), Component.text("§7Defenda " + town.name())));
             p.playSound(p.getLocation(), Sound.EVENT_RAID_HORN, 1f, 1f);
         }
-        String msg = "§c⚔ Uma horda de " + size + " monstros ataca a vila " + town.name() + "!";
+        String msg = "§c⚔ Uma horda de " + uuids.size() + " monstros ataca a vila " + town.name() + "!";
         broadcast(Type.HORDE, msg, town.center());
         return msg;
+    }
+
+    /** A town is a square where Civs lets no monster appear, so a circle would lose the ones at its corners. */
+    static double[] aroundSquare(double angle, double side) {
+        double cos = Math.cos(angle);
+        double sin = Math.sin(angle);
+        double scale = side / Math.max(Math.abs(cos), Math.abs(sin));
+        return new double[]{cos * scale, sin * scale};
     }
 
     private List<String> activeIdsForTown(String town) {
@@ -655,10 +674,15 @@ public final class WorldEventService implements Listener {
         boss.setCustomNameVisible(true);
         boss.setPersistent(true);
         boss.setRemoveWhenFarAway(false);
+        int fallen = store.data().getInt("events.boss-kills", 0);
         setAttr(boss, Attribute.MAX_HEALTH, c.getDouble("health", 800));
         boss.setHealth(Math.min(c.getDouble("health", 800), attrValue(boss, Attribute.MAX_HEALTH)));
+        // The game stops at 1024 of health, so a boss that comes back takes less from each blow instead.
+        boss.getPersistentDataContainer().set(toughKey, PersistentDataType.DOUBLE,
+                growth(fallen, c.getDouble("toughness-per-kill", 0.15), c.getDouble("max-toughness", 2.5)));
         setAttr(boss, Attribute.SCALE, c.getDouble("scale", 2.0));
-        setAttr(boss, Attribute.ATTACK_DAMAGE, c.getDouble("damage", 14));
+        setAttr(boss, Attribute.ATTACK_DAMAGE, c.getDouble("damage", 14)
+                * growth(fallen, c.getDouble("damage-per-kill", 0.05), c.getDouble("max-damage-growth", 1.5)));
         setAttr(boss, Attribute.KNOCKBACK_RESISTANCE, 0.8);
         if (boss.getEquipment() != null) {
             boss.getEquipment().setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
@@ -681,9 +705,41 @@ public final class WorldEventService implements Listener {
         store.data().set("events.boss-week", weekIndex());
         store.markDirty();
         String msg = "§4☠ O chefe da semana, " + name + "§4, despertou " + hint(home, 0)
-                + "§4. A vida dele não regenera: cada golpe conta, no seu horário.";
+                + "§4. A vida dele não regenera: cada golpe conta, no seu horário."
+                + (fallen > 0 ? " §7Já caiu " + fallen + (fallen == 1 ? " vez" : " vezes") + " e volta mais forte." : "");
         broadcast(Type.BOSS, msg, home);
         return msg;
+    }
+
+    /** How many times stronger the boss is after it fell this often. */
+    static double growth(int fallen, double each, double most) {
+        return Math.max(1, Math.min(most, 1 + Math.max(0, fallen) * each));
+    }
+
+    /** Weekly bosses that members of this town helped to defeat, one for each fight. */
+    public int bossesDefeated(String town) {
+        return store.data().getInt("events.town-bosses." + town, 0);
+    }
+
+    private void countBoss(String id) {
+        ConfigurationSection damage = active().getConfigurationSection(id + ".damage");
+        CivsHook civs = plugin.getCivsHook();
+        store.data().set("events.boss-kills", store.data().getInt("events.boss-kills", 0) + 1);
+        if (damage == null || civs == null) {
+            return;
+        }
+        for (CivsHook.TownSnapshot town : civs.listTowns()) {
+            if (town.members().stream().anyMatch(m -> damage.contains(m.toString()))) {
+                store.data().set("events.town-bosses." + town.name(), bossesDefeated(town.name()) + 1);
+            }
+        }
+    }
+
+    /** What a monster of an event is worth as hunting, or 0 when it belongs to none. */
+    public int huntWorth(Entity e) {
+        String id = eventIdOf(e);
+        return id == null ? 0 : id.startsWith("boss-") ? typeCfg(Type.BOSS).getInt("hunt", 25)
+                : id.startsWith("horde-") ? typeCfg(Type.HORDE).getInt("hunt", 2) : 0;
     }
 
     private static void setAttr(LivingEntity e, Attribute attribute, double value) {
@@ -711,6 +767,15 @@ public final class WorldEventService implements Listener {
         String id = eventIdOf(event.getEntity());
         if (id != null && id.startsWith("boss-")) {
             event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBossDamaged(EntityDamageEvent event) {
+        double tough = event.getEntity().getPersistentDataContainer()
+                .getOrDefault(toughKey, PersistentDataType.DOUBLE, 1.0);
+        if (tough > 1) {
+            event.setDamage(event.getDamage() / tough);
         }
     }
 
@@ -757,6 +822,7 @@ public final class WorldEventService implements Listener {
             tellTown(town, "§a✔ A horda foi derrotada! A vila " + town + " está a salvo.");
             close(id);
         } else if (type == Type.BOSS) {
+            countBoss(id);
             payContributors(id, Type.BOSS, null, true);
             broadcast("§a✔ O chefe da semana caiu! Todos que ajudaram recebem sua parte.");
             close(id);
@@ -782,6 +848,7 @@ public final class WorldEventService implements Listener {
             if (p != null) {
                 rewards.grant(p, typeCfg(type).getConfigurationSection("reward"), share, playerTown);
                 plugin.getFoodService().grantEventDrops(p, key(type));
+                plugin.getQuestManager().handleWorldEvent(p, key(type));
             } else {
                 queuePending(uuid, key(type), share, playerTown);
             }
@@ -817,6 +884,7 @@ public final class WorldEventService implements Listener {
                 Player p = event.getPlayer();
                 rewards.grant(p, typeCfg(Type.METEOR).getConfigurationSection("reward"), 1.0, firstTownOf(p.getUniqueId()));
                 broadcast("§6☄ " + p.getName() + " extraiu o núcleo do meteoro!");
+                plugin.getQuestManager().handleWorldEvent(p, key(Type.METEOR));
                 close(id);
                 store.saveIfDirty();
                 return;
@@ -841,6 +909,7 @@ public final class WorldEventService implements Listener {
     private void foundTreasure(String id, Player p) {
         rewards.grant(p, typeCfg(Type.TREASURE).getConfigurationSection("reward"), 1.0, firstTownOf(p.getUniqueId()));
         broadcast("§e✦ " + p.getName() + " encontrou o baú do tesouro!");
+        plugin.getQuestManager().handleWorldEvent(p, key(Type.TREASURE));
         close(id);
         store.saveIfDirty();
     }
@@ -913,6 +982,7 @@ public final class WorldEventService implements Listener {
                         rewards.grant(p, typeCfg(t).getConfigurationSection("reward"),
                                 Double.parseDouble(parts[1]), parts[2].isEmpty() ? null : parts[2]);
                         plugin.getFoodService().grantEventDrops(p, key(t));
+                        plugin.getQuestManager().handleWorldEvent(p, key(t));
                     }
                 }
                 store.data().set(base, null);

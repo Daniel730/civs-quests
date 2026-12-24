@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -44,15 +45,20 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 public final class MonsterZones implements Listener {
 
-    record Zone(String id, double from, String name, double health, double damage, double xp, double elite) { }
+    record Zone(String id, double from, String name, double health, double damage, double xp, double elite,
+                int hunt) { }
+
+    /** Where a spot is and how much the town next to it makes the monsters stronger. */
+    private record Danger(Zone zone, double threat) { }
 
     private final RpgServerPlugin plugin;
     private final FoodService food;
     private final NamespacedKey zoneKey;
     private final NamespacedKey eliteKey;
+    private final NamespacedKey damageKey;
     private final List<Zone> zones = new ArrayList<>();
     private final Map<UUID, String> lastZone = new HashMap<>();
-    private List<CivsHook.TownSnapshot> towns = List.of();
+    private Map<CivsHook.TownSnapshot, Double> towns = Map.of();
     private BukkitTask task;
 
     public MonsterZones(RpgServerPlugin plugin, FoodService food) {
@@ -60,6 +66,7 @@ public final class MonsterZones implements Listener {
         this.food = food;
         this.zoneKey = new NamespacedKey(plugin, "zone");
         this.eliteKey = new NamespacedKey(plugin, "elite");
+        this.damageKey = new NamespacedKey(plugin, "zone_damage");
     }
 
     /** Call after {@link FoodService#start()}, which loads food.yml. */
@@ -74,7 +81,7 @@ public final class MonsterZones implements Listener {
             for (String id : z.getKeys(false)) {
                 zones.add(new Zone(id, z.getDouble(id + ".from"), z.getString(id + ".name", id),
                         z.getDouble(id + ".health"), z.getDouble(id + ".damage"), z.getDouble(id + ".xp"),
-                        z.getDouble(id + ".elite")));
+                        z.getDouble(id + ".elite"), Math.max(1, z.getInt(id + ".hunt", 1))));
             }
         }
         zones.sort(Comparator.comparingDouble(Zone::from));
@@ -100,26 +107,56 @@ public final class MonsterZones implements Listener {
         return out;
     }
 
-    /** Null means safe. */
-    private Zone zoneAt(Location at) {
+    /** How many times more the monsters of a zone gain next to a town of this type. */
+    static double threat(ConfigurationSection monsters, String townType) {
+        return monsters == null || townType == null ? 0
+                : Math.max(0, monsters.getDouble("town-threat." + townType.toLowerCase(Locale.ROOT), 0));
+    }
+
+    /** What a kill is worth where a building asks for hunting: the harder the monster, the more. */
+    public int huntWorth(Entity mob) {
+        if (task == null) {
+            return 1;
+        }
+        Zone zone = zoneOf(mob);
+        int worth = zone == null ? 1 : zone.hunt();
+        return isElite(mob) ? Math.max(worth, food.config().getInt("monsters.elite.hunt", worth)) : worth;
+    }
+
+    private Zone zoneOf(Entity mob) {
+        return byId(mob.getPersistentDataContainer().getOrDefault(zoneKey, PersistentDataType.STRING, ""));
+    }
+
+    private boolean isElite(Entity mob) {
+        return mob.getPersistentDataContainer().has(eliteKey, PersistentDataType.BYTE);
+    }
+
+    /** Null zone means safe. */
+    private Danger dangerAt(Location at) {
         World world = at.getWorld();
         if (world.getEnvironment() == World.Environment.NETHER) {
-            return byId(food.config().getString("monsters.nether-zone", ""));
+            return new Danger(byId(food.config().getString("monsters.nether-zone", "")), 0);
         }
         if (world.getEnvironment() != World.Environment.NORMAL) {
-            return null;
+            return new Danger(null, 0);
         }
         double nearest = Double.MAX_VALUE;
-        for (CivsHook.TownSnapshot town : towns) {
+        double threat = 0;
+        for (Map.Entry<CivsHook.TownSnapshot, Double> entry : towns.entrySet()) {
+            CivsHook.TownSnapshot town = entry.getKey();
             if (world.equals(town.center().getWorld())) {
-                nearest = Math.min(nearest, Math.hypot(at.getX() - town.center().getX(), at.getZ() - town.center().getZ())
-                        - town.radius());
+                double distance = Math.hypot(at.getX() - town.center().getX(), at.getZ() - town.center().getZ())
+                        - town.radius();
+                if (distance < nearest) {
+                    nearest = distance;
+                    threat = entry.getValue();
+                }
             }
         }
         if (nearest == Double.MAX_VALUE) { // no town here yet: measure from the spawn
             nearest = Math.hypot(at.getX() - world.getSpawnLocation().getX(), at.getZ() - world.getSpawnLocation().getZ());
         }
-        return zoneFor(zones, nearest);
+        return new Danger(zoneFor(zones, nearest), threat);
     }
 
     private Zone byId(String id) {
@@ -127,9 +164,14 @@ public final class MonsterZones implements Listener {
     }
 
     private void tick() {
-        towns = plugin.getCivsHook().listTowns();
+        ConfigurationSection monsters = food.config().getConfigurationSection("monsters");
+        Map<CivsHook.TownSnapshot, Double> now = new HashMap<>();
+        for (CivsHook.TownSnapshot town : plugin.getCivsHook().listTowns()) {
+            now.put(town, threat(monsters, plugin.getCivsHook().townType(town.name())));
+        }
+        towns = now;
         for (Player player : Bukkit.getOnlinePlayers()) {
-            Zone zone = zoneAt(player.getLocation());
+            Zone zone = dangerAt(player.getLocation()).zone();
             String id = zone == null ? "" : zone.id();
             String before = lastZone.put(player.getUniqueId(), id);
             if (before != null && !before.equals(id)) {
@@ -156,13 +198,16 @@ public final class MonsterZones implements Listener {
                 return;
             }
         }
-        Zone zone = zoneAt(event.getLocation());
+        Danger danger = dangerAt(event.getLocation());
+        Zone zone = danger.zone();
         if (zone == null) {
             return;
         }
         LivingEntity mob = event.getEntity();
         mob.getPersistentDataContainer().set(zoneKey, PersistentDataType.STRING, zone.id());
-        boost(mob, Attribute.MAX_HEALTH, zoneKey, zone.health());
+        mob.getPersistentDataContainer().set(damageKey, PersistentDataType.DOUBLE,
+                zone.damage() * (1 + danger.threat()));
+        boost(mob, Attribute.MAX_HEALTH, zoneKey, zone.health() * (1 + danger.threat()));
         if (ThreadLocalRandom.current().nextDouble() < zone.elite()) {
             makeElite(mob);
         }
@@ -196,21 +241,22 @@ public final class MonsterZones implements Listener {
         }
         Entity source = event.getDamager() instanceof Projectile p && p.getShooter() instanceof Entity shooter
                 ? shooter : event.getDamager();
-        Zone zone = byId(source.getPersistentDataContainer().getOrDefault(zoneKey, PersistentDataType.STRING, ""));
-        if (zone != null) {
-            event.setDamage(event.getDamage() * (1 + zone.damage()));
+        double more = source.getPersistentDataContainer().getOrDefault(damageKey, PersistentDataType.DOUBLE, 0.0);
+        if (more > 0) {
+            event.setDamage(event.getDamage() * (1 + more));
         }
     }
 
     @EventHandler
     public void onDeath(EntityDeathEvent event) {
         LivingEntity mob = event.getEntity();
-        Zone zone = byId(mob.getPersistentDataContainer().getOrDefault(zoneKey, PersistentDataType.STRING, ""));
+        Zone zone = zoneOf(mob);
         if (task == null || zone == null || mob.getKiller() == null) {
             return;
         }
         event.setDroppedExp((int) Math.round(event.getDroppedExp() * (1 + zone.xp())));
-        if (mob.getPersistentDataContainer().has(eliteKey, PersistentDataType.BYTE)) {
+        plugin.getQuestManager().handleZoneKill(mob.getKiller(), zone.id(), isElite(mob));
+        if (isElite(mob)) {
             ItemStack drop = food.item(food.config().getString("monsters.elite.drop", ""), 1);
             if (drop != null) {
                 event.getDrops().add(drop);

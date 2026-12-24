@@ -38,6 +38,12 @@ expansion-gate:
   town: 2
   city: 3
   metropolis: 4
+# Chefes da semana que o povo da vila precisa ajudar a derrotar antes de crescer. Vale para todas as vilas.
+boss-gate:
+  village: 0
+  town: 1
+  city: 3
+  metropolis: 6
 small-per-ring: 6
 
 # Paletas: trocam os blocos do modelo pelo nome (expressão regular: bloco novo). A primeira regra que serve vence.

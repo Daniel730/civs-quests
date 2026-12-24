@@ -1,0 +1,30 @@
+id: merchant_rota_perigosa
+name: "Rota Perigosa"
+archetype: merchant
+tier: 5
+category: story
+description: "O lucro grande está nas estradas que ninguém quer fazer."
+lore:
+  - "Os baús do tesouro ficam longe das vilas, e a zona selvagem também."
+requires:
+  - hunt_sunken_caravan
+objectives:
+  - id: treasure
+    type: world_event
+    event: treasure
+    amount: 1
+    description: "Encontre 1 baú do tesouro"
+  - id: sales
+    type: shop_sell
+    amount: 32
+    description: "Faça 32 vendas em lojas ChestShop"
+  - id: guard
+    type: zone_kill
+    amount: 25
+    description: "Mate 25 monstros nas zonas selvagem ou mortal"
+rewards:
+  money: 300
+  skill-xp:
+    farming: 600
+  loot-table: hunt_rare
+  permission: rpg.quest.merchant_rota_perigosa

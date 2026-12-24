@@ -3,6 +3,7 @@ package dev.daniel730.rpgserver.quest;
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.profile.PlayerProfile;
 import dev.daniel730.rpgserver.quest.objective.ObjectiveTypes;
+import dev.daniel730.rpgserver.hook.CivsHook;
 import org.bukkit.entity.Player;
 
 import java.util.Locale;
@@ -141,6 +142,10 @@ public final class QuestProgressSync {
         if (ObjectiveTypes.JOIN_TOWN.equals(typeId)) {
             return plugin.getCivsHook().isEnabled()
                     && plugin.getCivsHook().isTownMember(player, objective.getRegion());
+        }
+        if (ObjectiveTypes.TOWN_TYPE.equals(typeId)) {
+            int wanted = CivsHook.townRank(objective.getRegion());
+            return wanted >= 0 && plugin.getCivsHook().highestTownRank(player) >= wanted;
         }
         if (ObjectiveTypes.DISCOVER_POI.equals(typeId)) {
             return objective.getRegion() != null && profile.hasDiscoveredPoi(objective.getRegion());

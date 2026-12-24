@@ -1,0 +1,32 @@
+id: warrior_lenda
+name: "Lenda do Reino"
+archetype: warrior
+tier: 8
+category: story
+description: "Só quem protege uma cidade de verdade vira lenda."
+lore:
+  - "Uma vila grande precisa de quem a construa, de quem a sustente e de quem a defenda."
+requires:
+  - warrior_queda_do_rei
+objectives:
+  - id: great_town
+    type: town_type
+    town-type: town
+    description: "Faça parte de uma vila de nível Town ou maior"
+  - id: deadly_kills
+    type: zone_kill
+    zone: mortal
+    amount: 150
+    description: "Mate 150 monstros na zona mortal"
+  - id: bosses
+    type: world_event
+    event: boss
+    amount: 3
+    description: "Ajude a derrotar mais 3 chefes da semana"
+rewards:
+  money: 1500
+  skill-xp:
+    fighting: 4000
+  loot-table: warrior_rare
+  permission: rpg.quest.warrior_lenda
+unlocks-perk: warrior_lenda

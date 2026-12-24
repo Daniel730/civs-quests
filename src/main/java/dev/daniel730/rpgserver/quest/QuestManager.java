@@ -4,6 +4,8 @@ import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.profile.PlayerProfile;
 import dev.daniel730.rpgserver.quest.objective.ObjectiveTypeRegistry;
 import dev.daniel730.rpgserver.quest.objective.ObjectiveTypes;
+import dev.daniel730.rpgserver.hook.CivsHook;
+import org.bukkit.GameMode;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
@@ -351,6 +353,7 @@ public final class QuestManager {
         List<Quest> sorted = new ArrayList<>(questList);
         sorted.sort(Comparator
                 .comparingInt((Quest quest) -> statusSortOrder(getQuestStatus(player, profile, quest)))
+                .thenComparingInt(Quest::getTier)
                 .thenComparing(Quest::getName, String.CASE_INSENSITIVE_ORDER));
         return sorted;
     }
@@ -546,6 +549,39 @@ public final class QuestManager {
                         && objective.getMob().equalsIgnoreCase(normalizedMob), 1);
     }
 
+    public void handleZoneKill(Player player, String zoneId, boolean elite) {
+        if (player.getGameMode() == GameMode.CREATIVE) {
+            return;
+        }
+        processCountObjectives(player, ObjectiveTypes.ZONE_KILL,
+                objective -> zoneMatches(objective.getMob(), zoneId, elite), 1);
+    }
+
+    static boolean zoneMatches(String wanted, String zoneId, boolean elite) {
+        return wanted == null || (wanted.equalsIgnoreCase("elite") ? elite : wanted.equalsIgnoreCase(zoneId));
+    }
+
+    /** {@code event}: horde, boss, meteor, treasure or conquest. */
+    public void handleWorldEvent(Player player, String event) {
+        processCountObjectives(player, ObjectiveTypes.WORLD_EVENT,
+                objective -> event.equalsIgnoreCase(objective.getMob()), 1);
+    }
+
+    public void handleObraStage(Player player, int stages) {
+        processCountObjectives(player, ObjectiveTypes.OBRA_STAGE, objective -> true, stages);
+    }
+
+    /** Towns grow while nobody is looking at a quest, so this is asked again from time to time. */
+    public void checkTownTypes(Player player) {
+        if (!plugin.getCivsHook().isEnabled()) {
+            return;
+        }
+        int rank = plugin.getCivsHook().highestTownRank(player);
+        processInstantObjectives(player, ObjectiveTypes.TOWN_TYPE,
+                objective -> CivsHook.townRank(objective.getRegion()) >= 0
+                        && rank >= CivsHook.townRank(objective.getRegion()));
+    }
+
     public void handleDiscoverPoi(Player player, String poiId) {
         if (poiId == null || poiId.isBlank()) {
             return;
@@ -666,6 +702,7 @@ public final class QuestManager {
         checkTownMembership(player);
         checkBuiltRegions(player);
         checkCivsSkillLevels(player);
+        checkTownTypes(player);
     }
 
     public void handleAuctionList(Player player, int increment) {

@@ -1,0 +1,11 @@
+id: builder_lenda
+name: "Arquiteto do Reino"
+description: "+15% de velocidade a partir blocos"
+archetype: builder
+tier: 5
+requires:
+  - builder_lenda
+type: attribute
+stat: block_break_speed
+value: 0.15
+operation: multiply

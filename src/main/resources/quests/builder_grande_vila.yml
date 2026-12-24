@@ -1,0 +1,30 @@
+id: builder_grande_vila
+name: "A Grande Vila"
+archetype: builder
+tier: 6
+category: story
+description: "Faça a sua vila crescer e aguentar o primeiro ataque."
+lore:
+  - "Uma vila maior atrai monstros piores e hordas maiores."
+requires:
+  - builder_mestre_de_obras
+objectives:
+  - id: village
+    type: town_type
+    town-type: village
+    description: "Faça parte de uma vila de nível Village ou maior"
+  - id: stages
+    type: obra_stage
+    amount: 6
+    description: "Conclua 6 etapas de obra ou construções prontas novas"
+  - id: horde
+    type: world_event
+    event: horde
+    amount: 1
+    description: "Ajude a derrotar 1 horda"
+rewards:
+  money: 500
+  civs-skill-xp:
+    building: 500
+  loot-table: hunt_rare
+  permission: rpg.quest.builder_grande_vila

@@ -23,6 +23,14 @@ public final class ObjectiveTypes {
     public static final String DISCOVER_POI = "discover_poi";
     public static final String DISCOVER_BIOME = "discover_biome";
     public static final String ENTER_COMBAT = "enter_combat";
+    /** Monsters of the dangerous zones; {@code zone}: a zone's id, "elite", or none for any. */
+    public static final String ZONE_KILL = "zone_kill";
+    /** Helped to finish something of the living world; {@code event}: horde, boss, meteor, treasure or conquest. */
+    public static final String WORLD_EVENT = "world_event";
+    /** Belongs to a town that grew to this type or beyond it. */
+    public static final String TOWN_TYPE = "town_type";
+    /** Helped with a stage of a great building, or had a ready-made one built. */
+    public static final String OBRA_STAGE = "obra_stage";
 
     private ObjectiveTypes() {
     }

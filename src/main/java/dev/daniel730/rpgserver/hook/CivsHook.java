@@ -361,6 +361,25 @@ public final class CivsHook {
         }, List.of());
     }
 
+    private static final List<String> TOWN_RANKS = List.of("hamlet", "village", "town", "city", "metropolis");
+
+    /** 0 for a hamlet up to 4 for a metropolis, -1 for anything smaller or unknown. */
+    public static int townRank(String townType) {
+        return townType == null ? -1 : TOWN_RANKS.indexOf(townType.toLowerCase(Locale.ROOT));
+    }
+
+    /** What a town of this type grows into, or null when it is the last one or too small to be on the list. */
+    public static String nextTownRank(String townType) {
+        int rank = townRank(townType);
+        return rank < 0 || rank + 1 >= TOWN_RANKS.size() ? null : TOWN_RANKS.get(rank + 1);
+    }
+
+    /** Rank of the biggest town the player belongs to, or -1. */
+    public int highestTownRank(Player player) {
+        return listTowns().stream().filter(t -> t.members().contains(player.getUniqueId()))
+                .mapToInt(t -> townRank(townType(t.name()))).max().orElse(-1);
+    }
+
     /** Spawns a Civs YAML mob (bypasses town deny_mob_spawn). Returns null when unavailable. */
     public org.bukkit.entity.LivingEntity spawnCivsMob(String mobId, org.bukkit.Location location) {
         if (!ensureCivsReady() || mobId == null || location == null) {

@@ -1,0 +1,28 @@
+id: warrior_cacador_de_elite
+name: "Caçador de Elite"
+archetype: warrior
+tier: 6
+category: story
+description: "Procure os monstros de elite da zona mortal e defenda a vila das hordas."
+lore:
+  - "Os maiores levam uma caveira roxa no nome."
+  - "Eles só andam a mais de 600 blocos das vilas."
+requires:
+  - warrior_terras_selvagens
+objectives:
+  - id: elite_kills
+    type: zone_kill
+    zone: elite
+    amount: 5
+    description: "Mate 5 monstros de elite na zona mortal"
+  - id: hordes
+    type: world_event
+    event: horde
+    amount: 2
+    description: "Ajude a derrotar 2 hordas"
+rewards:
+  money: 500
+  skill-xp:
+    fighting: 1200
+  loot-table: warrior_rare
+  permission: rpg.quest.warrior_cacador_de_elite

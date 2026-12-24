@@ -1,0 +1,27 @@
+id: warrior_contrato
+name: "Contrato do Guerreiro"
+archetype: warrior
+tier: 9
+category: combat
+schedule: weekly
+description: "Trabalho novo toda semana para quem terminou o caminho."
+lore:
+  - "Volta na segunda-feira seguinte a cada entrega. O que falta não se perde."
+requires:
+  - hunt_frost_watchtower
+objectives:
+  - id: kills
+    type: zone_kill
+    amount: 80
+    description: "Mate 80 monstros nas zonas selvagem ou mortal"
+  - id: boss
+    type: world_event
+    event: boss
+    amount: 1
+    description: "Ajude a derrotar o chefe da semana"
+rewards:
+  money: 350
+  skill-xp:
+    fighting: 600
+  loot-table: hunt_rare
+  permission: rpg.quest.warrior_contrato

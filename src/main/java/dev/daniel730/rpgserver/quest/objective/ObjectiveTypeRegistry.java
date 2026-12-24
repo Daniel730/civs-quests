@@ -64,6 +64,20 @@ public final class ObjectiveTypeRegistry {
         register(ObjectiveTypes.DISCOVER_BIOME, ObjectiveTypeRegistry::parseDiscoverBiome);
         register(ObjectiveTypes.ENTER_COMBAT, ObjectiveTypeRegistry::parseEnterCombat);
         register(ObjectiveTypes.OPEN_HUB, ObjectiveTypeRegistry::parseOpenHub);
+        register(ObjectiveTypes.ZONE_KILL, (id, raw) -> counted(ObjectiveTypes.ZONE_KILL, id, raw,
+                optionalString(raw, "zone")));
+        register(ObjectiveTypes.WORLD_EVENT, (id, raw) -> counted(ObjectiveTypes.WORLD_EVENT, id, raw,
+                requiredString(raw, "event", id)));
+        register(ObjectiveTypes.OBRA_STAGE, (id, raw) -> counted(ObjectiveTypes.OBRA_STAGE, id, raw, null));
+        register(ObjectiveTypes.TOWN_TYPE, (id, raw) -> new Quest.Objective(id, ObjectiveTypes.TOWN_TYPE,
+                stringOrDefault(raw, "description", id), requiredString(raw, "town-type", id), null, 0,
+                null, null, 1, false));
+    }
+
+    /** {@code what} narrows down what counts and travels where the other counters keep their monster. */
+    private static Quest.Objective counted(String type, String id, Map<?, ?> raw, String what) {
+        return new Quest.Objective(id, type, stringOrDefault(raw, "description", id), null, null, 0,
+                what, null, intValue(raw, "amount", 1), true);
     }
 
     private static Quest.Objective parseBuildRegion(String id, Map<?, ?> raw) {

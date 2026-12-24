@@ -103,12 +103,15 @@ event-drops:
 merchant:
   carne_de_fera: 8
 
-# Monstros mais fortes longe das vilas. Ligar só quando já houver pratos nos baús.
+# Monstros mais fortes longe das vilas.
 monsters:
-  enabled: false
+  enabled: true
   # A zona vai da distância indicada até a próxima, medida da borda da vila mais próxima.
+  # hunt: quanto cada monstro vale nas etapas de obra que pedem caça.
   zones:
-    selvagem: {from: 150, name: "§6Zona selvagem", health: 0.5, damage: 0.25, xp: 0.25, elite: 0}
-    mortal: {from: 600, name: "§4Zona mortal", health: 1.0, damage: 0.6, xp: 0.5, elite: 0.05}
+    selvagem: {from: 150, name: "§6Zona selvagem", health: 0.5, damage: 0.25, xp: 0.25, elite: 0, hunt: 2}
+    mortal: {from: 600, name: "§4Zona mortal", health: 1.0, damage: 0.6, xp: 0.5, elite: 0.05, hunt: 3}
   nether-zone: selvagem
-  elite: {health: 1.0, scale: 1.3, drop: carne_de_fera}
+  elite: {health: 1.0, scale: 1.3, drop: carne_de_fera, hunt: 6}
+  # Vila grande atrai monstros piores: aumenta os bônus de vida e dano das zonas perto dela (0.5 = metade a mais).
+  town-threat: {hamlet: 0, village: 0.25, town: 0.5, city: 0.75, metropolis: 1.0}
