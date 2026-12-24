@@ -9,6 +9,7 @@ import dev.daniel730.rpgserver.profile.PlayerProfile;
 import dev.daniel730.rpgserver.quest.Quest;
 import dev.daniel730.rpgserver.quest.QuestManager;
 import dev.daniel730.rpgserver.quest.QuestProgressSync;
+import dev.daniel730.rpgserver.world.PortalService;
 import dev.daniel730.rpgserver.world.SafeLanding;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -239,11 +240,9 @@ public final class PlayerHubListener implements Listener {
             plugin.getMessageUtil().send(player, "<red>Destino indisponível no momento.</red>");
             return;
         }
-        if (exact) {
-            travel(player, target, label);
-            return;
-        }
-        SafeLanding.near(target).whenComplete((spot, error) -> {
+        // An exact spot is kept while it is open: the ground may have been raised there since
+        (exact ? target.getWorld().getChunkAtAsync(target).thenApply(chunk -> PortalService.landing(target))
+                : SafeLanding.near(target)).whenComplete((spot, error) -> {
             if (error != null) {
                 plugin.getMessageUtil().send(player, "<red>Não foi possível teleportar agora.</red>");
             } else if (player.isOnline()) {

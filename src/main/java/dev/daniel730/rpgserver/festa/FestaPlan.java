@@ -2,14 +2,17 @@ package dev.daniel730.rpgserver.festa;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** When the parties are, on the server's clock. */
+/** When the parties are, on the clock of {@link #LISBON}. */
 record FestaPlan(List<LocalDateTime> parties, int minutes, LocalDateTime decorFrom, LocalDateTime decorUntil) {
 
+    static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
+    private static final ZoneId BRASILIA = ZoneId.of("America/Sao_Paulo");
     private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM");
 
@@ -54,9 +57,26 @@ record FestaPlan(List<LocalDateTime> parties, int minutes, LocalDateTime decorFr
         return next.isEmpty() ? -1 : (Duration.between(now, next.getFirst()).toSeconds() + 59) / 60;
     }
 
-    /** "hoje às 20:00", "amanhã às 11:00" or "26/12 às 20:00". */
+    /** "hoje às 20:00 em Lisboa (17:00 em Brasília)"; the day comes again when it is another one in Brazil. */
     static String say(LocalDateTime at, LocalDateTime now) {
+        String here = day(at, now);
+        String there = day(brasilia(at), brasilia(now));
+        return here + " às " + at.format(HOUR) + " em Lisboa (" + (there.equals(here) ? "" : there + " às ")
+                + brasilia(at).format(HOUR) + " em Brasília)";
+    }
+
+    /** "20:00 em Lisboa, 17:00 em Brasília". */
+    static String clock(LocalDateTime now) {
+        return now.format(HOUR) + " em Lisboa, " + brasilia(now).format(HOUR) + " em Brasília";
+    }
+
+    private static LocalDateTime brasilia(LocalDateTime lisbon) {
+        return lisbon.atZone(LISBON).withZoneSameInstant(BRASILIA).toLocalDateTime();
+    }
+
+    /** "hoje", "amanhã" or "26/12". */
+    private static String day(LocalDateTime at, LocalDateTime now) {
         long days = at.toLocalDate().toEpochDay() - now.toLocalDate().toEpochDay();
-        return (days == 0 ? "hoje" : days == 1 ? "amanhã" : at.format(DAY)) + " às " + at.format(HOUR);
+        return days == 0 ? "hoje" : days == 1 ? "amanhã" : at.format(DAY);
     }
 }

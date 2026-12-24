@@ -351,8 +351,9 @@ public final class ObraService {
                 .findFirst().orElse(capital());
     }
 
+    /** Only the owner, operators too: /obra opens the town where they stand. They have /obra admin for the rest. */
     boolean mayChoose(Player player, String town) {
-        return player.hasPermission("rpg.admin") || plugin.getCivsHook().isTownOwner(player, town);
+        return plugin.getCivsHook().isTownOwner(player, town);
     }
 
     private boolean refuse(Player player, String town) {
