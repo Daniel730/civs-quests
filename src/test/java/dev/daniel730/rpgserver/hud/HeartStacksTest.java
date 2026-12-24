@@ -67,4 +67,10 @@ public class HeartStacksTest {
     public void moreLayersThanColorsKeepTheLastColor() {
         assertEquals(10, count(HeartStacks.overlay(400, 0), (char) (HeartStacks.FULL + 7)));
     }
+
+    @Test
+    public void fullHealthIsNeverMoreThanTheMaximum() {
+        assertEquals("26/26", HeartStacks.numbers(25.2, 25.2));
+        assertEquals("1/20", HeartStacks.numbers(0.3, 20));
+    }
 }
