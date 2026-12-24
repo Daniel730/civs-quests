@@ -55,6 +55,9 @@ final class ObraPlanner {
     private static final int HOLLOW = 12;
     private static final int FAR_UP = 16;      // from here on each one is a real detour
     private static final int UNEVEN = 4;       // ground before a cave that can still be made level
+    private static final int PARK_SPREAD = 4;
+    private static final int PARK_CLIMB = 8;
+    private static final int SPAWN_KEEP = 4;
     private static final Set<String> OUTDOORS = Set.of("campo", "luzes");
 
     /**
@@ -494,7 +497,10 @@ final class ObraPlanner {
                 break;
             }
             Rect r = p.rect(site.spot);
-            double score = site.score + Math.hypot(site.spot.x() - p.at.x(), site.spot.z() - p.at.z()) * 0.25;
+            boolean selfOverlap = !(site.spot.x() == p.at.x() && site.spot.z() == p.at.z())
+                    && touch(r, p.rect(p.at));
+            double score = site.score + Math.hypot(site.spot.x() - p.at.x(), site.spot.z() - p.at.z()) * 0.25
+                    + (selfOverlap ? 12.0 : 0.0);
             if (score < least && kept.stream().noneMatch(k -> touch(k, r))) {
                 least = score;
                 best = site.spot;
@@ -867,11 +873,13 @@ final class ObraPlanner {
     }
 
     private boolean clear(Piece p, Spot spot, Map<Piece, Spot> now) {
-        Rect r = p.rect(spot).grow(1);
-        return now.entrySet().stream().noneMatch(e -> touch(r, e.getKey().rect(e.getValue())));
+        Rect self = p.rect(spot);
+        Rect r = self.grow(1);
+        return now.entrySet().stream().noneMatch(e -> touch(e.getKey() == p ? self : r, e.getKey().rect(e.getValue())));
     }
 
     private Spot park(Piece p, Map<Piece, Spot> now, Map<Piece, Spot> left, List<Rect> works) {
+        Rect spawn = new Rect(cx - SPAWN_KEEP, cz - SPAWN_KEEP, cx + SPAWN_KEEP, cz + SPAWN_KEEP);
         Spot best = null;
         double least = Double.MAX_VALUE;
         for (int x = cx - radius; x <= cx + radius; x += 2) {
@@ -879,7 +887,7 @@ final class ObraPlanner {
                 Spot spot = new Spot(x, 0, z, p.at.turns());
                 Rect r = p.rect(spot);
                 if (r.minX() < cx - radius || r.maxX() > cx + radius || r.minZ() < cz - radius
-                        || r.maxZ() > cz + radius
+                        || r.maxZ() > cz + radius || touch(r, spawn)
                         || land.takenIn(r.minX() - 1, r.minZ() - 1, r.maxX() + 1, r.maxZ() + 1) > 0 || !clear(p, spot, now)
                         || works.stream().anyMatch(w -> touch(r, w))
                         || left.entrySet().stream().anyMatch(e -> e.getKey() != p
@@ -887,8 +895,13 @@ final class ObraPlanner {
                     continue;
                 }
                 ObraTerrain.Fit fit = land.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
-                double score = fit.spread() * 3 + fit.water() * 0.3 + Math.abs(fit.level() + 1 - height) * 0.5;
-                if (fit.spread() <= ObraTerraform.MAX_SPREAD && score < least) {
+                int climb = Math.abs(fit.level() - (p.at.y() - 1));
+                if (fit.spread() > PARK_SPREAD || climb > PARK_CLIMB) {
+                    continue;
+                }
+                double score = fit.spread() * 3 + fit.water() * 0.3 + Math.abs(fit.level() + 1 - height) * 0.5
+                        + climb * 0.4;
+                if (score < least) {
                     least = score;
                     best = new Spot(x, fit.level() + 1, z, p.at.turns());
                 }

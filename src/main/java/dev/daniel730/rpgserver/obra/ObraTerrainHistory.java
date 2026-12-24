@@ -1,0 +1,258 @@
+package dev.daniel730.rpgserver.obra;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.logging.Logger;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
+
+/**
+ * Persists per-town pre-alteration terrain heights ({@code baseline}) and player-edited columns
+ * ({@code playerEdited}) so the Master Builder can reason over current terrain, original terrain
+ * before its own alterations, and terrain sculpted by players.
+ */
+final class ObraTerrainHistory {
+
+    private static final int MAGIC = 0x4F544831; // "OTH1"
+    private static final int VERSION = 1;
+
+    private static final class TownHistory {
+        final Map<Long, Integer> baseline = new HashMap<>();
+        final Set<Long> playerEdited = new HashSet<>();
+        boolean dirty;
+    }
+
+    private final File dir;
+    private final Logger logger;
+    private final Map<String, TownHistory> towns = new HashMap<>();
+
+    ObraTerrainHistory(File dir) {
+        this(dir, Logger.getLogger(ObraTerrainHistory.class.getName()));
+    }
+
+    ObraTerrainHistory(File dir, Logger logger) {
+        this.dir = dir;
+        this.logger = logger == null ? Logger.getLogger(ObraTerrainHistory.class.getName()) : logger;
+    }
+
+    private static String key(String town) {
+        return town.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "_");
+    }
+
+    private File fileFor(String key) {
+        return new File(dir, key + ".gz");
+    }
+
+    private TownHistory get(String town) {
+        String k = key(town);
+        TownHistory existing = towns.get(k);
+        if (existing != null) {
+            return existing;
+        }
+        TownHistory loaded = new TownHistory();
+        File file = fileFor(k);
+        if (file.isFile()) {
+            try (DataInputStream in = new DataInputStream(new BufferedInputStream(
+                    new GZIPInputStream(new FileInputStream(file))))) {
+                int magic = in.readInt();
+                int version = in.readInt();
+                if (magic == MAGIC && version == VERSION) {
+                    int baseCount = in.readInt();
+                    for (int i = 0; i < baseCount; i++) {
+                        long col = in.readLong();
+                        int y = in.readInt();
+                        loaded.baseline.put(col, y);
+                    }
+                    int editCount = in.readInt();
+                    for (int i = 0; i < editCount; i++) {
+                        loaded.playerEdited.add(in.readLong());
+                    }
+                } else {
+                    logger.warning("Formato desconhecido em " + file.getName() + "; ignorando.");
+                }
+            } catch (IOException e) {
+                logger.warning("Não foi possível ler " + file.getName() + ": " + e.getMessage());
+            }
+        }
+        towns.put(k, loaded);
+        return loaded;
+    }
+
+    synchronized void recordPlayerEdit(String town, int x, int z) {
+        if (town == null || town.isBlank()) {
+            return;
+        }
+        TownHistory h = get(town);
+        if (h.playerEdited.add(ObraTerraform.columnKey(x, z))) {
+            h.dirty = true;
+        }
+    }
+
+    synchronized void clearPlayerEdit(String town, int x, int z) {
+        if (town == null || town.isBlank()) {
+            return;
+        }
+        TownHistory h = get(town);
+        if (h.playerEdited.remove(ObraTerraform.columnKey(x, z))) {
+            h.dirty = true;
+        }
+    }
+
+    synchronized void seedBaseline(String town, ObraTerrain terrain, Map<Long, Integer> reconstructedBefore) {
+        if (town == null || town.isBlank() || terrain == null) {
+            return;
+        }
+        TownHistory h = get(town);
+        for (int x = terrain.x0; x < terrain.x0 + terrain.size; x++) {
+            for (int z = terrain.z0; z < terrain.z0 + terrain.size; z++) {
+                if (terrain.taken(x, z) || terrain.water(x, z)) {
+                    continue;
+                }
+                long col = ObraTerraform.columnKey(x, z);
+                if (!h.baseline.containsKey(col)) {
+                    Integer beforeY = reconstructedBefore == null ? null : reconstructedBefore.get(col);
+                    h.baseline.put(col, beforeY != null ? beforeY : terrain.surface(x, z));
+                    h.dirty = true;
+                }
+            }
+        }
+    }
+
+    synchronized void applyTo(String town, ObraTerrain terrain) {
+        if (town == null || town.isBlank() || terrain == null) {
+            return;
+        }
+        TownHistory h = get(town);
+        h.baseline.forEach((col, y) -> {
+            int x = ObraTerraform.columnX(col);
+            int z = ObraTerraform.columnZ(col);
+            if (terrain.inside(x, z)) {
+                terrain.setBaseline(x, z, y);
+            }
+        });
+        for (long col : h.playerEdited) {
+            int x = ObraTerraform.columnX(col);
+            int z = ObraTerraform.columnZ(col);
+            if (terrain.inside(x, z)) {
+                terrain.setPlayerEdited(x, z, true);
+            }
+        }
+        for (int x = terrain.x0; x < terrain.x0 + terrain.size; x++) {
+            for (int z = terrain.z0; z < terrain.z0 + terrain.size; z++) {
+                if (terrain.paved(x, z)) {
+                    terrain.setPlayerEdited(x, z, true);
+                }
+            }
+        }
+    }
+
+    /**
+     * Reconstructs the pre-alteration surface Y per column from chronological {@code before} snapshots
+     * (oldest first). For each column, the oldest backup that recorded a non-air solid block wins so
+     * newer mounds never leak into historical baselines.
+     */
+    static Map<Long, Integer> reconstructBefore(Collection<ObraModel> backupsInChronologicalOrder) {
+        if (backupsInChronologicalOrder == null || backupsInChronologicalOrder.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Integer> result = new HashMap<>();
+        for (ObraModel model : backupsInChronologicalOrder) {
+            if (model == null || model.stages().isEmpty()) {
+                continue;
+            }
+            Map<Long, Integer> modelTop = new HashMap<>();
+            for (ObraModel.Entry e : model.stages().getFirst()) {
+                String name = ObraGrid.name(model.palette().get(e.state()));
+                if (name.startsWith("minecraft:")) {
+                    name = name.substring("minecraft:".length());
+                }
+                if (name.isEmpty() || "air".equals(name) || "cave_air".equals(name)
+                        || "void_air".equals(name) || "water".equals(name) || "lava".equals(name)) {
+                    continue;
+                }
+                long col = ObraTerraform.columnKey(e.x(), e.z());
+                modelTop.merge(col, e.y(), Math::max);
+            }
+            modelTop.forEach(result::putIfAbsent);
+        }
+        return result;
+    }
+
+    synchronized void save(String town) {
+        if (town == null || town.isBlank()) {
+            return;
+        }
+        String k = key(town);
+        TownHistory h = towns.get(k);
+        if (h != null && h.dirty) {
+            write(k, h);
+        }
+    }
+
+    synchronized void saveAll() {
+        towns.forEach((k, h) -> {
+            if (h.dirty) {
+                write(k, h);
+            }
+        });
+    }
+
+    private void write(String k, TownHistory h) {
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            logger.warning("Não foi possível criar diretório " + dir);
+            return;
+        }
+        File target = fileFor(k);
+        File tmp = new File(dir, k + ".gz.tmp");
+        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(
+                new GZIPOutputStream(new FileOutputStream(tmp))))) {
+            out.writeInt(MAGIC);
+            out.writeInt(VERSION);
+            out.writeInt(h.baseline.size());
+            for (Map.Entry<Long, Integer> e : h.baseline.entrySet()) {
+                out.writeLong(e.getKey());
+                out.writeInt(e.getValue());
+            }
+            out.writeInt(h.playerEdited.size());
+            for (long col : h.playerEdited) {
+                out.writeLong(col);
+            }
+        } catch (IOException e) {
+            logger.warning("Não foi possível salvar histórico de terreno " + target.getName() + ": " + e.getMessage());
+            tmp.delete();
+            return;
+        }
+        try {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            try {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException ex) {
+                logger.warning("Não foi possível mover " + tmp.getName() + ": " + ex.getMessage());
+                tmp.delete();
+                return;
+            }
+        } catch (IOException e) {
+            logger.warning("Não foi possível mover " + tmp.getName() + ": " + e.getMessage());
+            tmp.delete();
+            return;
+        }
+        h.dirty = false;
+    }
+}
