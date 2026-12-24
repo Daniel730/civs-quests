@@ -153,7 +153,7 @@ public final class HeartStackService implements Listener {
     private void show(Player player) {
         double health = player.getHealth();
         double max = player.getAttribute(Attribute.MAX_HEALTH).getValue();
-        String hp = (int) Math.ceil(health) + "/" + (int) Math.round(max);
+        String hp = HeartStacks.numbers(health, max);
         Notice notice = notices.get(player.getUniqueId());
         boolean noticed = notice != null && notice.until > Bukkit.getCurrentTick();
         String mana = noticed ? notice.numbers : mana(player);

@@ -88,4 +88,9 @@ public final class HeartStacks {
     static int numberWidth(String text) {
         return text.chars().map(c -> c == ' ' ? 4 : 6).sum();
     }
+
+    /** Both rounded up: half a heart is still alive, and full health never reads as more than the maximum. */
+    static String numbers(double health, double max) {
+        return (int) Math.ceil(health) + "/" + (int) Math.ceil(max);
+    }
 }
