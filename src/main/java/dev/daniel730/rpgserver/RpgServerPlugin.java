@@ -3,6 +3,7 @@ package dev.daniel730.rpgserver;
 import dev.daniel730.rpgserver.command.BlueprintsCommand;
 import dev.daniel730.rpgserver.command.RpgCommand;
 import dev.daniel730.rpgserver.config.PluginConfig;
+import dev.daniel730.rpgserver.festa.FestaService;
 import dev.daniel730.rpgserver.food.FoodService;
 import dev.daniel730.rpgserver.food.KitchenMenu;
 import dev.daniel730.rpgserver.food.MonsterZones;
@@ -137,6 +138,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private WorldEventService worldEventService;
     private AbandonmentService abandonmentService;
     private WildVillageService wildVillageService;
+    private FestaService festaService;
     private FoodService foodService;
     private MonsterZones monsterZones;
     private QaRecorder qaRecorder;
@@ -354,6 +356,13 @@ public final class RpgServerPlugin extends JavaPlugin {
         worldEventService.start();
         abandonmentService.start();
         wildVillageService.start();
+        festaService = new FestaService(this);
+        getServer().getPluginManager().registerEvents(festaService, this);
+        if (getCommand("natal") != null) {
+            getCommand("natal").setExecutor(festaService);
+            getCommand("natal").setTabCompleter(festaService);
+        }
+        festaService.start();
         if (getCommand("mundo") != null) {
             WorldLifeCommand mundo = new WorldLifeCommand(seasonService, worldEventService, abandonmentService,
                     wildVillageService);
@@ -395,6 +404,9 @@ public final class RpgServerPlugin extends JavaPlugin {
     public void onDisable() {
         if (qaRecorder != null) {
             qaRecorder.stop();
+        }
+        if (festaService != null) {
+            festaService.stop();
         }
         if (weaponSheathService != null) {
             weaponSheathService.stop();

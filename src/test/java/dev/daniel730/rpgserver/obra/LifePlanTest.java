@@ -19,7 +19,7 @@ import static org.junit.Assert.assertTrue;
 public class LifePlanTest {
 
     private static final Set<String> MOMENTS = Set.of("oi", "ferido", "foge", "luta", "vence", "chuva", "apanha",
-            "volta", "come", "dorme", "susto", "festa");
+            "volta", "come", "dorme", "susto", "festa", "natal");
 
     @Test
     public void theDayHasWorkLunchABreakAndSleep() {
@@ -90,7 +90,7 @@ public class LifePlanTest {
             });
         }
         MOMENTS.forEach(m -> assertFalse(m, lines.line("ninguém", m).isEmpty()));
-        assertTrue(lines.talks().size() >= 8);
-        assertTrue(lines.talks().stream().allMatch(t -> t.size() >= 2));
+        assertTrue(lines.talks("conversas").size() >= 8);
+        assertTrue(lines.talks("conversas").stream().allMatch(t -> t.size() >= 2));
     }
 }

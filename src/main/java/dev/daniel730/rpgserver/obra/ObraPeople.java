@@ -49,6 +49,7 @@ final class ObraPeople {
     private static final String CAT = "cat";
 
     private static final double SEES = 7;
+    static final String CAP = "#c8141e";
 
     /** {@code place} is the building; {@code outfit} is null for a plain villager. */
     record Person(String role, String town, String place, String name, String job, String profession, String says,
@@ -76,6 +77,8 @@ final class ObraPeople {
     private final Map<String, LivingEntity> bodies = new HashMap<>();
     /** Whoever {@link ObraLife} is moving now, so they may be away from their place. */
     private final Set<String> free = new HashSet<>();
+    /** At the Christmas party everybody comes with a red cap. */
+    private boolean caps;
 
     ObraPeople(RpgServerPlugin plugin) {
         this.plugin = plugin;
@@ -84,6 +87,10 @@ final class ObraPeople {
         this.labelKey = new NamespacedKey(plugin, "obra_label");
         this.skins = YamlConfiguration.loadConfiguration(new InputStreamReader(Objects.requireNonNull(
                 ObraPeople.class.getResourceAsStream("/skins.yml")), StandardCharsets.UTF_8));
+    }
+
+    void caps(boolean on) {
+        caps = on;
     }
 
     /** Tag of one of our people, or null. */
@@ -177,12 +184,28 @@ final class ObraPeople {
             m.setProfile(profile(o.skin()));
             m.setDescription(Component.text("§7" + person.job()));
             EntityEquipment worn = m.getEquipment();
-            worn.setHelmet(piece(o.head(), Material.LEATHER_HELMET));
+            worn.setHelmet(piece(caps ? CAP : o.head(), Material.LEATHER_HELMET));
             worn.setChestplate(piece(o.body(), Material.LEATHER_CHESTPLATE));
             worn.setLeggings(piece(o.legs(), Material.LEATHER_LEGGINGS));
             worn.setBoots(piece(o.feet(), Material.LEATHER_BOOTS));
             worn.setItemInMainHand(piece(o.hand(), Material.STICK));
             settle(m, person);
+        });
+    }
+
+    /** Somebody who is only here for a while: never saved, and not one of the people of a town. */
+    Mannequin visitor(Location at, String skin, String name, String about) {
+        return at.getWorld().spawn(at, Mannequin.class, m -> {
+            m.setPersistent(false);
+            m.setImmovable(true);
+            m.setInvulnerable(true);
+            m.setSilent(true);
+            m.setCollidable(false);
+            m.setGravity(false);
+            m.setProfile(profile(skin));
+            m.setDescription(Component.text("§7" + about));
+            m.customName(Component.text("§c" + name));
+            m.setCustomNameVisible(true);
         });
     }
 

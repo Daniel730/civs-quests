@@ -946,7 +946,7 @@ public final class WildVillageService implements Listener {
         return "§a" + v.name + ": " + summary(v);
     }
 
-    List<String> names() {
+    public List<String> names() {
         return villages.values().stream().map(v -> v.name).toList();
     }
 }

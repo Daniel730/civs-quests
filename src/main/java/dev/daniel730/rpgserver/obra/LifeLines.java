@@ -44,14 +44,14 @@ final class LifeLines {
     }
 
     /** What two people say to each other, one line each in turn. */
-    List<String> talk() {
-        List<List<String>> talks = talks();
+    List<String> talk(boolean christmas) {
+        List<List<String>> talks = talks(christmas ? "conversas-natal" : "conversas");
         return talks.isEmpty() ? List.of() : talks.get(ThreadLocalRandom.current().nextInt(talks.size()));
     }
 
-    List<List<String>> talks() {
+    List<List<String>> talks(String list) {
         List<List<String>> out = new ArrayList<>();
-        for (Object talk : file.getList("conversas", List.of())) {
+        for (Object talk : file.getList(list, List.of())) {
             if (talk instanceof List<?> lines) {
                 out.add(lines.stream().map(String::valueOf).toList());
             }
