@@ -239,8 +239,12 @@ final class CivsJobs {
         final List<String> newRoads = new ArrayList<>();
         /** What the inspections dug away, oldest first. */
         final List<String> inspections = new ArrayList<>();
+        /** How many of them came before the new roads; -1 when that is not known. */
+        int looked = -1;
         /** The buildings stay; only the roads are drawn again. */
         boolean roadsOnly;
+        /** The buildings and the streets stay; only plots are made ready and joined to the streets. */
+        boolean plotsOnly;
         /** Blocks dug away by the first inspection, to tell at the end; a restart forgets it. */
         int dug;
 
@@ -303,7 +307,9 @@ final class CivsJobs {
                 batch.oldRoads.addAll(s.getStringList("old-roads"));
                 batch.newRoads.addAll(s.getStringList("new-roads"));
                 batch.inspections.addAll(s.getStringList("inspections"));
+                batch.looked = s.getInt("looked", -1);
                 batch.roadsOnly = s.getBoolean("roads-only");
+                batch.plotsOnly = s.getBoolean("plots-only");
                 batches.put(id, batch);
             }
         }
@@ -414,7 +420,9 @@ final class CivsJobs {
             s.set("old-roads", List.copyOf(batch.oldRoads));
             s.set("new-roads", List.copyOf(batch.newRoads));
             s.set("inspections", batch.inspections.isEmpty() ? null : List.copyOf(batch.inspections));
+            s.set("looked", batch.looked < 0 ? null : batch.looked);
             s.set("roads-only", batch.roadsOnly ? true : null);
+            s.set("plots-only", batch.plotsOnly ? true : null);
         }
         List<Map<String, Object>> all = new ArrayList<>();
         for (Move move : moves) {

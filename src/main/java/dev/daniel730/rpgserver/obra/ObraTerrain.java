@@ -49,8 +49,12 @@ final class ObraTerrain {
     private final byte[] crust;     // blocks of ground from the floor down to the first gap, up to THICK
     /** Buildings may go on an upper floor, over what stands under it. */
     private boolean tiered;
+    /** Every block of stairs over the ground, whoever put it there. */
+    private final Set<ObraGrid.Pos> stairs = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** What is under a thin floor, by column. */
     private final Map<Long, Below> below = new HashMap<>();
+    /** What is under a gap as high as a house, by column. */
+    private final Map<Long, Below> halls = new HashMap<>();
     /** Heights from which columns are read once {@link #lowerDecks} left out the floor over them. */
     private final Map<Long, Integer> lids = new HashMap<>();
     private int[] takenSum;
@@ -128,7 +132,7 @@ final class ObraTerrain {
                 }
                 Seen seen = look(h -> {
                     Material m = chunk.getBlockType(column, h, row);
-                    return ObraPather.step(m) && steps.contains(ObraBuilder.key(x, h, z)) ? Material.AIR : m;
+                    return ObraPather.flight(m) && steps.contains(ObraBuilder.key(x, h, z)) ? Material.AIR : m;
                 }, bottom, highest, ring);
                 set(x, z, seen.floor, seen.surface, seen.built);
                 setCrust(x, z, crust(h -> h > bottom && chunk.getBlockType(column, h, row).isSolid(), seen.floor));
@@ -139,12 +143,27 @@ final class ObraTerrain {
                         && IntStream.range(0, HEADROOM).noneMatch(h -> chunk.getBlockType(column, gap - h, row).isSolid())) {
                     Seen lower = look(h -> {
                         Material m = chunk.getBlockType(column, h, row);
-                        return ObraPather.step(m) && steps.contains(ObraBuilder.key(x, h, z)) ? Material.AIR : m;
+                        return ObraPather.flight(m) && steps.contains(ObraBuilder.key(x, h, z)) ? Material.AIR : m;
                     }, bottom, gap, ring);
                     below.put(ObraTerraform.columnKey(x, z), new Below(lower, !lower.built && lower.floor > bottom
-                            && isRoadBlock(chunk.getBlockType(i, lower.floor, j))));
+                            && isRoadBlock(chunk.getBlockType(i, lower.floor, j)), gap));
+                }
+                Integer hall = hall(h -> chunk.getBlockType(column, h, row).isSolid(), bottom, highest);
+                if (hall != null) {
+                    Seen lower = look(h -> {
+                        Material m = chunk.getBlockType(column, h, row);
+                        return ObraPather.flight(m) && steps.contains(ObraBuilder.key(x, h, z)) ? Material.AIR : m;
+                    }, bottom, hall, ring);
+                    halls.put(ObraTerraform.columnKey(x, z), new Below(lower, !lower.built && lower.floor > bottom
+                            && isRoadBlock(chunk.getBlockType(i, lower.floor, j)), hall));
                 }
                 setRoad(x, z, !seen.built && seen.floor > bottom && isRoadBlock(chunk.getBlockType(i, seen.floor, j)));
+                Below lower = below.get(ObraTerraform.columnKey(x, z));
+                for (int y = lower == null ? seen.floor : lower.seen.floor; y <= highest; y++) {
+                    if (Tag.STAIRS.isTagged(chunk.getBlockType(i, y, j))) {
+                        stairs.add(new ObraGrid.Pos(x, y, z));
+                    }
+                }
             }
         }
     }
@@ -469,7 +488,11 @@ final class ObraTerrain {
         return thin * 4 >= (r.maxX() - r.minX() + 1) * (r.maxZ() - r.minZ() + 1);
     }
 
-    private record Below(Seen seen, boolean road) {
+    Set<ObraGrid.Pos> stairs() {
+        return stairs;
+    }
+
+    private record Below(Seen seen, boolean road, int lid) {
     }
 
     /**
@@ -499,19 +522,52 @@ final class ObraTerrain {
                 out.addAll(part);
             }
         }
-        out.forEach(c -> {
-            int x = ObraTerraform.columnX(c);
-            int z = ObraTerraform.columnZ(c);
-            Below b = below.remove(c);
-            lids.put(c, floor(x, z) - crust[at(x, z)]);
-            set(x, z, b.seen.floor, b.seen.surface, b.seen.built);
-            setCrust(x, z, THICK);
-            paved[at(x, z)] = b.seen.paved;
-            setRail(x, z, b.seen.rail);
-            setRoad(x, z, b.road);
-        });
+        out.forEach(c -> lower(c, below.remove(c)));
         takenSum = null;
         return out;
+    }
+
+    /**
+     * The same land as seen from under everything that has a gap as high as a house beneath it, be it an upper floor
+     * of the town with its rock and buildings, or a cave.
+     */
+    ObraTerrain under() {
+        ObraTerrain out = copy();
+        halls.forEach(out::lower);
+        out.takenSum = null;
+        return out;
+    }
+
+    /** There is a gap as high as a house somewhere under the column. */
+    boolean hollow(int x, int z) {
+        return halls.containsKey(ObraTerraform.columnKey(x, z));
+    }
+
+    private void lower(long column, Below b) {
+        int x = ObraTerraform.columnX(column);
+        int z = ObraTerraform.columnZ(column);
+        lids.put(column, b.lid);
+        set(x, z, b.seen.floor, b.seen.surface, b.seen.built);
+        setCrust(x, z, THICK);
+        paved[at(x, z)] = b.seen.paved;
+        setRail(x, z, b.seen.rail);
+        setRoad(x, z, b.road);
+    }
+
+    /** The highest free block of a gap as high as a house under something solid, or null. */
+    static Integer hall(java.util.function.IntPredicate solid, int bottom, int highest) {
+        int y = highest;
+        while (y > bottom && !solid.test(y)) {
+            y--;
+        }
+        int free = 0;
+        for (; y > bottom; y--) {
+            free = solid.test(y) ? 0 : free + 1;
+            if (free == ObraPlots.HEADROOM) {
+                return y + free - 1;
+            }
+        }
+        return null;
     }
 
     /** Reads a column again, as {@code column} says it will be. */
@@ -604,6 +660,7 @@ final class ObraTerrain {
         System.arraycopy(crust, 0, copy.crust, 0, crust.length);
         copy.tiered = tiered;
         copy.below.putAll(below);
+        copy.halls.putAll(halls);
         copy.lids.putAll(lids);
         copy.held.addAll(held);
         return copy;

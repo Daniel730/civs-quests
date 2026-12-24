@@ -505,7 +505,7 @@ public final class ObraListener implements Listener, TabExecutor {
                             || o.equals("spec") || o.equals("pos") || o.equals("pular") || o.equals("cinematica")
                             || (o.equals("admin") ? admin : designer.enabled())).toList();
             case 2 -> args[0].equalsIgnoreCase("caminhos") ? List.of("conectar", "desfazer", "auto")
-                    : args[0].equalsIgnoreCase("reorganizar") ? List.of("plano", "caminhos", "esconder", "desfazer")
+                    : args[0].equalsIgnoreCase("reorganizar") ? List.of("plano", "caminhos", "lotes", "esconder", "desfazer")
                     : args[0].equalsIgnoreCase("pos") ? List.of("confirmar", "girar", "planta", "sugestao")
                     : admin ? List.of("por", "concluir", "desfazer", "end", "atualizar") : List.<String>of();
             case 3 -> !admin ? List.<String>of()

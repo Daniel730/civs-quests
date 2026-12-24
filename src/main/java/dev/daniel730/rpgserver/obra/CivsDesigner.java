@@ -623,6 +623,9 @@ public final class CivsDesigner {
             if (terrain == null || !player.isOnline() || !player.getWorld().equals(world)) {
                 return;
             }
+            ObraTerrain under = terrain.under();
+            List<ObraMasterPlan.Terrace> waiting = town == null ? List.of()
+                    : planner.waiting(world, town.name(), terrain, under);
             survey(world, terrain, draft);
             int r = draft.spec.radius();
             int baseTolerance = r <= 3 ? 4 : 8; // level places come first anyway
@@ -634,6 +637,10 @@ public final class CivsDesigner {
                 return;
             }
             ObraShape shape = draft.shape();
+            List<ObraMasterPlan.Terrace> plots = waiting.stream().filter(t -> roof(under, t, shape)).toList();
+            plots.forEach(t -> terrain.level(t.area(), t.targetY()));
+            List<Spot> ready = ObraPlots.suggest(shape, terrain, plots, List.of(new ObraPather.Point(cx, cz)),
+                    SUGGESTIONS);
             String group = CivsTown.group(draft.small != null ? draft.small.type() : draft.blueprint.key());
             ObraMasterPlan.DistrictKind distKind = "luzes".equals(group)
                     ? null : ObraMasterPlan.DistrictKind.fromGroup(group);
@@ -645,23 +652,29 @@ public final class CivsDesigner {
                                 SUGGESTIONS);
                 List<Spot> general = shape.suggest(terrain, cx, cz, reach, wholeTown ? reach : 0, tolerance,
                         SUGGESTIONS);
-                List<Spot> spots = new ArrayList<>(distSpots);
-                for (Spot g : general) {
+                List<Spot> spots = new ArrayList<>(ready);
+                List<Spot> others = new ArrayList<>(distSpots);
+                others.addAll(general);
+                for (Spot g : others) {
                     if (spots.size() >= SUGGESTIONS) {
                         break;
                     }
-                    boolean dup = distSpots.stream().anyMatch(d -> Math.hypot(d.x() - g.x(), d.z() - g.z()) < 4.0);
+                    boolean dup = spots.stream().anyMatch(d -> Math.hypot(d.x() - g.x(), d.z() - g.z()) < 4.0);
                     if (!dup) {
                         spots.add(g);
                     }
                 }
                 Bukkit.getScheduler().runTask(plugin, () -> {
-                    if (suggest && !distSpots.isEmpty()) {
+                    if (suggest && !ready.isEmpty()) {
+                        player.sendMessage("§a⚒ " + (ready.size() == 1 ? "Há 1 lote pronto" : "Há " + ready.size()
+                                + " lotes prontos") + " para esta construção, com o terreno já nivelado.");
+                    } else if (suggest && !distSpots.isEmpty()) {
                         player.sendMessage("§a⚒ Sugestões priorizadas no distrito " + distKind.color()
                                 + distKind.label() + "§a (" + distSpots.size() + " vagas livres).");
                     } else if (suggest && !distTerraces.isEmpty()) {
                         player.sendMessage("§e⚒ O distrito " + distKind.color() + distKind.label()
-                                + "§e está sem vagas livres — mostrando áreas próximas (use §fArrumar a vila toda§e para expandir).");
+                                + "§e está sem vagas livres — mostrando áreas próximas. O mestre pode §fPreparar lotes prontos§e"
+                                + " em Reorganizar a vila.");
                     }
                     if (suggest && spots.isEmpty()) {
                         player.sendMessage("§eO mestre não achou espaço livre e plano de " + draft.side() + "x"
@@ -673,6 +686,26 @@ public final class CivsDesigner {
                 });
             });
         });
+    }
+
+    /** An upper floor over the plot is high enough for the building. */
+    private static boolean roof(ObraTerrain terrain, ObraMasterPlan.Terrace t, ObraShape shape) {
+        for (int x = t.area().minX(); x <= t.area().maxX(); x++) {
+            for (int z = t.area().minZ(); z <= t.area().maxZ(); z++) {
+                Integer lid = terrain.lid(x, z);
+                if (lid != null && lid > t.targetY() && lid - t.targetY() <= shape.maxY() + ObraShape.AIR_OVER) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** The plot that was made ready for a building at this place, or null. */
+    private ObraMasterPlan.Terrace plot(World world, Rect r, int ground) {
+        TownSnapshot town = town(new Location(world, r.minX(), ground, r.minZ()));
+        return town == null ? null : obras.districts(town.name(), ObraMasterPlan.DistrictKind.LOTE).stream()
+                .filter(t -> t.targetY() == ground && ObraPlots.covers(t, r)).findFirst().orElse(null);
     }
 
     private TownSnapshot town(Location at) {
@@ -938,7 +971,10 @@ public final class CivsDesigner {
             }
             survey(world, terrain, draft);
             ObraTerraform.Plan tfPlan = null;
-            if (job.terraform) {
+            ObraMasterPlan.Terrace plot = draft.old == null ? plot(world, shape.rect(at), at.y() - 1) : null;
+            if (plot != null) { // it is level already, and there may be an upper floor over it
+                terrain.level(plot.area(), plot.targetY());
+            } else if (job.terraform) {
                 tfPlan = ObraTerraform.planInWorld(shape.rect(at), at.y() - 1, world, terrain, ObraTerraform.MARGIN,
                         shape.maxY() + 4, cave != null, at.turns(),
                         b -> ObraItems.natural(b.getType()) && !civs().isInRegion(b.getLocation()));

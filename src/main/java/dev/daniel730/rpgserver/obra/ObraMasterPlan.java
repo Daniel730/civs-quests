@@ -51,7 +51,9 @@ final class ObraMasterPlan {
         AGRICOLA("Agrícola", "§e", Material.YELLOW_CONCRETE),
         COMERCIO("Comércio", "§b", Material.LIGHT_BLUE_CONCRETE),
         OFICINAS("Oficinas", "§6", Material.ORANGE_CONCRETE),
-        RESIDENCIAL("Residencial", "§a", Material.LIME_CONCRETE);
+        RESIDENCIAL("Residencial", "§a", Material.LIME_CONCRETE),
+        /** Level ground ready for one building, see {@link ObraPlots}. */
+        LOTE("Lote pronto", "§a", Material.LIME_CONCRETE);
 
         private final String label;
         private final String color;
@@ -518,7 +520,7 @@ final class ObraMasterPlan {
                         case COMERCIO -> dist * 0.6 + Math.abs(targetY - townGroundY) * 1.1;
                         case OFICINAS -> Math.abs(targetY - townGroundY) * 1.0 + dist * 0.2;
                         case RESIDENCIAL -> Math.max(0, targetY - townGroundY - 2) * 0.25 + dist * 0.15;
-                        case OBRAS_MAIORES -> dist * 0.15;
+                        case OBRAS_MAIORES, LOTE -> dist * 0.15;
                     };
                     double score = fit.spread() * 0.8 + fit.water() * 0.5 + elevPenalty
                             - layout.capacity * 2.5 - (layout.rows == 2 ? 3.0 : 0.0);

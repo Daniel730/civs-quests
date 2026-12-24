@@ -1188,6 +1188,18 @@ public final class ObraService {
         }
     }
 
+    /** Works of the town that stand on an upper floor, over the ground that {@code terrain} shows. */
+    Set<Work> upstairs(String town, ObraTerrain terrain) {
+        Set<Work> out = new HashSet<>();
+        for (Work work : state.works(town)) {
+            Integer lid = work.placed ? terrain.lid(work.x, work.z) : null;
+            if (lid != null && work.y > lid) {
+                out.add(work);
+            }
+        }
+        return out;
+    }
+
     /** {@code margin}: columns around a work that stay free too. */
     private void takeWorks(String town, Set<Work> except, ObraTerrain terrain, int margin) throws IOException {
         for (ObraDefinition obra : obras(town)) {
@@ -1814,7 +1826,8 @@ public final class ObraService {
 
     /** No building stands there. */
     boolean free(Block b) {
-        return built(b) == null && (designer == null || designer.built(b) == null);
+        return built(b) == null && (designer == null || designer.built(b) == null)
+                && !builder.kept(b);
     }
 
     private List<ObraPather.Point> pathGoals(World targetWorld, String town, ObraPather.Point exclude) {
