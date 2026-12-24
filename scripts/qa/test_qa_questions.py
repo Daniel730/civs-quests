@@ -71,7 +71,7 @@ class Choose(unittest.TestCase):
 
     def test_neither_too_fresh_nor_too_old(self):
         self.assertEqual([], qq.choose(self.found("a"), [], START + dt.timedelta(minutes=1)))
-        self.assertEqual([], qq.choose(self.found("a"), [], START + dt.timedelta(hours=13)))
+        self.assertEqual([], qq.choose(self.found("a"), [], START + dt.timedelta(hours=2)))
 
 
 @unittest.skipUnless(discord, "discord.py is not installed")

@@ -19,7 +19,8 @@ SERVER = os.path.expanduser("~/mineserver")
 PER_DAY = 2                         # questions the watcher may ask one player in 24 h; the ones by hand do not count
 SAME_AGAIN = dt.timedelta(days=14)  # before asking one player about the same thing again
 SETTLED = dt.timedelta(minutes=3)   # what happened has to be over
-STALE = dt.timedelta(hours=12)      # nobody remembers after this
+FRESH = dt.timedelta(hours=1)       # the watcher asks while it is remembered, and never piles up a backlog
+STALE = dt.timedelta(hours=12)      # a question of the watcher that waited this long is not sent any more
 LOGIN = re.compile(r"senha|password|login|registr|autentic|captcha", re.I)
 BROKEN = re.compile(r"internal error|erro interno|ocorreu um erro|an error occurred", re.I)
 PAGING = re.compile(r"glass_pane|voltar|próxim|anterior|página|fechar|^[-+<>«»←→\s\d]*$", re.I)
@@ -100,7 +101,7 @@ def choose(found, asked, now):
     """What the watcher may still ask, oldest first. `asked`: records of before, sent or waiting."""
     out = []
     for who, (t, kind, key, text) in sorted(found, key=lambda f: f[1][0]):
-        if not SETTLED <= now - t <= STALE:
+        if not SETTLED <= now - t <= FRESH:
             continue
         mine = [a for a in asked + out if a["player"] == who]
         if any(a.get("key") == f"{kind}:{key}" and abs(t - qa.when(a["at"])) < SAME_AGAIN for a in mine):
