@@ -21,12 +21,14 @@ final class ObraLoose {
     static final int MOST_EARTH = 80;
     static final int MOST_TREE = 900;
     static final int MOST_PAVING = 4;
-    /** A flat floor of earth this large was laid by somebody. */
+    /** Same, mixed with rock as in the roads of the master. */
+    static final int MOST_MIXED = 24;
+    /** A flat floor of earth this large with straight sides was laid by somebody. */
     static final int FLOOR = 16;
 
-    /** {@code EARTH}: ground; {@code WOOD}: trunks and leaves; {@code PLANT}: what hangs or climbs on either;
+    /** {@code EARTH}: ground; {@code STREAK}: rock that runs through it in veins; {@code WOOD}: trunks and leaves; {@code PLANT}: what hangs or climbs on either;
      * {@code SPROUT}: what needs a block under it. */
-    enum Kind { AIR, EARTH, WOOD, PLANT, SPROUT, PAVING, KEPT }
+    enum Kind { AIR, EARTH, WOOD, PLANT, SPROUT, STREAK, PAVING, KEPT }
 
     interface Lookup {
         Kind at(int x, int y, int z);
@@ -53,7 +55,10 @@ final class ObraLoose {
             if (Tag.LOGS.isTagged(m) || Tag.LEAVES.isTagged(m)) {
                 return Kind.WOOD;
             }
-            return !m.isSolid() ? HANGING.contains(m) ? Kind.PLANT : Kind.SPROUT : ObraItems.earth(m) ? Kind.EARTH : Kind.KEPT;
+            return !m.isSolid() ? HANGING.contains(m) ? Kind.PLANT : Kind.SPROUT : !ObraItems.earth(m) ? Kind.KEPT : switch (m) {
+                case ANDESITE, DIORITE, GRANITE, TUFF, GRAVEL, CLAY -> Kind.STREAK;
+                default -> Kind.EARTH;
+            };
         }
         return ObraItems.paving(m) || Tag.PLANKS.isTagged(m) || Tag.WOODEN_FENCES.isTagged(m)
                 ? Kind.PAVING : Kind.KEPT; // old roads leave pieces of their bridges
@@ -151,8 +156,13 @@ final class ObraLoose {
             int earth = 0;
             int wood = 0;
             int paving = 0;
+            int streaks = 0;
             int lowest = Integer.MAX_VALUE;
             int highest = Integer.MIN_VALUE;
+            int x0 = wide;
+            int x1 = 0;
+            int z0 = deep;
+            int z1 = 0;
             for (int i : part) {
                 if (kinds[i] == Kind.KEPT) {
                     return false;
@@ -162,15 +172,21 @@ final class ObraLoose {
                 } else if (kinds[i] != Kind.PLANT && kinds[i] != Kind.SPROUT) {
                     earth++;
                     paving += kinds[i] == Kind.PAVING ? 1 : 0;
+                    streaks += kinds[i] == Kind.STREAK ? 1 : 0;
                     lowest = Math.min(lowest, i % high);
                     highest = Math.max(highest, i % high);
+                    x0 = Math.min(x0, i / high / deep);
+                    x1 = Math.max(x1, i / high / deep);
+                    z0 = Math.min(z0, i / high % deep);
+                    z1 = Math.max(z1, i / high % deep);
                 }
             }
             if (faces && wood > 0) {
                 return false; // branches grow from corner to corner
             }
-            return earth <= MOST_EARTH && wood <= MOST_TREE && paving <= MOST_PAVING
-                    && !(earth >= FLOOR && lowest == highest);
+            boolean mixed = streaks > 0 && streaks < earth; // nobody lays a floor like that
+            return earth <= MOST_EARTH && wood <= MOST_TREE && paving <= (mixed ? MOST_MIXED : MOST_PAVING)
+                    && (mixed || earth < FLOOR || lowest < highest || earth * 5 < (x1 - x0 + 1) * (z1 - z0 + 1) * 4);
         }
     }
 }

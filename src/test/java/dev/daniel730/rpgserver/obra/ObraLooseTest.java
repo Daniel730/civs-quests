@@ -73,4 +73,11 @@ public class ObraLooseTest {
         put(Kind.PAVING, 30, 10, 30, 31, 10, 30);
         assertEquals(2, swept().size());
     }
+
+    @Test
+    public void layerOfRockWithVeinsIsNoFloor() {
+        put(Kind.EARTH, 5, 10, 5, 9, 10, 9);
+        put(Kind.STREAK, 5, 10, 5, 9, 10, 6);
+        assertEquals(25, swept().size());
+    }
 }

@@ -5,7 +5,9 @@ import dev.daniel730.rpgserver.obra.ObraShape.Rect;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -67,5 +69,17 @@ public class ObraUpperFloorTest {
         assertTrue(sunk.stages().get(1).stream().filter(e -> e.y() != 91).allMatch(e -> e.y() < 64));
         assertTrue(sunk.stages().get(1).contains(new Entry(0, 91, 0, 0)));
         assertSame(model, ObraCellar.sink(model, 2, 86, 0, (x, y, z) -> false));
+    }
+
+    @Test
+    public void workWithTheFloorRoundItStandsUpstairs() {
+        Set<Long> deck = new HashSet<>();
+        for (int x = 0; x <= 20; x++) {
+            for (int z = -20; z <= 20; z++) {
+                deck.add(ObraTerraform.columnKey(x, z));
+            }
+        }
+        assertTrue(CivsTown.onDeck(new Rect(1, 1, 10, 10), deck));
+        assertFalse(CivsTown.onDeck(new Rect(-12, 1, -2, 10), deck));
     }
 }

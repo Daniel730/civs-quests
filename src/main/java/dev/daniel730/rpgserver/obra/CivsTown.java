@@ -198,6 +198,15 @@ final class CivsTown {
 
     // ---- one building -------------------------------------------------------
 
+    /** Whether a floor in the air ends at the walls of a building, on at least a quarter of the way round it. */
+    static boolean onDeck(Rect r, Set<Long> decks) {
+        Set<Long> edge = columns(r.grow(2));
+        edge.removeAll(columns(r));
+        int all = edge.size();
+        edge.retainAll(decks);
+        return edge.size() * 4 >= all;
+    }
+
     private static Set<Long> columns(Rect r) {
         Set<Long> out = new HashSet<>();
         for (int x = r.minX(); x <= r.maxX(); x++) {
@@ -307,6 +316,7 @@ final class CivsTown {
                 return;
             }
             Set<Long> decks = terrain.lowerDecks();
+            Set<Long> floors = Set.copyOf(decks);
             Map<String, Found> found = found(player, town, world, terrain);
             Map<Job, ObraPlanner.Piece> pieces = pieces(player, town, world, terrain, found);
             List<ObraModel> roadBefores = new ArrayList<>();
@@ -351,6 +361,13 @@ final class CivsTown {
             } catch (IOException e) {
                 plugin.getLogger().warning("Muralhas de " + name + ": " + e.getMessage());
             }
+            // somebody made a floor in the air for these: they stay, whatever goes on under it
+            Set<Standing> upstairs = new HashSet<>(standing);
+            upstairs.addAll(finished);
+            upstairs.removeIf(s -> s.work.done == 0 || !onDeck(s.rect, floors));
+            standing.removeAll(upstairs);
+            finished.removeAll(upstairs);
+            finished.addAll(upstairs);
             Set<ObraState.Work> apart = new HashSet<>();
             rings.forEach(r -> apart.add(r.work));
             standing.forEach(s -> apart.add(s.work));
@@ -380,6 +397,7 @@ final class CivsTown {
             kinds.values().removeIf(List::isEmpty);
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 List<Standing> built = new ArrayList<>(finished);
+                built.removeAll(upstairs);
                 standing.stream().filter(s -> s.work.done > 0).forEach(built::add);
                 Function<ObraTerrain, Proposal> best = land -> {
                     BiFunction<Standing, Boolean, Proposal> draft = (freed, around) -> draft(land.copy(), cx, cz, town,
@@ -1580,7 +1598,15 @@ final class CivsTown {
                                     ways.add(e);
                                 }
                             });
-                            doorways(world, ways, roads, blocks);
+                            Set<Pos> closed = doorways(world, ways, roads, blocks);
+                            List<String> cutOff = jobEntrances.entrySet().stream()
+                                    .filter(e -> closed.contains(e.getValue().door()))
+                                    .map(e -> state.jobs.get(e.getKey())).filter(j -> j != null)
+                                    .map(j -> j.name + " §7(" + j.x + ", " + j.z + ")").toList();
+                            if (!cutOff.isEmpty()) {
+                                tell(batch, "§eNão achei caminho até: §f" + String.join("§7; §f", cutOff)
+                                        + "§e. Mude de lugar pelo mestre ou abra uma passagem no morro.");
+                            }
                             sweep(world, cx, cz, town.radius(), blocks, swept -> build(batch, world,
                                     ObraGrid.model(List.of(blocks)), swept, moved.size()));
                         } catch (RuntimeException e) {
@@ -1647,8 +1673,9 @@ final class CivsTown {
         }));
     }
 
-    /** Makes sure that every door opens onto a way to the roads, see {@link ObraDoorway}. */
-    private void doorways(World world, List<ObraPather.Entrance> entrances, ObraModel roads, Map<Pos, String> blocks) {
+    /** Makes sure that every door opens onto a way to the roads, see {@link ObraDoorway}. Returns the doors without one. */
+    private Set<Pos> doorways(World world, List<ObraPather.Entrance> entrances, ObraModel roads,
+                              Map<Pos, String> blocks) {
         Map<Long, Integer> tops = new HashMap<>();
         Set<Long> rails = new HashSet<>();
         roads.blocks().forEach((p, state) -> {
@@ -1678,11 +1705,13 @@ final class CivsTown {
                         && !blocks.containsKey(new Pos(x, y, z)) && world.getType(x, y, z) == Material.DIRT_PATH;
             }
         };
+        Set<Pos> closed = new HashSet<>();
         for (ObraPather.Entrance e : entrances) {
             if (e.door() != null) {
-                blocks.putAll(ObraDoorway.join(e.door(), e.dirX(), e.dirZ(), "spruce_stairs", ground));
+                blocks.putAll(ObraDoorway.join(e.door(), e.dirX(), e.dirZ(), "spruce_stairs", ground, closed));
             }
         }
+        return closed;
     }
 
     /** {@code free}: it belongs to no building. */

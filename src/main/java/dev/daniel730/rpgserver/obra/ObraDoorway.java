@@ -56,6 +56,11 @@ final class ObraDoorway {
      * front of the door goes. {@code door}: its lower half; {@code dx}, {@code dz}: the way out of the building.
      */
     static Map<Pos, String> join(Pos door, int dx, int dz, String stairs, Ground ground) {
+        return join(door, dx, dz, stairs, ground, new HashSet<>());
+    }
+
+    /** {@code cutOff} gets the door when there is no way from it to a road. */
+    static Map<Pos, String> join(Pos door, int dx, int dz, String stairs, Ground ground, Set<Pos> cutOff) {
         Step start = new Step(door.x() + dx, door.y() - 1, door.z() + dz);
         Map<Pos, String> out = new LinkedHashMap<>();
         double first = cost(ground, start, false);
@@ -79,6 +84,8 @@ final class ObraDoorway {
         List<Step> rest = way(last, 0, before, front.size() == 1, ground);
         if (!rest.isEmpty()) {
             way.addAll(rest.subList(1, rest.size()));
+        } else {
+            cutOff.add(door);
         }
         for (int i = 0; i < way.size(); i++) {
             Step at = way.get(i);
