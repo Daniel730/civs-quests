@@ -102,9 +102,13 @@ public final class VillageTasks {
                 HubClick.command("obra"), "entregar", work.location());
     }
 
-    private static List<Component> wanted(List<CivsHook.Wanted> items) {
-        return items.stream().map(w -> (Component) Component.translatable(w.item().translationKey())
-                .append(Component.text(w.amount() > 1 ? " x" + w.amount() : ""))).toList();
+    static List<Component> wanted(List<CivsHook.Wanted> items) {
+        return items.stream().map(w -> {
+            Component name = w.customName() != null && !w.customName().isBlank()
+                    ? Component.text(w.customName())
+                    : Component.translatable(w.item().translationKey());
+            return (Component) name.append(Component.text(w.amount() > 1 ? " x" + w.amount() : ""));
+        }).toList();
     }
 
     /** A header and its first entries, saying how many were left out. */

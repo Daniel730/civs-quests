@@ -1,8 +1,11 @@
 package dev.daniel730.rpgserver.village;
 
+import dev.daniel730.rpgserver.hook.CivsHook;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.junit.Test;
 
@@ -11,8 +14,10 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class VillageTasksTest {
 
@@ -39,6 +44,44 @@ public class VillageTasksTest {
         assertEquals("e mais 4", lines.getLast());
         assertEquals(6, VillageTasks.list("Falta:", names(5)).size());
         assertTrue(VillageTasks.list("Falta:", List.of()).isEmpty());
+    }
+
+    @Test
+    public void wantedShowsCustomItemNameAndKeepsTranslationForVanillaItems() {
+        Material coal = mock(Material.class);
+        when(coal.translationKey()).thenReturn("item.minecraft.coal");
+        List<Component> components = VillageTasks.wanted(List.of(
+                new CivsHook.Wanted(Material.EMERALD, 16, "Jade"),
+                new CivsHook.Wanted(coal, 8)
+        ));
+        assertEquals("Jade x16", PlainTextComponentSerializer.plainText().serialize(components.get(0)));
+        assertFalse(components.get(0) instanceof TranslatableComponent);
+        assertTrue(components.get(1) instanceof TranslatableComponent);
+        assertEquals("item.minecraft.coal", ((TranslatableComponent) components.get(1)).key());
+        assertEquals(" x8", PlainTextComponentSerializer.plainText().serialize(components.get(1).children().getFirst()));
+    }
+
+    @Test
+    public void multiRecipeBlockersDoNotFalsePositiveWhenAnotherStockedRecipeCanRun() {
+        // Recipe 0 is output-full, recipe 1 has room and power -> not full, powered.
+        boolean[] ok = CivsHook.evaluateStockedBlockers(List.of(false, true), List.of(true, true));
+        assertFalse(ok[0]);
+        assertTrue(ok[1]);
+
+        // Recipe 0 has room but no power, recipe 1 has room and power -> not full, powered.
+        boolean[] ok2 = CivsHook.evaluateStockedBlockers(List.of(true, true), List.of(false, true));
+        assertFalse(ok2[0]);
+        assertTrue(ok2[1]);
+
+        // All recipes output-full -> full.
+        boolean[] full = CivsHook.evaluateStockedBlockers(List.of(false, false), List.of(true, true));
+        assertTrue(full[0]);
+        assertFalse(full[1]);
+
+        // Recipe 0 full, recipe 1 has room but lacks power -> not full, not powered.
+        boolean[] noPower = CivsHook.evaluateStockedBlockers(List.of(false, true), List.of(true, false));
+        assertFalse(noPower[0]);
+        assertFalse(noPower[1]);
     }
 
     private static List<Component> names(int amount) {

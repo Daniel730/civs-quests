@@ -5,6 +5,7 @@ import dev.daniel730.rpgserver.perk.TerritorialPerk;
 import dev.daniel730.rpgserver.storage.WorkRecipe;
 import dev.daniel730.rpgserver.village.StopReason;
 import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -1134,8 +1135,12 @@ public final class CivsHook {
         }
     }
 
-    /** An item a building asks for. */
-    public record Wanted(Material item, int amount) { }
+    /** An item a building asks for. {@code customName} is set when Civs requires a named custom item (e.g. Jade). */
+    public record Wanted(Material item, int amount, String customName) {
+        public Wanted(Material item, int amount) {
+            this(item, amount, null);
+        }
+    }
 
     /**
      * A building that is not working. {@code missing} is what its simplest recipe still needs and {@code instead}
@@ -1188,19 +1193,18 @@ public final class CivsHook {
         boolean loaded = Util.isChunkLoadedAt(region.getLocation());
         CVInventory chest = loaded ? RegionChestUtil.getInputChest(region) : null;
         boolean hasChest = chest != null && chest.isValid();
-        RegionUpkeep ready = !hasChest ? null
-                : recipes.stream().filter(r -> lacking(r, chest).isEmpty()).findFirst().orElse(null);
+        List<RegionUpkeep> stocked = !hasChest ? List.of()
+                : recipes.stream().filter(r -> lacking(r, chest).isEmpty()).toList();
         boolean full = false;
         boolean powered = true;
-        if (ready != null && failing >= recipes.size()) {
-            ItemStack[] output = Util.getItems(ready.getOutputs());
-            CVInventory out = ready.getOutputs().isEmpty() ? null : RegionChestUtil.findOutputChest(region, output);
-            full = !ready.getOutputs().isEmpty() && (out == null || !out.checkAddItems(output).isEmpty());
-            int power = Math.max(ready.getPowerReagent(), ready.getPowerInput());
-            Town town = power > 0 ? TownManager.getInstance().getTownAt(region.getLocation()) : null;
-            powered = power <= 0 || town != null && town.getPower() >= power;
+        if (!stocked.isEmpty() && failing >= recipes.size()) {
+            List<Boolean> hasRoom = stocked.stream().map(r -> !isOutputFull(region, r)).toList();
+            List<Boolean> hasPower = stocked.stream().map(r -> hasTownPower(region, r)).toList();
+            boolean[] blockers = evaluateStockedBlockers(hasRoom, hasPower);
+            full = blockers[0];
+            powered = blockers[1];
         }
-        StopReason reason = StopReason.of(recipes.size(), others, failing, loaded, hasChest, ready != null, full,
+        StopReason reason = StopReason.of(recipes.size(), others, failing, loaded, hasChest, !stocked.isEmpty(), full,
                 powered);
         if (reason == null) {
             return null;
@@ -1224,6 +1228,43 @@ public final class CivsHook {
         return !upkeep.getReagents().isEmpty() || !upkeep.getTools().isEmpty() || !upkeep.getInputs().isEmpty();
     }
 
+    private static boolean isOutputFull(Region region, RegionUpkeep upkeep) {
+        if (upkeep.getOutputs().isEmpty()) {
+            return false;
+        }
+        ItemStack[] output = Util.getItems(upkeep.getOutputs());
+        CVInventory out = RegionChestUtil.findOutputChest(region, output);
+        return out == null || !out.checkAddItems(output).isEmpty();
+    }
+
+    private static boolean hasTownPower(Region region, RegionUpkeep upkeep) {
+        int power = Math.max(upkeep.getPowerReagent(), upkeep.getPowerInput());
+        if (power <= 0) {
+            return true;
+        }
+        Town town = TownManager.getInstance().getTownAt(region.getLocation());
+        return town != null && town.getPower() >= power;
+    }
+
+    /** Evaluates output-room and power blockers across all stocked recipes of a stopped building. */
+    public static boolean[] evaluateStockedBlockers(List<Boolean> hasOutputRoom, List<Boolean> hasPower) {
+        boolean anyRoom = false;
+        boolean anyRunnable = false;
+        int n = Math.min(hasOutputRoom.size(), hasPower.size());
+        for (int i = 0; i < n; i++) {
+            if (Boolean.TRUE.equals(hasOutputRoom.get(i))) {
+                anyRoom = true;
+                if (Boolean.TRUE.equals(hasPower.get(i))) {
+                    anyRunnable = true;
+                    break;
+                }
+            }
+        }
+        boolean full = !anyRoom;
+        boolean powered = !full && anyRunnable;
+        return new boolean[]{full, powered};
+    }
+
     /** What the chest lacks for the recipe to run; everything it uses when there is no chest to look at. */
     private static List<Wanted> lacking(RegionUpkeep upkeep, CVInventory chest) {
         List<List<CVItem>> items = new ArrayList<>(Util.consumableReagents(upkeep.getReagents()));
@@ -1233,13 +1274,29 @@ public final class CivsHook {
         items.stream().filter(g -> chest == null || !Util.containsItems(List.of(g), chest)).forEach(missing::add);
         List<Wanted> out = new ArrayList<>(firstOfEach(missing));
         tools.stream().filter(g -> !g.isEmpty() && (chest == null || !Util.containsTools(List.of(g), chest)))
-                .forEach(g -> out.add(new Wanted(g.getFirst().getMat(), 1))); // their amount is wear, not pieces
+                .forEach(g -> {
+                    CVItem first = g.getFirst();
+                    out.add(new Wanted(first.getMat(), 1, customNameOf(first))); // their amount is wear, not pieces
+                });
         return out.stream().distinct().toList(); // a tool may be listed both as reagent and as tool
     }
 
     private static List<Wanted> firstOfEach(List<List<CVItem>> groups) {
         return groups.stream().filter(g -> !g.isEmpty()).map(List::getFirst)
-                .map(i -> new Wanted(i.getMat(), i.getQty())).toList();
+                .map(i -> new Wanted(i.getMat(), i.getQty(), customNameOf(i))).toList();
+    }
+
+    private static String customNameOf(CVItem item) {
+        String displayName = item.getDisplayName();
+        if (displayName == null || displayName.isBlank()) {
+            return null;
+        }
+        String stripped = ChatColor.stripColor(displayName);
+        if (stripped == null) {
+            return null;
+        }
+        stripped = stripped.trim();
+        return stripped.isEmpty() ? null : stripped;
     }
 
     /** What the player's towns are short of, by the same rules as the announcements of Civs. */
