@@ -103,6 +103,7 @@ final class ObraPather {
     private static final int MAX_RAMP_HEIGHT = 14;
     private static final int MAX_RAMP_RUN = 36;
     private static final int MOUNTAIN_CUT = 6;
+    private static final int MAX_CENTER_CUT = 4;
     private static final int MAX_FILL_EMBANKMENT = 4;
     private static final double BRIDGE_STEP = 16.0;
     private static final double BRIDGE_ENTRY = 6.0;
@@ -1411,14 +1412,18 @@ final class ObraPather {
             int y = level.get(p);
             boolean across = higher(level, terrain, p, 0, y) && higher(level, terrain, p, 1, y);
             boolean along = higher(level, terrain, p, 2, y) && higher(level, terrain, p, 3, y);
+            int higherCount = 0;
             boolean hasLower = false;
             for (int d = 0; d < 4; d++) {
+                if (higher(level, terrain, p, d, y)) {
+                    higherCount++;
+                }
                 if (lower(level, terrain, p, d, y)) {
                     hasLower = true;
-                    break;
                 }
             }
-            if ((across || along) && !hasLower && ObraGrid.AIR.equals(road.get(new Pos(p.x, y + 1, p.z)))) {
+            if (((across || along) && !hasLower || higherCount >= 3)
+                    && ObraGrid.AIR.equals(road.get(new Pos(p.x, y + 1, p.z)))) {
                 String under = road.get(new Pos(p.x, y, p.z));
                 road.put(new Pos(p.x, y + 1, p.z), under);
                 road.put(new Pos(p.x, y, p.z), under != null && DECKS.contains(ObraGrid.name(under)) ? under : "dirt");
@@ -1444,6 +1449,22 @@ final class ObraPather {
             if (sustained.size() != 1) {
                 return; // skip isolated 1-block bumps and ambiguous corners
             }
+            int d = sustained.get(0);
+            Point next = new Point(p.x + DIRS[d][0], p.z + DIRS[d][1]);
+            if (!level.containsKey(next) && !terrain.road(next.x, next.z)) {
+                return;
+            }
+            String nextHead = road.get(new Pos(next.x, y + 2, next.z));
+            if (nextHead != null && !ObraGrid.AIR.equals(nextHead)) {
+                return;
+            }
+            // Keep corners flat when a perpendicular road neighbor sits at a different height.
+            for (int perp = d < 2 ? 2 : 0, end = perp + 2; perp < end; perp++) {
+                Integer perpY = level.get(new Point(p.x + DIRS[perp][0], p.z + DIRS[perp][1]));
+                if (perpY != null && Math.abs(perpY - y) >= 1) {
+                    return;
+                }
+            }
             Pos at = new Pos(p.x, y + 1, p.z);
             if (!ObraGrid.AIR.equals(road.get(at))) {
                 return;
@@ -1454,7 +1475,6 @@ final class ObraPather {
                     || (above3 != null && !ObraGrid.AIR.equals(above3))) {
                 return;
             }
-            int d = sustained.get(0);
             road.put(at, STEPS.get(styles.getOrDefault(p, Style.VILLAGE))
                     + "[facing=" + SIDES[d] + ",half=bottom,shape=straight,waterlogged=false]");
             road.put(new Pos(p.x, y + 4, p.z), ObraGrid.AIR);
@@ -1879,6 +1899,9 @@ final class ObraPather {
             if (!bridge && !middle && ground > y + MOUNTAIN_CUT) {
                 return; // don't carve sheer cliffs taller than MOUNTAIN_CUT
             }
+            if (!bridge && ground > y + MAX_CENTER_CUT) {
+                y = ground - MAX_CENTER_CUT; // avoid carving deep dark pits into hillsides
+            }
         }
         if (!middle && existingLevel != null) {
             for (int[] d : DIRS) {
@@ -1892,19 +1915,24 @@ final class ObraPather {
         boolean elevated = bridge || terrain.water(x, z)
                 || (overpassMode && (taken || y > ground))
                 || (!overpassMode && !taken && y - ground > MAX_FILL_EMBANKMENT);
-        if (!overpassMode && !taken && !terrain.water(x, z) && ground < y && y - ground <= MAX_FILL_EMBANKMENT) {
-            String embankment = style == Style.DESERT ? "sandstone"
-                    : style == Style.STONE ? "stone" : "cobblestone";
-            for (int fill = ground + 1; fill < y; fill++) {
-                boolean solidBase = y - ground >= 2 && fill < y - 1;
-                blocks.put(new Pos(x, fill, z), solidBase ? embankment
-                        : style == Style.DESERT ? "sandstone" : style == Style.STONE ? "stone_bricks" : "dirt");
+        String support = style == Style.DESERT ? "sandstone"
+                : style == Style.STONE ? "stone_bricks" : "cobblestone";
+        if (!overpassMode && !taken && !terrain.water(x, z) && ground < y) {
+            if (y - ground <= MAX_FILL_EMBANKMENT) {
+                for (int fill = ground + 1; fill < y; fill++) {
+                    boolean solidBase = y - ground >= 2 && fill < y - 1;
+                    blocks.put(new Pos(x, fill, z), solidBase ? support
+                            : style == Style.DESERT ? "sandstone" : style == Style.STONE ? "stone_bricks" : "dirt");
+                }
+            } else if (y - ground <= 6) {
+                // Structural beam directly under elevated deck so bridges never look paper-thin.
+                blocks.put(new Pos(x, y - 1, z), support);
             }
         }
 
         blocks.put(new Pos(x, y, z), elevated ? deck
                 : pickBlock(x, z, style));
-        int clearTop = overpassMode ? y + 3 : Math.max(y + 3, ground + 3);
+        int clearTop = overpassMode ? y + 3 : Math.max(y + 3, Math.min(ground + 2, y + 6));
         for (int up = y + 1; up <= clearTop; up++) {
             blocks.put(new Pos(x, up, z), ObraGrid.AIR);
         }
