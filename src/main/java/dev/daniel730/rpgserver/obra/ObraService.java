@@ -2040,6 +2040,9 @@ public final class ObraService {
     }
 
     void toggleTerraform(Player player, Work work) {
+        if (refuse(player, work.town)) {
+            return;
+        }
         work.terraform = !work.terraform;
         if (designer != null) {
             designer.setPrefersTerraform(player, work.terraform);
@@ -2048,6 +2051,9 @@ public final class ObraService {
     }
 
     void toggleAutoPath(Player player, Work work) {
+        if (refuse(player, work.town)) {
+            return;
+        }
         work.autoPath = !work.autoPath;
         if (designer != null) {
             designer.setPrefersAutoPath(player, work.autoPath);

@@ -30,6 +30,7 @@ final class ObraPaving {
     /** Finds all of it in {@code land}, where the ground shows bare from now on. */
     static List<Piece> lift(ObraTerrain land, ObraNature.Blocks world) {
         Map<Long, Column> found = new LinkedHashMap<>();
+        List<Piece> floatingPieces = new ArrayList<>();
         for (int x = land.x0; x < land.x0 + land.size; x++) {
             for (int z = land.z0; z < land.z0 + land.size; z++) {
                 if (!land.paved(x, z)) {
@@ -43,10 +44,22 @@ final class ObraPaving {
                 if (base < top && ground(world.at(x, base, z))) {
                     found.put(ObraTerraform.columnKey(x, z), new Column(x, z, base, top,
                             full(world.at(x, base + 1, z)), !full(world.at(x, top, z))));
+                } else if (base < top && isAir(world.at(x, base, z))) {
+                    // Floating leftover paving/slab/stair right above bare ground (not a roof/taken building).
+                    for (int probe = base - 1; probe >= base - 4; probe--) {
+                        if (ground(world.at(x, probe, z))) {
+                            Map<Pos, String> air = new LinkedHashMap<>();
+                            for (int y = base + 1; y <= top; y++) {
+                                air.put(new Pos(x, y, z), ObraGrid.AIR);
+                            }
+                            floatingPieces.add(new Piece(x, z, false, air));
+                            break;
+                        }
+                    }
                 }
             }
         }
-        List<Piece> out = new ArrayList<>();
+        List<Piece> out = new ArrayList<>(floatingPieces);
         Map<Column, Integer> ground = new LinkedHashMap<>();
         for (Column c : found.values()) {
             int to = c.full && c.base + 1 <= level(land, found, c) ? c.base + 1 : c.base;
@@ -137,6 +150,10 @@ final class ObraPaving {
         List<Integer> heights = bare.size() < 3 ? paved : bare;
         heights.sort(null);
         return heights.get(heights.size() / 2);
+    }
+
+    private static boolean isAir(Material m) {
+        return m == Material.AIR || m == Material.CAVE_AIR || m == Material.VOID_AIR;
     }
 
     private static boolean full(Material m) {

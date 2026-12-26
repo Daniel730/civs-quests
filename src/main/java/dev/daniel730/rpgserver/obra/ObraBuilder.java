@@ -250,10 +250,12 @@ final class ObraBuilder {
         });
     }
 
-    /** {@code over}: the place was cleared for it, so whatever stands there gives way. */
+    /** {@code over}: the place was cleared for it, so whatever stands there gives way (except foreign TileState). */
     void build(String obra, ObraModel model, int stage, World world, int perTick, Location evacuation, boolean over,
                Runnable whenDone) {
-        build(obra, model, stage, world, perTick, evacuation, block -> over || replaceable(block), whenDone);
+        build(obra, model, stage, world, perTick, evacuation,
+                block -> over ? !(block.getState() instanceof org.bukkit.block.TileState) : replaceable(block),
+                whenDone);
     }
 
     void build(String obra, ObraModel model, int stage, World world, int perTick, Location evacuation,
@@ -269,8 +271,20 @@ final class ObraBuilder {
             if (!backup.isFile()) { // present when a restart interrupted this same stage
                 saveBackup(backup, world, entries);
             }
-            placeCounting(world, entries, states(model), perTick, evacuation,
-                    block -> ours.contains(block.getBlockKey()) || allowed.test(block),
+            ObraService obras = plugin.getObraService();
+            Predicate<Block> safeAllowed = block -> {
+                if (ours.contains(block.getBlockKey())) {
+                    return true;
+                }
+                if (block.getState() instanceof org.bukkit.block.TileState) {
+                    return false;
+                }
+                if (obras != null && obras.built(block) != null && !allowed.test(block)) {
+                    return false;
+                }
+                return allowed.test(block);
+            };
+            placeCounting(world, entries, states(model), perTick, evacuation, safeAllowed,
                     obra.endsWith(CivsMover.LEVELLED) ? Set.of() : null, n -> {
                         release.run();
                         whenDone.run();

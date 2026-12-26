@@ -18,7 +18,7 @@ import java.util.function.UnaryOperator;
 record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, int minY, int maxY, int minZ,
                  int maxZ) {
 
-    private static final int DEEPEST_FOUNDATION = 14;
+    private static final int DEEPEST_FOUNDATION = 6;
     /** Free blocks over the roof. */
     static final int AIR_OVER = 3;
 
@@ -126,16 +126,45 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
         return (long) x << 32 ^ z & 0xffffffffL;
     }
 
+    static boolean needsFoundation(String state) {
+        if (state == null) {
+            return false;
+        }
+        String base = ObraGrid.name(state).toLowerCase(java.util.Locale.ROOT);
+        if (base.startsWith("minecraft:")) {
+            base = base.substring("minecraft:".length());
+        }
+        if (base.isEmpty() || base.equals("air") || base.equals("water") || base.equals("lava")
+                || base.endsWith("torch") || base.endsWith("lantern") || base.endsWith("banner")
+                || base.endsWith("sign") || base.endsWith("flower") || base.endsWith("sapling")
+                || base.endsWith("carpet") || base.endsWith("pressure_plate") || base.endsWith("button")
+                || base.endsWith("lever") || base.endsWith("vine") || base.endsWith("leaves")
+                || base.endsWith("trapdoor") || base.endsWith("bars") || base.endsWith("chain")
+                || base.endsWith("tripwire") || base.endsWith("rail") || base.endsWith("pane")
+                || base.equals("tall_grass") || base.equals("short_grass") || base.equals("fern")
+                || base.equals("large_fern") || base.equals("dead_bush") || base.equals("poppy")
+                || base.equals("dandelion") || base.equals("cornflower") || base.equals("allium")
+                || base.equals("pink_petals") || base.equals("moss_carpet")) {
+            return false;
+        }
+        return true;
+    }
+
     /** Adds to {@code first} the air and the foundations that {@code part} needs in columns nobody used yet. */
     private void settle(Spot at, ObraTerrain terrain, String edge, Map<Pos, String> part, Map<Pos, String> first,
                         Set<Long> known) {
         Map<Long, int[]> columns = new HashMap<>();
+        Map<Long, String> bottomStates = new HashMap<>();
         part.forEach((p, state) -> {
-            if (!known.contains(column(p.x(), p.z()))) {
-                int[] span = columns.computeIfAbsent(column(p.x(), p.z()),
+            long col = column(p.x(), p.z());
+            if (!known.contains(col)) {
+                int[] span = columns.computeIfAbsent(col,
                         k -> new int[]{Integer.MAX_VALUE, Integer.MIN_VALUE, p.x(), p.z()});
                 if (!state.endsWith(":air")) {
-                    span[0] = Math.min(span[0], p.y());
+                    if (p.y() < span[0]) {
+                        span[0] = p.y();
+                        bottomStates.put(col, state);
+                    }
                     span[1] = Math.max(span[1], p.y());
                 }
             }
@@ -155,14 +184,25 @@ record ObraShape(ObraModel model, int middleX, int middleZ, int minX, int maxX, 
             if (c[0] > at.y) {
                 continue; // only a roof hangs over this column
             }
+            String bottomState = bottomStates.get(column(c[2], c[3]));
+            if (!needsFoundation(bottomState)) {
+                continue; // decorations hanging at floor level never trigger foundation pillars
+            }
             boolean inner = true;
             for (int[] step : ObraGrid.STEP) {
                 inner &= known.contains(column(c[2] + step[0], c[3] + step[1]));
             }
+            int terrainFloor = terrain.floor(c[2], c[3]);
+            boolean overSecondFloorGap = terrain.gapUnder(c[2], c[3], c[0]) && c[0] - terrainFloor > 2;
+            if (terrain.taken(c[2], c[3]) || overSecondFloorGap) {
+                // Keep at most 1 support block under a second-floor / occupied column so lower decorations stay intact.
+                first.putIfAbsent(new Pos(c[2], c[0] - 1, c[3]), edge);
+                continue;
+            }
             if (terrain.gapUnder(c[2], c[3], c[0])) { // or the gravel falls and the water runs through the floor
                 first.putIfAbsent(new Pos(c[2], c[0] - 1, c[3]), edge);
             }
-            int bottom = Math.max(terrain.floor(c[2], c[3]), c[0] - DEEPEST_FOUNDATION);
+            int bottom = Math.max(terrainFloor, c[0] - DEEPEST_FOUNDATION);
             for (int y = c[0] - 1; y > bottom; y--) {
                 filled.add(new Pos(c[2], y, c[3]));
                 first.putIfAbsent(new Pos(c[2], y, c[3]), inner ? "minecraft:dirt" : edge);

@@ -344,13 +344,9 @@ class ObraWalls {
                 }
                 boolean middle = Math.abs(e) <= .5;
                 set(x, t, z, middle ? "spruce_planks" : "polished_andesite");
-                for (int d = 0; d < 4; d++) {
-                    int nx = x + ObraGrid.STEP[d][0];
-                    int nz = z + ObraGrid.STEP[d][1];
-                    if (Math.abs(cell(nx, nz)) <= 1.5 && top[index(nx, nz)] == t + 1) {
-                        set(x, t + 1, z, stairs(middle ? "spruce_stairs" : "stone_brick_stairs", d, "bottom"));
-                        break;
-                    }
+                int stairDir = walkwayStairDir(x, z, e, t);
+                if (stairDir >= 0) {
+                    set(x, t + 1, z, stairs(middle ? "spruce_stairs" : "stone_brick_stairs", stairDir, "bottom"));
                 }
             } else if (Math.abs(e) <= 2.5) {
                 skin(x, z, e > 0, g, i, t, k, plain.test(i, 0), plain.test(i, 1));
@@ -361,6 +357,35 @@ class ObraWalls {
         for (Column c : ordered) {
             window(c, plain.test(index(c.x, c.z), 2));
         }
+    }
+
+    /**
+     * Picks the sole tangential direction where the walkway rises by 1 block along the same radial lane.
+     * Returns {@code -1} on corners or perpendicular steps so players get a flat landing instead of a twisted stair.
+     */
+    int walkwayStairDir(int x, int z, double e, int t) {
+        int found = -1;
+        for (int d = 0; d < 4; d++) {
+            int dx = ObraGrid.STEP[d][0];
+            int dz = ObraGrid.STEP[d][1];
+            int nx = x + dx;
+            int nz = z + dz;
+            double nextE = cell(nx, nz);
+            if (Math.abs(nextE) > 1.5 || Math.abs(nextE - e) > 0.75) {
+                continue;
+            }
+            if (top[index(nx, nz)] != t + 1) {
+                continue;
+            }
+            if (Math.abs(cell(x - dx, z - dz)) > 1.5) {
+                continue; // closed against a parapet or corner wall
+            }
+            if (found >= 0) {
+                return -1; // corner landing: keep flat instead of forcing a curved stair
+            }
+            found = d;
+        }
+        return found;
     }
 
     /** One block further out than the outer layer: bushes at the foot of the wall. */
