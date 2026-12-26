@@ -379,6 +379,13 @@ final class ObraMenu {
                     });
         }
         button(holder, 18, item(Material.ARROW, "§7Voltar", List.of()), shift -> openList(player, town));
+        button(holder, 22, item(Material.GOLDEN_SHOVEL, "§6⚒ Pincel de Terreno", List.of(
+                "§7Molde a vila manualmente com prévia de partículas.",
+                "§7Modos: §fNivelar, Suavizar, Subir, Cavar e Rampa.",
+                "§8Clique para receber o pincel")), shift -> {
+            player.closeInventory();
+            service.brush().giveBrush(player);
+        });
         player.openInventory(holder.inventory);
     }
 
@@ -457,6 +464,10 @@ final class ObraMenu {
         lore.addAll(growing(p.room()));
         if (p.master() != null) {
             lore.add("§3Terraços: §f" + p.master().terraces().size() + " platôs");
+            if (!p.master().terraformingModel().blocks().isEmpty()) {
+                lore.add("§7Terraplanagem: §f" + p.master().terraformingModel().blocks().size()
+                        + " blocos §8(use Ver no chão antes)");
+            }
             p.master().districts().forEach(d -> lore.add(d.kind().color() + d.kind().label() + ": §f"
                     + d.buildings() + " prédios (+" + d.freeSlots() + " vagas livres), Y=" + d.terrace().targetY()));
         }

@@ -429,6 +429,9 @@ public final class PlayerHubGui {
         placeCommandAction(holder, content, 42, Material.SCAFFOLDING,
                 "<green><bold>Reorganizar Vila</bold></green>",
                 "<gray>Move construções e abre espaço para grandes obras.</gray>", "obra reorganizar");
+        placeCommandAction(holder, content, 43, Material.GOLDEN_SHOVEL,
+                "<gold><bold>Pincel de Terreno</bold></gold>",
+                "<gray>Nivele, suavize e crie rampas na sua vila.</gray>", "obra pincel");
     }
 
     /** What waits to be done in the player's villages; farms and towns say it here instead of in the chat. */

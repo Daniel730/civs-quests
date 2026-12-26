@@ -532,4 +532,54 @@ public class ObraMasterPlanTest {
                     ObraPlanner.touch(t.area().grow(t.apron()), npcBox));
         }
     }
+
+    @Test
+    public void terraceRetainingWallsUseLayeredNaturalStone() {
+        int radius = 36;
+        ObraTerrain terrain = new ObraTerrain(-radius, -radius, radius * 2 + 1);
+        for (int x = -radius; x <= radius; x++) {
+            for (int z = -radius; z <= radius; z++) {
+                int y = z < -12 ? 70 : (z > 12 ? 59 : 64);
+                terrain.set(x, z, y, y, false);
+            }
+        }
+        List<Piece> pieces = List.of(
+                new Piece("farm1", 3, "campo", new Spot(-12, 65, -8, 0)),
+                new Piece("farm2", 3, "campo", new Spot(-4, 65, -8, 0)),
+                new Piece("house1", 3, "casas", new Spot(10, 65, 10, 0)),
+                new Piece("house2", 3, "casas", new Spot(18, 65, 10, 0))
+        );
+        ObraMasterPlan.Result res = ObraMasterPlan.build(terrain, 0, 0, radius, pieces, List.of(), List.of(),
+                Set.of(), Set.of(), Set.of());
+        Map<ObraGrid.Pos, String> blocks = res.terraformingModel().blocks();
+        assertFalse(blocks.isEmpty());
+        Set<String> allowed = Set.of(ObraGrid.AIR, "grass_block", "dirt", "stone", "andesite", "tuff");
+        boolean sawTuff = false;
+        boolean sawAndesite = false;
+        boolean sawStone = false;
+        for (String b : blocks.values()) {
+            assertTrue("Only natural ground/air blocks allowed: " + b, allowed.contains(b));
+            if ("tuff".equals(b)) {
+                sawTuff = true;
+            } else if ("andesite".equals(b)) {
+                sawAndesite = true;
+            } else if ("stone".equals(b)) {
+                sawStone = true;
+            }
+        }
+        assertTrue("Expected layered natural retaining blocks (tuff=" + sawTuff
+                + ", andesite=" + sawAndesite + ", stone=" + sawStone + ")",
+                sawTuff && sawAndesite);
+        for (Terrace t : res.terraces()) {
+            Rect a = t.area();
+            for (int x = a.minX(); x <= a.maxX(); x++) {
+                for (int z = a.minZ(); z <= a.maxZ(); z++) {
+                    String top = blocks.get(new ObraGrid.Pos(x, t.targetY(), z));
+                    if (top != null) {
+                        assertEquals("Buildable terrace floor must stay grass_block", "grass_block", top);
+                    }
+                }
+            }
+        }
+    }
 }

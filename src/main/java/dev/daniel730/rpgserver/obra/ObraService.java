@@ -87,6 +87,7 @@ public final class ObraService {
     private ObraParty party;
     private final ObraDragon dragon;
     private final ObraCinematic cinematic;
+    private final ObraBrush brush;
     private final ObraTerrainHistory terrainHistory;
     /** Makes the little buildings. */
     private CivsDesigner designer;
@@ -118,8 +119,13 @@ public final class ObraService {
         this.friends = new FriendService(plugin, this, watch);
         this.dragon = new ObraDragon(plugin, this);
         this.cinematic = new ObraCinematic(plugin, placement);
+        this.brush = new ObraBrush(plugin, this);
         this.terrainHistory = new ObraTerrainHistory(new File(plugin.getDataFolder(), "obras-terrain"),
                 plugin.getLogger());
+    }
+
+    ObraBrush brush() {
+        return brush;
     }
 
     ObraTerrainHistory terrainHistory() {
@@ -136,7 +142,7 @@ public final class ObraService {
 
     /** Everything that listens to the game on behalf of the finished buildings. */
     public List<Listener> listeners() {
-        return List.of(arena, watch, dragon, cinematic, friends);
+        return List.of(arena, watch, dragon, cinematic, brush, friends);
     }
 
     public void start() {
@@ -165,6 +171,7 @@ public final class ObraService {
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 100L, 20L * 30);
         watch.start();
         friends.start();
+        brush.start();
         for (Work work : state.all()) {
             ObraDefinition obra = obra(work.id);
             if (work.building && obra != null) {
@@ -176,6 +183,7 @@ public final class ObraService {
     }
 
     public void stop() {
+        brush.stop();
         cinematic.stop();
         friends.stop();
         placement.stop();

@@ -350,6 +350,10 @@ public final class ObraListener implements Listener, TabExecutor {
             }
             return true;
         }
+        if (args.length > 0 && sender instanceof Player player && args[0].equalsIgnoreCase("pincel")) {
+            pincel(player, args);
+            return true;
+        }
         if (args.length > 0 && sender instanceof Player player && designer.enabled() && designed(player, args)) {
             return true;
         }
@@ -408,6 +412,18 @@ public final class ObraListener implements Listener, TabExecutor {
             }
         }
         return true;
+    }
+
+    private void pincel(Player player, String[] args) {
+        String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        switch (sub) {
+            case "", "pegar", "item" -> service.brush().giveBrush(player);
+            case "modo" -> service.brush().setMode(player, args.length > 2 ? args[2] : null);
+            case "raio" -> service.brush().setRadius(player, args.length > 2 ? args[2] : null);
+            case "desfazer" -> service.brush().undo(player);
+            case "cancelar" -> service.brush().cancelRamp(player);
+            default -> player.sendMessage("§eUse: /obra pincel [modo <nivelar|suavizar|subir|cavar|rampa> | raio <3|5|7> | desfazer | cancelar]");
+        }
     }
 
     private void caminhos(Player player, String town, String[] args) {
@@ -522,15 +538,20 @@ public final class ObraListener implements Listener, TabExecutor {
                     .stream().filter(n -> n.startsWith(typed)).map(n -> n.substring(done)).toList();
         }
         List<String> options = switch (args.length) {
-            case 1 -> Stream.of("mestre", "caminhos", "cancelar", "spec", "pos", "pular", "cinematica", "pequenas", "modelos", "reorganizar", "caixa", "desmontar", "admin")
-                    .filter(o -> o.equals("mestre") || o.equals("caminhos") || o.equals("cancelar")
+            case 1 -> Stream.of("mestre", "caminhos", "pincel", "cancelar", "spec", "pos", "pular", "cinematica", "pequenas", "modelos", "reorganizar", "caixa", "desmontar", "admin")
+                    .filter(o -> o.equals("mestre") || o.equals("caminhos") || o.equals("pincel") || o.equals("cancelar")
                             || o.equals("spec") || o.equals("pos") || o.equals("pular") || o.equals("cinematica")
                             || (o.equals("admin") ? admin : designer.enabled())).toList();
             case 2 -> args[0].equalsIgnoreCase("caminhos") ? List.of("conectar", "desfazer", "auto")
+                    : args[0].equalsIgnoreCase("pincel") ? List.of("modo", "raio", "desfazer", "cancelar")
                     : args[0].equalsIgnoreCase("reorganizar") ? List.of("plano", "caminhos", "lotes", "esconder", "desfazer")
                     : args[0].equalsIgnoreCase("pos") ? List.of("confirmar", "girar", "planta", "sugestao")
                     : admin ? List.of("por", "concluir", "desfazer", "end", "atualizar") : List.<String>of();
-            case 3 -> !admin ? List.<String>of()
+            case 3 -> args[0].equalsIgnoreCase("pincel") && args[1].equalsIgnoreCase("modo")
+                    ? List.of("nivelar", "suavizar", "subir", "cavar", "rampa")
+                    : args[0].equalsIgnoreCase("pincel") && args[1].equalsIgnoreCase("raio")
+                    ? List.of("3", "5", "7")
+                    : !admin ? List.<String>of()
                     : args[1].equalsIgnoreCase("end") ? List.of("abrir", "fechar")
                     : args[1].equalsIgnoreCase("atualizar") ? List.of("baus", "modelos")
                     : service.towns().stream().map(t -> t.name()).toList();

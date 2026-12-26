@@ -931,20 +931,41 @@ final class ObraMasterPlan {
                         for (int y = targetY + 1; y <= nat + 2; y++) {
                             blocks.put(new Pos(x, y, z), ObraGrid.AIR);
                         }
-                        boolean slopeCut = d > 0 && nat - targetY > SOIL_DEPTH;
-                        blocks.put(new Pos(x, targetY, z), slopeCut ? retainingBlock(x, targetY, z) : "grass_block");
+                        boolean slopeCut = d == t.apron && nat - targetY >= 2;
+                        if (slopeCut) {
+                            int topCut = Math.min(nat, targetY + 3);
+                            blocks.put(new Pos(x, targetY, z), "andesite");
+                            for (int y = targetY + 1; y <= topCut; y++) {
+                                blocks.put(new Pos(x, y, z), retainingWallBlock(x, y, z, targetY + 1, topCut));
+                            }
+                        } else {
+                            boolean innerSlopeCut = d > 0 && nat - targetY > SOIL_DEPTH;
+                            blocks.put(new Pos(x, targetY, z),
+                                    innerSlopeCut ? retainingBlock(x, targetY, z) : "grass_block");
+                        }
                     } else if (nat < targetY) {
                         int bottom = Math.max(clean.floor(x, z) + 1, targetY - MAX_FILL_HEIGHT);
+                        boolean edgeWall = d == t.apron && targetY - nat >= 2;
                         for (int y = bottom; y <= targetY; y++) {
-                            boolean edgeWall = d == t.apron && targetY - nat > SOIL_DEPTH;
-                            blocks.put(new Pos(x, y, z), y == targetY && !edgeWall ? "grass_block"
-                                    : edgeWall ? retainingBlock(x, y, z) : "dirt");
+                            blocks.put(new Pos(x, y, z), edgeWall
+                                    ? retainingWallBlock(x, y, z, bottom, targetY)
+                                    : y == targetY ? "grass_block" : "dirt");
                         }
                     }
                 }
             }
         }
         return ObraGrid.model(List.of(blocks));
+    }
+
+    private static String retainingWallBlock(int x, int y, int z, int bottomY, int topY) {
+        if (y == bottomY) {
+            return "tuff";
+        }
+        if (y == topY) {
+            return "andesite";
+        }
+        return Math.floorMod(x * 31 + y * 17 + z * 13, 6) == 0 ? "tuff" : "stone";
     }
 
     private static String retainingBlock(int x, int y, int z) {
