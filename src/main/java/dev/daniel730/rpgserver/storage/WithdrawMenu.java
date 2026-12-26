@@ -242,7 +242,7 @@ public final class WithdrawMenu implements Listener, TabExecutor {
         Player player = (Player) event.getWhoClicked();
         int slot = event.getRawSlot();
         int amount = switch (event.getClick()) {
-            case LEFT -> 0;
+            case LEFT, DOUBLE_CLICK -> 0;
             case RIGHT -> 1;
             case SHIFT_LEFT, SHIFT_RIGHT -> Integer.MAX_VALUE;
             default -> -1;
