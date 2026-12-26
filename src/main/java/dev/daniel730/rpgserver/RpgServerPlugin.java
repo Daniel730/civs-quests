@@ -32,6 +32,7 @@ import dev.daniel730.rpgserver.listener.CivsSpellQuestListener;
 import dev.daniel730.rpgserver.listener.EconomyQuestListener;
 import dev.daniel730.rpgserver.discovery.DiscoveryRegistry;
 import dev.daniel730.rpgserver.discovery.DiscoveryService;
+import dev.daniel730.rpgserver.discovery.MinecraftPoiService;
 import dev.daniel730.rpgserver.listener.CombatQuestListener;
 import dev.daniel730.rpgserver.listener.CodexListener;
 import dev.daniel730.rpgserver.listener.DiscoveryListener;
@@ -114,6 +115,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private SkillTreeManager skillTreeManager;
     private DiscoveryRegistry discoveryRegistry;
     private DiscoveryService discoveryService;
+    private MinecraftPoiService minecraftPoiService;
     private HuntSpawnService huntSpawnService;
     private RebirthService rebirthService;
     private PathTraitService pathTraitService;
@@ -188,6 +190,7 @@ public final class RpgServerPlugin extends JavaPlugin {
         skillTreeManager = new SkillTreeManager(this);
         discoveryRegistry = new DiscoveryRegistry(this);
         discoveryService = new DiscoveryService(this, discoveryRegistry);
+        minecraftPoiService = new MinecraftPoiService(this);
         huntSpawnService = new HuntSpawnService(this);
         rebirthService = new RebirthService(this);
         pathTraitService = new PathTraitService(this);
@@ -228,6 +231,7 @@ public final class RpgServerPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new QuestJournalListener(this), this);
         getServer().getPluginManager().registerEvents(new BukkitQuestListener(this), this);
         getServer().getPluginManager().registerEvents(new DiscoveryListener(this), this);
+        getServer().getPluginManager().registerEvents(minecraftPoiService, this);
         getServer().getPluginManager().registerEvents(new SkillTreeListener(this), this);
         getServer().getPluginManager().registerEvents(new CodexListener(this), this);
         getServer().getPluginManager().registerEvents(new RebirthListener(this), this);
@@ -720,6 +724,10 @@ public final class RpgServerPlugin extends JavaPlugin {
 
     public DiscoveryService getDiscoveryService() {
         return discoveryService;
+    }
+
+    public MinecraftPoiService getMinecraftPoiService() {
+        return minecraftPoiService;
     }
 
     public DiscoveryRegistry getDiscoveryRegistry() {

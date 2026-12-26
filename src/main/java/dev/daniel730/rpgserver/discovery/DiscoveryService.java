@@ -42,6 +42,11 @@ public final class DiscoveryService {
             changed = true;
         }
 
+        if (plugin.getMinecraftPoiService() != null
+                && plugin.getMinecraftPoiService().checkStructures(player, location, profile)) {
+            changed = true;
+        }
+
         String biomeKey = location.getBlock().getBiome().getKey().getKey();
         if (biomeKey != null && !biomeKey.isBlank()) {
             String normalized = biomeKey.toLowerCase(Locale.ROOT);

@@ -1,6 +1,7 @@
 package dev.daniel730.rpgserver.listener;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
+import dev.daniel730.rpgserver.discovery.MinecraftPoiService;
 import dev.daniel730.rpgserver.gui.PlayerHubGui;
 import dev.daniel730.rpgserver.gui.PlayerHubHolder;
 import dev.daniel730.rpgserver.gui.QuestJournalGui;
@@ -108,12 +109,20 @@ public final class PlayerHubListener implements Listener {
         }
 
         int slot = event.getRawSlot();
-        String track = event.isRightClick() ? holder.getTrackCommand(slot) : null;
-        if (track != null) {
-            plugin.getQuestFeedbackService().playJournalClick(player);
-            player.closeInventory();
-            player.performCommand(track);
-            return;
+        if (event.isRightClick()) {
+            String track = holder.getTrackCommand(slot);
+            if (track != null) {
+                plugin.getQuestFeedbackService().playJournalClick(player);
+                player.closeInventory();
+                player.performCommand(track);
+                return;
+            }
+            PlayerHubHolder.HubClick secondary = holder.getSecondaryAction(slot);
+            if (secondary != null) {
+                plugin.getQuestFeedbackService().playJournalClick(player);
+                handleAction(player, holder, slot, secondary);
+                return;
+            }
         }
         PlayerHubHolder.HubClick click = holder.getAction(slot);
         if (click == null) {
@@ -151,6 +160,31 @@ public final class PlayerHubListener implements Listener {
             case TASK_PAGE -> {
                 holder.setTaskPage(Integer.parseInt(click.payload()));
                 PlayerHubGui.render(plugin, player, holder);
+            }
+            case BUILDING_FILTER -> {
+                holder.setBuildingCategory(holder.getBuildingCategory().next());
+                holder.setBuildingPage(0);
+                PlayerHubGui.render(plugin, player, holder);
+            }
+            case BUILDING_PAGE -> {
+                holder.setBuildingPage(Integer.parseInt(click.payload()));
+                PlayerHubGui.render(plugin, player, holder);
+            }
+            case TRACK_MC_POI -> {
+                MinecraftPoiService.StructurePoi poi = MinecraftPoiService.byId(click.payload());
+                player.closeInventory();
+                if (poi == null || plugin.getMinecraftPoiService() == null) {
+                    plugin.getMessageUtil().send(player, "<red>Estrutura indisponível.</red>");
+                    return;
+                }
+                Location target = plugin.getMinecraftPoiService().locateNearest(player, poi);
+                if (target == null) {
+                    plugin.getMessageUtil().send(player,
+                            "<yellow>Nenhum(a) <white>" + poi.name() + "</white> encontrado(a) por perto.</yellow>");
+                    return;
+                }
+                player.performCommand(dev.daniel730.rpgserver.tracker.WaypointTrackerService
+                        .trackCommand(poi.name(), target));
             }
             case BACK -> {
                 if (holder.popScreen()) {
@@ -230,7 +264,10 @@ public final class PlayerHubListener implements Listener {
             }
             case SYNC -> syncQuests(player, holder);
             case CLOSE -> player.closeInventory();
-            case REFRESH -> PlayerHubGui.render(plugin, player, holder);
+            case REFRESH -> {
+                holder.setTrackedBuildings(null);
+                PlayerHubGui.render(plugin, player, holder);
+            }
         }
     }
 

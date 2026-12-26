@@ -1153,6 +1153,124 @@ public final class CivsHook {
 
     public record TownNeed(String town, TownNeedKind kind, int has, int of) { }
 
+    public enum BuildingCategory {
+        ALL("Todas"),
+        PROBLEMS("Com problema"),
+        FARMS("Farms & Minas"),
+        SHOPS("Lojas"),
+        HOUSING("Casas"),
+        SERVICES("Serviços & Defesa");
+
+        private final String label;
+
+        BuildingCategory(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public BuildingCategory next() {
+            BuildingCategory[] vals = values();
+            return vals[(ordinal() + 1) % vals.length];
+        }
+    }
+
+    public record TrackedBuilding(String id, String typeKey, String name, String town, BuildingCategory category,
+                                  Material icon, org.bukkit.Location at, StopReason stopReason, String statusHint) { }
+
+    /** Categorizes a Civs region type using its group tags and key (pure, unit-testable). */
+    public static BuildingCategory categorize(String typeKey, Collection<String> groups) {
+        String key = typeKey == null ? "" : typeKey.toLowerCase(Locale.ROOT);
+        Set<String> g = new HashSet<>();
+        if (groups != null) {
+            for (String s : groups) {
+                if (s != null) {
+                    g.add(s.toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+        if (g.contains("housing") || g.contains("npchousing") || g.contains("allhousing")
+                || key.startsWith("npc_") || key.contains("house") || key.contains("shack")
+                || key.contains("hovel") || key.contains("cottage") || key.contains("mansion")
+                || key.contains("villa") || key.equals("shelter") || key.equals("barracks")) {
+            return BuildingCategory.HOUSING;
+        }
+        if (g.contains("shop") || g.contains("store") || g.contains("market")
+                || key.contains("shop") || key.contains("store") || key.contains("market")
+                || key.contains("bank") || key.contains("auction")) {
+            return BuildingCategory.SHOPS;
+        }
+        if (g.contains("farm") || g.contains("mine") || g.contains("quarry") || g.contains("lumber")
+                || g.contains("woodworks") || g.contains("ranch") || g.contains("fishing")
+                || key.contains("farm") || key.contains("mine") || key.contains("quarry")
+                || key.contains("lumber") || key.contains("ranch") || key.contains("factory")
+                || key.contains("mill") || key.contains("sand_pit") || key.contains("cobble")) {
+            return BuildingCategory.FARMS;
+        }
+        return BuildingCategory.SERVICES;
+    }
+
+    private static String statusHint(StopReason reason) {
+        if (reason == null) {
+            return "Funcionando";
+        }
+        return switch (reason) {
+            case BLOCKS -> "Faltam blocos";
+            case NO_CHEST -> "Baú principal sumiu";
+            case SUPPLIES -> "Faltam insumos";
+            case OUTPUT_FULL -> "Baú de saída cheio";
+            case POWER -> "Sem energia";
+            case UNSEEN -> "Parada na última checagem";
+        };
+    }
+
+    /** All Civs buildings owned or manageable by the player, problems first, then nearest. Loads no chunks. */
+    public List<TrackedBuilding> trackedBuildings(Player player) {
+        if (!ensureCivsReady() || player == null) {
+            return List.of();
+        }
+        org.bukkit.Location origin = player.getLocation();
+        return withCivs(() -> {
+            List<TrackedBuilding> out = new ArrayList<>();
+            for (Region region : RegionManager.getInstance().getAllRegions()) {
+                org.bukkit.Location at = region.getLocation();
+                if (at == null || at.getWorld() == null || !(belongsTo(player, region) || mayChange(player, region))
+                        || !(ItemManager.getInstance().getItemType(region.getType()) instanceof RegionType type)) {
+                    continue;
+                }
+                BuildingNeed need = needOf(player, region, type);
+                StopReason stop = need == null ? null : need.reason();
+                Town town = TownManager.getInstance().getTownAt(at);
+                String townName = town == null ? "" : town.getName();
+                BuildingCategory cat = categorize(region.getType(), type.getGroups());
+                out.add(new TrackedBuilding(region.getId(), region.getType(), region.getDisplayName(player),
+                        townName, cat, type.getShopIcon(player).getMat(), at.clone(), stop, statusHint(stop)));
+            }
+            out.sort((a, b) -> {
+                int ap = a.stopReason() == null ? 2 : (a.stopReason() == StopReason.BLOCKS ? 0 : 1);
+                int bp = b.stopReason() == null ? 2 : (b.stopReason() == StopReason.BLOCKS ? 0 : 1);
+                if (ap != bp) {
+                    return Integer.compare(ap, bp);
+                }
+                boolean aSame = origin.getWorld() != null && origin.getWorld().equals(a.at().getWorld());
+                boolean bSame = origin.getWorld() != null && origin.getWorld().equals(b.at().getWorld());
+                if (aSame != bSame) {
+                    return aSame ? -1 : 1;
+                }
+                if (aSame) {
+                    int dc = Double.compare(a.at().distanceSquared(origin), b.at().distanceSquared(origin));
+                    if (dc != 0) {
+                        return dc;
+                    }
+                }
+                return a.name().compareToIgnoreCase(b.name());
+            });
+            return out;
+        }, List.of());
+    }
+
     /** Buildings of the player, or of the town they own, that stopped or lost blocks. Loads no chunks. */
     public List<BuildingNeed> buildingNeeds(Player player) {
         if (!ensureCivsReady() || player == null) {
