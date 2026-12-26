@@ -660,7 +660,8 @@ final class CivsMover {
             designer.save();
             Set<Pos> beyond = new LinkedHashSet<>(places);
             int bottom = floor(job, old) + move.to.y() - move.from.y();
-            scrap.stream().filter(p -> p.y() >= bottom && (ground == null || !ground.blocks().containsKey(p)))
+            Map<Pos, String> groundBlocks = ground == null ? Map.of() : ground.blocks();
+            scrap.stream().filter(p -> p.y() >= bottom && !groundBlocks.containsKey(p))
                     .forEach(beyond::add); // or it would hang in the rooms, and come along when the building returns
             beyond.removeAll(model.blocks().keySet());
             Location aside = CivsDesigner.outside(job);
@@ -803,11 +804,12 @@ final class CivsMover {
         Map<Pos, BlockState> tiles = new LinkedHashMap<>();
         Map<Pos, BlockData> blocks = new LinkedHashMap<>();
         Map<Location, Location> chests = new HashMap<>();
+        Map<Pos, String> oldBlocks = old.blocks();
         places.forEach((from, to) -> {
             Block block = world.getBlockAt(from.x(), from.y(), from.z());
             BlockData data = block.getBlockData().clone();
             data.rotate(turn.rotation());
-            if (lump(job, block, old.blocks().get(from))) {
+            if (lump(job, block, oldBlocks.get(from))) {
                 return; // a bit of hill or a trunk that got into it stays behind
             }
             blocks.put(to, data);

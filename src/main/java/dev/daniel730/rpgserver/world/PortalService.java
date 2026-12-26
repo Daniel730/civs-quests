@@ -21,8 +21,12 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+
+import dev.daniel730.rpgserver.hook.CivsHook;
+import org.bukkit.scheduler.BukkitTask;
 
 /** Arches that take whoever steps into them somewhere else, such as the ones in the lobby tavern. */
 public final class PortalService implements Listener {
@@ -56,19 +60,25 @@ public final class PortalService implements Listener {
     public record Destination(String id, String name, String targetSpec) {
     }
 
-    private record Arch(String id, String name, Area from, String to) {
+    private record Arch(String id, String name, Area from, String to, boolean auto) {
     }
 
     /** How far from the place itself, and how much higher or lower, one may arrive when it is closed. */
     private static final int LANDING = 8;
     private static final int CLIMB = 14;
+    private static final long SYNC_INITIAL_DELAY_TICKS = 40L;
+    private static final long SYNC_INTERVAL_TICKS = 1200L;
 
     private final RpgServerPlugin plugin;
+    private final LobbyPortalGallery gallery;
     private final Set<UUID> travelling = new HashSet<>();
+    private List<Arch> manualArches = List.of();
     private List<Arch> arches = List.of();
+    private BukkitTask syncTask;
 
     public PortalService(RpgServerPlugin plugin) {
         this.plugin = plugin;
+        this.gallery = new LobbyPortalGallery(plugin);
     }
 
     public void reload() {
@@ -83,11 +93,47 @@ public final class PortalService implements Listener {
                 if (from == null || NewcomerService.parsePoint(to) == null) {
                     plugin.getLogger().warning("portals.arches." + id + " inválido: confira \"from\" e \"to\".");
                 } else {
-                    loaded.add(new Arch(id, list.getString(id + ".name", id), from, to));
+                    loaded.add(new Arch(id, list.getString(id + ".name", id), from, to, false));
                 }
             }
         }
-        arches = List.copyOf(loaded);
+        manualArches = List.copyOf(loaded);
+        gallery.load();
+        rebuildArches();
+    }
+
+    /** Starts periodic town-to-lobby portal synchronization (called after plugin enable and reload). */
+    public void start() {
+        stop();
+        syncTask = plugin.getServer().getScheduler().runTaskTimer(
+                plugin, this::syncTowns, SYNC_INITIAL_DELAY_TICKS, SYNC_INTERVAL_TICKS);
+    }
+
+    public void stop() {
+        if (syncTask != null) {
+            syncTask.cancel();
+            syncTask = null;
+        }
+    }
+
+    public void syncTowns() {
+        Set<String> manualNames = new HashSet<>();
+        for (Arch arch : manualArches) {
+            manualNames.add(arch.name().toLowerCase(Locale.ROOT));
+            manualNames.add(arch.id().toLowerCase(Locale.ROOT));
+        }
+        gallery.sync(manualNames, this::rebuildArches);
+    }
+
+    private void rebuildArches() {
+        List<Arch> combined = new ArrayList<>(manualArches);
+        for (LobbyPortalGallery.Entry entry : gallery.entries()) {
+            Area from = Area.parse(entry.from());
+            if (from != null && NewcomerService.parsePoint(entry.to()) != null) {
+                combined.add(new Arch("auto_" + entry.slot(), entry.town(), from, entry.to(), true));
+            }
+        }
+        arches = List.copyOf(combined);
     }
 
     public List<Destination> destinations() {
@@ -118,7 +164,7 @@ public final class PortalService implements Listener {
     }
 
     private void travel(Player player, Arch arch) {
-        Location target = NewcomerService.parsePoint(arch.to());
+        Location target = resolveTarget(arch);
         if (target == null || player.isInsideVehicle() || !travelling.add(player.getUniqueId())) {
             return;
         }
@@ -126,6 +172,18 @@ public final class PortalService implements Listener {
             Location free = failed == null ? landing(target) : target;
             player.teleportAsync(free).whenComplete((ok, error) -> arrived(player, arch, free, ok, error));
         });
+    }
+
+    private Location resolveTarget(Arch arch) {
+        if (arch.auto() && plugin.getCivsHook() != null && plugin.getCivsHook().isEnabled()) {
+            for (CivsHook.TownSnapshot town : plugin.getCivsHook().listTowns()) {
+                if (town != null && town.name() != null && town.name().equalsIgnoreCase(arch.name())
+                        && town.center() != null && town.center().getWorld() != null) {
+                    return town.center();
+                }
+            }
+        }
+        return NewcomerService.parsePoint(arch.to());
     }
 
     /** The place itself, or the closest open ground when hill or walls have closed it since. */

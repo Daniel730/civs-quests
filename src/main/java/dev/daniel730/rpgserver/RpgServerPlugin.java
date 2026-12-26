@@ -315,6 +315,7 @@ public final class RpgServerPlugin extends JavaPlugin {
         portalService = new PortalService(this);
         getServer().getPluginManager().registerEvents(portalService, this);
         portalService.reload();
+        portalService.start();
         ObraPlacement obraPlacement = new ObraPlacement(this);
         getServer().getPluginManager().registerEvents(obraPlacement, this);
         obraService = new ObraService(this, obraPlacement);
@@ -540,6 +541,7 @@ public final class RpgServerPlugin extends JavaPlugin {
             villageWorkService.start();
             newcomerService.start();
             portalService.reload();
+        portalService.start();
             foodService.start();
             monsterZones.start();
             obraService.start();
