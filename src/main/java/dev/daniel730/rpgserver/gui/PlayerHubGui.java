@@ -2,6 +2,7 @@ package dev.daniel730.rpgserver.gui;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.config.PluginConfig;
+import dev.daniel730.rpgserver.discovery.MinecraftPoiService;
 import dev.daniel730.rpgserver.hook.CivsHook;
 import dev.daniel730.rpgserver.obra.ObraService;
 import dev.daniel730.rpgserver.profile.PlayerProfile;
@@ -103,6 +104,8 @@ public final class PlayerHubGui {
             case PATH_DETAIL -> renderPathDetailView(plugin, player, profileData, holder, messages, config, content);
             case QUEST_TREE -> renderQuestTreeView(plugin, player, profileData, holder, messages, config, content);
             case TELEPORTS -> renderTeleportsView(plugin, player, holder, messages, content);
+            case BUILDINGS -> renderBuildingsView(plugin, player, holder, messages, content);
+            case POIS -> renderPoisView(plugin, player, profileData, holder, messages, content);
             case TAB -> renderActiveTab(plugin, player, profileData, holder, messages, config, content);
         }
 
@@ -380,8 +383,12 @@ public final class PlayerHubGui {
                     "<gray>Compre plantas de construções no Civs.</gray>", "shop?sort=category");
             placeCivsMenuAction(holder, content, 23, Material.BLUE_BED, config.getHubCivsTownInfoTitle(),
                     config.getHubCivsTownInfoLore(), "select-town");
-            placeCivsMenuAction(holder, content, 25, Material.BRICKS, config.getHubCivsRegionsTitle(),
-                    config.getHubCivsRegionsLore(), "region-list");
+            holder.mapAction(25, PlayerHubHolder.HubClick.subview(PlayerHubHolder.HubScreen.BUILDINGS));
+            inventorySet(holder, content, 25, actionItem(Material.BRICKS,
+                    messages.parse("<gold><bold>Construções da Vila</bold></gold>"),
+                    List.of(messages.parse("<gray>Filtre por farms, lojas, casas ou paradas</gray>"),
+                            messages.parse("<gray>e rastreie qualquer uma com partículas.</gray>"),
+                            messages.parse("<yellow>▶ Clique para abrir</yellow>")), true));
 
             // Row 3: Serviços
             holder.mapAction(28, PlayerHubHolder.HubClick.subview(PlayerHubHolder.HubScreen.TELEPORTS));
@@ -652,10 +659,110 @@ public final class PlayerHubGui {
         inventorySet(holder, content, 24, createScheduleStatusItem(plugin, player, profile, messages, config, QuestSchedule.WEEKLY));
 
         // Row 3
+        holder.mapAction(29, PlayerHubHolder.HubClick.subview(PlayerHubHolder.HubScreen.POIS));
+        inventorySet(holder, content, 29, actionItem(Material.SPYGLASS,
+                messages.parse("<aqua><bold>Pontos de Interesse</bold></aqua>"),
+                List.of(messages.parse("<gray>Estruturas reais do Minecraft próximas</gray>"),
+                        messages.parse("<gray>para explorar, descobrir e rastrear.</gray>"),
+                        messages.parse("<yellow>▶ Clique para abrir</yellow>")), true));
         holder.mapAction(31, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.OPEN_JOURNAL));
         inventorySet(holder, content, 31, actionItem(Material.WRITABLE_BOOK,
                 messages.parse(config.getHubRpgJournalTitle()),
                 List.of(messages.parse(config.getHubRpgJournalLore())), true));
+    }
+
+    private static void renderBuildingsView(RpgServerPlugin plugin, Player player, PlayerHubHolder holder,
+                                            MessageUtil messages, List<GuiMotion.SlotItem> content) {
+        if (holder.getTrackedBuildings() == null) {
+            holder.setTrackedBuildings(plugin.getCivsHook() != null && plugin.getCivsHook().isEnabled()
+                    ? plugin.getCivsHook().trackedBuildings(player) : List.of());
+        }
+        CivsHook.BuildingCategory filter = holder.getBuildingCategory();
+        List<CivsHook.TrackedBuilding> filtered = holder.getTrackedBuildings().stream()
+                .filter(b -> switch (filter) {
+                    case ALL -> true;
+                    case PROBLEMS -> b.stopReason() != null;
+                    default -> b.category() == filter;
+                }).toList();
+        int pages = pages(filtered.size());
+        int page = Math.clamp(holder.getBuildingPage(), 0, pages - 1);
+        holder.setBuildingPage(page);
+        if (filtered.isEmpty()) {
+            inventorySet(holder, content, 22, infoItem(Material.GRAY_DYE,
+                    messages.parse("<gray>Nenhuma construção neste filtro</gray>"),
+                    List.of(messages.parse("<dark_gray>Troque o filtro no funil abaixo.</dark_gray>"))));
+        } else {
+            int first = page * TASK_SLOTS.length;
+            Location here = player.getLocation();
+            for (int i = 0; i < TASK_SLOTS.length && first + i < filtered.size(); i++) {
+                CivsHook.TrackedBuilding b = filtered.get(first + i);
+                int slot = TASK_SLOTS[i];
+                boolean problem = b.stopReason() != null;
+                String statusLine = problem ? "<red>▲ " + b.statusHint() + "</red>" : "<green>● Funcionando</green>";
+                String where = (b.town().isEmpty() ? "Selvagem" : b.town()) + " • " + b.category().label();
+                String dist = here.getWorld() != null && here.getWorld().equals(b.at().getWorld())
+                        ? Math.round(here.distance(b.at())) + "m • "
+                        : b.at().getWorld().getName() + " • ";
+                String coords = "<dark_gray>" + dist + b.at().getBlockX() + ", " + b.at().getBlockY() + ", "
+                        + b.at().getBlockZ() + "</dark_gray>";
+                holder.mapAction(slot, PlayerHubHolder.HubClick.command(
+                        WaypointTrackerService.trackCommand(b.name(), b.at())));
+                holder.mapSecondaryAction(slot, PlayerHubHolder.HubClick.civsMenu("region?region=" + b.id()));
+                inventorySet(holder, content, slot, actionItem(taskIcon(b.icon()),
+                        messages.parse((problem ? "<red>" : "<white>") + b.name() + (problem ? "</red>" : "</white>")),
+                        List.of(messages.parse(statusLine),
+                                messages.parse("<gray>" + where + "</gray>"),
+                                messages.parse(coords),
+                                Component.empty(),
+                                messages.parse("<aqua>▶ Clique: rastrear com partículas</aqua>"),
+                                messages.parse("<yellow>▶ Botão direito: abrir no Civs</yellow>")), false));
+            }
+        }
+        if (page > 0) {
+            holder.mapAction(37, PlayerHubHolder.HubClick.buildingPage(page - 1));
+            inventorySet(holder, content, 37,
+                    actionItem(Material.ARROW, messages.parse("<yellow>← Anteriores</yellow>"), false));
+        }
+        holder.mapAction(38, PlayerHubHolder.HubClick.buildingFilter());
+        inventorySet(holder, content, 38, actionItem(Material.HOPPER,
+                messages.parse("<aqua>Mostrando: <white>" + filter.label() + "</white></aqua>"),
+                List.of(messages.parse("<gray>Clique para alternar o filtro.</gray>")), false));
+        inventorySet(holder, content, 40, infoItem(Material.PAPER,
+                messages.parse("<gold>" + filtered.size() + (filtered.size() == 1 ? " construção" : " construções")
+                        + "</gold>"),
+                List.of(messages.parse("<gray>Página " + (page + 1) + " de " + pages + "</gray>"))));
+        holder.mapAction(42, PlayerHubHolder.HubClick.civsMenu("region-list"));
+        inventorySet(holder, content, 42, actionItem(Material.BOOK,
+                messages.parse("<gray>Menu do Civs (Lista bruta)</gray>"),
+                List.of(messages.parse("<dark_gray>Abre a lista original do Civs.</dark_gray>")), false));
+        if (page < pages - 1) {
+            holder.mapAction(43, PlayerHubHolder.HubClick.buildingPage(page + 1));
+            inventorySet(holder, content, 43,
+                    actionItem(Material.ARROW, messages.parse("<yellow>Próximos →</yellow>"), false));
+        }
+    }
+
+    private static void renderPoisView(RpgServerPlugin plugin, Player player, PlayerProfile profile,
+                                       PlayerHubHolder holder, MessageUtil messages,
+                                       List<GuiMotion.SlotItem> content) {
+        inventorySet(holder, content, 4, infoItem(Material.SPYGLASS,
+                messages.parse("<aqua><bold>Pontos de Interesse</bold></aqua>"),
+                List.of(messages.parse("<gray>Clique em uma estrutura para rastrear a mais próxima.</gray>"))));
+        List<MinecraftPoiService.StructurePoi> pois = MinecraftPoiService.catalogFor(player.getWorld().getEnvironment());
+        for (int i = 0; i < pois.size() && i < TASK_SLOTS.length; i++) {
+            MinecraftPoiService.StructurePoi poi = pois.get(i);
+            int slot = TASK_SLOTS[i];
+            boolean found = profile.hasDiscoveredPoi(poi.typeId());
+            holder.mapAction(slot, PlayerHubHolder.HubClick.trackMcPoi(poi.id()));
+            String state = found ? "<green>✔ Descoberto</green>" : "<gray>○ Não descoberto</gray>";
+            long nextReward = Math.round(found ? poi.repeatReward() : poi.firstReward());
+            inventorySet(holder, content, slot, actionItem(poi.icon(),
+                    messages.parse((found ? "<green>" : "<white>") + poi.name() + (found ? "</green>" : "</white>")),
+                    List.of(messages.parse(state),
+                            messages.parse("<gray>Recompensa: <gold>+" + nextReward + " moedas</gold></gray>"),
+                            Component.empty(),
+                            messages.parse("<aqua>▶ Clique: localizar e rastrear</aqua>")), found));
+        }
     }
 
     private static void renderConfigTab(RpgServerPlugin plugin, Player player, PlayerProfile profile,

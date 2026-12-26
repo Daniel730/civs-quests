@@ -1,5 +1,6 @@
 package dev.daniel730.rpgserver.gui;
 
+import dev.daniel730.rpgserver.hook.CivsHook;
 import dev.daniel730.rpgserver.village.VillageTask;
 import org.bukkit.Location;
 import org.bukkit.inventory.Inventory;
@@ -34,9 +35,14 @@ public final class PlayerHubHolder implements InventoryHolder {
     private final Map<Integer, Location> teleportTargets = new HashMap<>();
     private final Set<Integer> exactTargets = new HashSet<>();
     private final Map<Integer, String> trackCommands = new HashMap<>();
+    private final Map<Integer, HubClick> secondaryActions = new HashMap<>();
     /** What was waiting in the player's villages when last looked at, or null. */
     private List<VillageTask> villageTasks;
     private int taskPage;
+    /** Cached Civs buildings for the Buildings screen, or null. */
+    private List<CivsHook.TrackedBuilding> trackedBuildings;
+    private CivsHook.BuildingCategory buildingCategory = CivsHook.BuildingCategory.ALL;
+    private int buildingPage;
 
     public void setInventory(Inventory inventory) {
         this.inventory = inventory;
@@ -96,6 +102,42 @@ public final class PlayerHubHolder implements InventoryHolder {
         teleportTargets.clear();
         exactTargets.clear();
         trackCommands.clear();
+        secondaryActions.clear();
+    }
+
+    /** Action triggered by a right click on this slot. */
+    public void mapSecondaryAction(int slot, HubClick action) {
+        if (action != null) {
+            secondaryActions.put(slot, action);
+        }
+    }
+
+    public HubClick getSecondaryAction(int slot) {
+        return secondaryActions.get(slot);
+    }
+
+    public List<CivsHook.TrackedBuilding> getTrackedBuildings() {
+        return trackedBuildings;
+    }
+
+    public void setTrackedBuildings(List<CivsHook.TrackedBuilding> trackedBuildings) {
+        this.trackedBuildings = trackedBuildings;
+    }
+
+    public CivsHook.BuildingCategory getBuildingCategory() {
+        return buildingCategory;
+    }
+
+    public void setBuildingCategory(CivsHook.BuildingCategory buildingCategory) {
+        this.buildingCategory = buildingCategory == null ? CivsHook.BuildingCategory.ALL : buildingCategory;
+    }
+
+    public int getBuildingPage() {
+        return buildingPage;
+    }
+
+    public void setBuildingPage(int buildingPage) {
+        this.buildingPage = buildingPage;
     }
 
     /** Command that guides the player to the place in the slot, run by a right click. */
@@ -157,7 +199,9 @@ public final class PlayerHubHolder implements InventoryHolder {
         QUEST_TREE,
         SKILL_TREE,
         CODEX,
-        TELEPORTS
+        TELEPORTS,
+        BUILDINGS,
+        POIS
     }
 
     public enum HubTab {
@@ -218,7 +262,10 @@ public final class PlayerHubHolder implements InventoryHolder {
         OPEN_REBIRTH,
         TELEPORT_LOCATION,
         WARP,
-        TASK_PAGE
+        TASK_PAGE,
+        BUILDING_FILTER,
+        BUILDING_PAGE,
+        TRACK_MC_POI
     }
 
     public record HubClick(HubAction action, String payload) {
@@ -272,6 +319,18 @@ public final class PlayerHubHolder implements InventoryHolder {
 
         public static HubClick warp(String warpName) {
             return new HubClick(HubAction.WARP, warpName);
+        }
+
+        public static HubClick buildingFilter() {
+            return new HubClick(HubAction.BUILDING_FILTER, null);
+        }
+
+        public static HubClick buildingPage(int page) {
+            return new HubClick(HubAction.BUILDING_PAGE, String.valueOf(page));
+        }
+
+        public static HubClick trackMcPoi(String poiId) {
+            return new HubClick(HubAction.TRACK_MC_POI, poiId);
         }
     }
 }

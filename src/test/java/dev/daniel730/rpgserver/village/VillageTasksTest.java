@@ -93,6 +93,18 @@ public class VillageTasksTest {
                 plain(task.lines()));
     }
 
+    @Test
+    public void categorizesCivsBuildingsForTrackerFilters() {
+        assertEquals(CivsHook.BuildingCategory.HOUSING, CivsHook.categorize("npc_shack", List.of("npchousing")));
+        assertEquals(CivsHook.BuildingCategory.HOUSING, CivsHook.categorize("barracks", List.of("utility")));
+        assertEquals(CivsHook.BuildingCategory.SHOPS, CivsHook.categorize("jade_shop", List.of("shop")));
+        assertEquals(CivsHook.BuildingCategory.SHOPS, CivsHook.categorize("bank", List.of()));
+        assertEquals(CivsHook.BuildingCategory.FARMS, CivsHook.categorize("wheat_farm", List.of("farm")));
+        assertEquals(CivsHook.BuildingCategory.FARMS, CivsHook.categorize("iron_mine", List.of("mine")));
+        assertEquals(CivsHook.BuildingCategory.SERVICES, CivsHook.categorize("council_room", List.of("utility")));
+        assertEquals(CivsHook.BuildingCategory.SERVICES, CivsHook.categorize("church", List.of("defense")));
+    }
+
     private static List<Component> names(int amount) {
         return IntStream.range(0, amount).mapToObj(i -> (Component) Component.text("item " + i)).toList();
     }
