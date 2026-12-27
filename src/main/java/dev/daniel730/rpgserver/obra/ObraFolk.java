@@ -163,6 +163,14 @@ final class ObraFolk {
     private void openShop(Player player, Person person) {
         List<ConfigurationSection> shop = list("shop");
         Holder holder = open(player, person, 45, Material.BARREL);
+        button(holder, 2, item(Material.CHEST, "§6§lSuprimentos & Relíquias",
+                List.of("§7Itens úteis, poções, flechas e relíquias", "§7liberados pelo progresso da vila.",
+                        "§8Clique para abrir")),
+                shift -> service.armory().openSupplies(player, person.town()));
+        button(holder, 6, item(Material.WRITABLE_BOOK, "§e§lContratos & Caravana",
+                List.of("§7Encomendas semanais e exportação", "§7com bônus entre vilas.",
+                        "§8Clique para abrir")),
+                shift -> service.contracts().openMenu(player, person.town()));
         int built = service.finishedCount(person.town());
         int slot = 9;
         for (ConfigurationSection s : shop) {
@@ -261,6 +269,10 @@ final class ObraFolk {
                 openOrders(player, person);
             });
         }
+        button(holder, 22, item(Material.CHEST_MINECART, "§6§lContratos & Caravana",
+                List.of("§7Entregas semanais em lote direto dos", "§7seus baús e caravana entre vilas.",
+                        "§8Clique para abrir")),
+                shift -> service.contracts().openMenu(player, person.town()));
         show(player, holder);
     }
 
@@ -583,6 +595,13 @@ final class ObraFolk {
                 openSmith(player, person);
             });
         }
+        button(holder, 46, item(Material.SMITHING_TABLE, "§6§lMelhorar Equipamento (Forja)",
+                List.of("§7Encante e compre kits temperados", "§7com moedas e materiais da vila.",
+                        "§8Clique para abrir")),
+                shift -> service.armory().openForge(player, person.town()));
+        button(holder, 52, item(Material.BUNDLE, "§e§lSuprimentos da Vila",
+                List.of("§7Itens práticos e utilitários diários.", "§8Clique para abrir")),
+                shift -> service.armory().openSupplies(player, person.town()));
         show(player, holder);
     }
 
@@ -723,6 +742,11 @@ final class ObraFolk {
                             "§7Paga §e" + h.getInt("coins") + " moedas", done ? "§7Amanhã tem outra lista."
                                     : "§7Conta a partir de agora, em qualquer lugar.")));
         }
+        button(holder, 22, item(Material.SHIELD, "§c§lCerco da Muralha",
+                List.of("§7Defenda " + person.town() + " contra 3 ondas",
+                        "§7para ganhar moedas, XP e itens raros.",
+                        "§8Clique para abrir")),
+                shift -> service.siege().openMenu(player, person.town()));
         show(player, holder);
     }
 

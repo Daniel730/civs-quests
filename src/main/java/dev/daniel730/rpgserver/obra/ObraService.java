@@ -88,6 +88,9 @@ public final class ObraService {
     private final ObraDragon dragon;
     private final ObraCinematic cinematic;
     private final ObraBrush brush;
+    private final TownContracts contracts;
+    private final NpcArmory armory;
+    private final ObraSiege siege;
     private final ObraTerrainHistory terrainHistory;
     private final ObraSynergy synergy = new ObraSynergy();
     /** Makes the little buildings. */
@@ -121,6 +124,9 @@ public final class ObraService {
         this.dragon = new ObraDragon(plugin, this);
         this.cinematic = new ObraCinematic(plugin, placement);
         this.brush = new ObraBrush(plugin, this);
+        this.contracts = new TownContracts(plugin, this);
+        this.armory = new NpcArmory(plugin, this);
+        this.siege = new ObraSiege(plugin, this);
         this.terrainHistory = new ObraTerrainHistory(new File(plugin.getDataFolder(), "obras-terrain"),
                 plugin.getLogger());
     }
@@ -143,7 +149,7 @@ public final class ObraService {
 
     /** Everything that listens to the game on behalf of the finished buildings. */
     public List<Listener> listeners() {
-        return List.of(arena, watch, dragon, cinematic, brush, friends);
+        return List.of(arena, watch, dragon, cinematic, brush, friends, siege);
     }
 
     public void start() {
@@ -173,6 +179,8 @@ public final class ObraService {
         watch.start();
         friends.start();
         brush.start();
+        contracts.start();
+        siege.start();
         for (Work work : state.all()) {
             ObraDefinition obra = obra(work.id);
             if (work.building && obra != null) {
@@ -184,6 +192,8 @@ public final class ObraService {
     }
 
     public void stop() {
+        siege.stop();
+        contracts.stop();
         brush.stop();
         cinematic.stop();
         friends.stop();
@@ -328,6 +338,18 @@ public final class ObraService {
         return dragon;
     }
 
+    TownContracts contracts() {
+        return contracts;
+    }
+
+    NpcArmory armory() {
+        return armory;
+    }
+
+    ObraSiege siege() {
+        return siege;
+    }
+
     ObraBuilder builder() {
         return builder;
     }
@@ -380,6 +402,19 @@ public final class ObraService {
         }
         return towns().stream().filter(t -> t.members().contains(player.getUniqueId())).map(TownSnapshot::name)
                 .findFirst().orElse(capital());
+    }
+
+    /** Town that the player belongs to (prefers the one they stand in), or null when they have none. */
+    String memberTownFor(Player player) {
+        String here = player.getWorld().equals(world()) ? plugin.getCivsHook().townNameAt(player.getLocation()) : null;
+        if (here != null) {
+            TownSnapshot standing = town(here);
+            if (standing != null && standing.members().contains(player.getUniqueId())) {
+                return standing.name();
+            }
+        }
+        return towns().stream().filter(t -> t.members().contains(player.getUniqueId())).map(TownSnapshot::name)
+                .findFirst().orElse(null);
     }
 
     /** Only the owner, operators too: /obra opens the town where they stand. They have /obra admin for the rest. */

@@ -128,7 +128,7 @@ public final class ObraListener implements Listener, TabExecutor {
     public void onKill(EntityDeathEvent event) {
         Player killer = event.getEntity().getKiller();
         if (service.enabled() && killer != null && event.getEntity() instanceof Enemy
-                && !service.arena().owns(event.getEntity())) {
+                && !service.arena().owns(event.getEntity()) && !service.siege().owns(event.getEntity())) {
             service.countHunt(killer, service.huntWorth(event.getEntity()));
             service.folk().hunted(killer, event.getEntityType());
         }
@@ -379,6 +379,29 @@ public final class ObraListener implements Listener, TabExecutor {
                 menu.tidy(player, town, args.length > 1 ? args[1] : "");
             } else if (args.length > 0 && args[0].equalsIgnoreCase("pequenas") && designer.enabled()) {
                 menu.openSmall(player, town);
+            } else if (args.length > 0 && args[0].equalsIgnoreCase("contratos")) {
+                String ownTown = service.memberTownFor(player);
+                if (ownTown == null) {
+                    player.sendMessage("§eEntre ou crie uma vila primeiro para ver contratos.");
+                } else {
+                    service.contracts().openMenu(player, ownTown);
+                }
+            } else if (args.length > 0 && args[0].equalsIgnoreCase("forja")) {
+                String ownTown = service.memberTownFor(player);
+                if (ownTown == null) {
+                    player.sendMessage("§eEntre ou crie uma vila primeiro para usar a forja.");
+                } else {
+                    service.armory().openForge(player, ownTown);
+                }
+            } else if (args.length > 0 && args[0].equalsIgnoreCase("suprimentos")) {
+                String ownTown = service.memberTownFor(player);
+                if (ownTown == null) {
+                    player.sendMessage("§eEntre ou crie uma vila primeiro para ver suprimentos.");
+                } else {
+                    service.armory().openSupplies(player, ownTown);
+                }
+            } else if (args.length > 0 && args[0].equalsIgnoreCase("cerco")) {
+                cerco(player, service.memberTownFor(player), args);
             } else {
                 menu.openList(player, town);
             }
@@ -412,6 +435,19 @@ public final class ObraListener implements Listener, TabExecutor {
             }
         }
         return true;
+    }
+
+    private void cerco(Player player, String town, String[] args) {
+        if (town == null || town.isBlank()) {
+            player.sendMessage("§eEntre ou crie uma vila primeiro para defender um cerco.");
+            return;
+        }
+        String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        switch (sub) {
+            case "iniciar" -> service.siege().startSiege(player, town);
+            case "status" -> service.siege().sendStatus(player, town);
+            default -> service.siege().openMenu(player, town);
+        }
     }
 
     private void pincel(Player player, String[] args) {
@@ -538,11 +574,16 @@ public final class ObraListener implements Listener, TabExecutor {
                     .stream().filter(n -> n.startsWith(typed)).map(n -> n.substring(done)).toList();
         }
         List<String> options = switch (args.length) {
-            case 1 -> Stream.of("mestre", "caminhos", "pincel", "cancelar", "spec", "pos", "pular", "cinematica", "pequenas", "modelos", "reorganizar", "caixa", "desmontar", "admin")
-                    .filter(o -> o.equals("mestre") || o.equals("caminhos") || o.equals("pincel") || o.equals("cancelar")
+            case 1 -> Stream.of("mestre", "caminhos", "pincel", "contratos", "forja", "suprimentos", "cerco",
+                            "cancelar", "spec", "pos", "pular", "cinematica", "pequenas", "modelos", "reorganizar",
+                            "caixa", "desmontar", "admin")
+                    .filter(o -> o.equals("mestre") || o.equals("caminhos") || o.equals("pincel")
+                            || o.equals("contratos") || o.equals("forja") || o.equals("suprimentos")
+                            || o.equals("cerco") || o.equals("cancelar")
                             || o.equals("spec") || o.equals("pos") || o.equals("pular") || o.equals("cinematica")
                             || (o.equals("admin") ? admin : designer.enabled())).toList();
             case 2 -> args[0].equalsIgnoreCase("caminhos") ? List.of("conectar", "desfazer", "auto")
+                    : args[0].equalsIgnoreCase("cerco") ? List.of("iniciar", "status")
                     : args[0].equalsIgnoreCase("pincel") ? List.of("modo", "raio", "desfazer", "cancelar")
                     : args[0].equalsIgnoreCase("reorganizar") ? List.of("plano", "caminhos", "lotes", "esconder", "desfazer")
                     : args[0].equalsIgnoreCase("pos") ? List.of("confirmar", "girar", "planta", "sugestao")
