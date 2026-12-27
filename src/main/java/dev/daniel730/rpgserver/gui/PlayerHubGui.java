@@ -11,6 +11,7 @@ import dev.daniel730.rpgserver.progression.SkillTreeManager;
 import dev.daniel730.rpgserver.quest.Quest;
 import dev.daniel730.rpgserver.quest.QuestManager;
 import dev.daniel730.rpgserver.quest.QuestSchedule;
+import dev.daniel730.rpgserver.storage.VillageWorkService;
 import dev.daniel730.rpgserver.util.ArchetypeUtil;
 import dev.daniel730.rpgserver.util.MessageUtil;
 import dev.daniel730.rpgserver.tracker.WaypointTrackerService;
@@ -106,6 +107,7 @@ public final class PlayerHubGui {
             case TELEPORTS -> renderTeleportsView(plugin, player, holder, messages, content);
             case BUILDINGS -> renderBuildingsView(plugin, player, holder, messages, content);
             case POIS -> renderPoisView(plugin, player, profileData, holder, messages, content);
+            case TOWN_ECONOMY -> renderTownEconomyView(plugin, player, holder, messages, content);
             case TAB -> renderActiveTab(plugin, player, profileData, holder, messages, config, content);
         }
 
@@ -406,6 +408,10 @@ public final class PlayerHubGui {
                     List.of(messages.parse("<gray>Integração Civs desligada ou plugin ausente.</gray>"))));
         }
 
+        // Slot 33 (slot 44 is part of the right border glass pane)
+        holder.mapAction(33, PlayerHubHolder.HubClick.subview(PlayerHubHolder.HubScreen.TOWN_ECONOMY));
+        inventorySet(holder, content, 33, createTownProfitShortcut(plugin, player, messages));
+
         int crateCount = plugin.getCivsDesigner() != null ? plugin.getCivsDesigner().crate(player) : 0;
         placeCommandAction(holder, content, 34, Material.CHEST,
                 "<gold><bold>Caixa do Mestre</bold></gold>",
@@ -617,6 +623,183 @@ public final class PlayerHubGui {
         }
         String spaced = warp.replace('_', ' ').replace('-', ' ').trim();
         return Character.toUpperCase(spaced.charAt(0)) + spaced.substring(1);
+    }
+
+    private static ItemStack createTownProfitShortcut(RpgServerPlugin plugin, Player player, MessageUtil messages) {
+        List<Component> lore = new ArrayList<>();
+        String townName = resolvePlayerTown(plugin, player);
+        VillageWorkService.TownReport rep = townName != null && plugin.getVillageWorkService() != null
+                ? plugin.getVillageWorkService().report(townName)
+                : null;
+        if (rep != null) {
+            lore.add(messages.parse("<gray>Vila:</gray> <white>" + rep.town() + "</white>"));
+            lore.add(messages.parse("<gray>Hoje:</gray> <gold>" + formatCoins(rep.coinsToday())
+                    + "</gold><dark_gray>/" + formatCoins(rep.coinsCapToday()) + " moedas</dark_gray>"));
+            lore.add(messages.parse("<gray>Dividendos:</gray> "
+                    + (rep.pendingDividend() >= 1.0
+                    ? "<green>" + formatCoins(rep.pendingDividend()) + " moedas</green>"
+                    : "<gray>" + formatCoins(rep.pendingDividend()) + " moedas</gray>")));
+        } else {
+            lore.add(messages.parse("<gray>Produção diária, bônus de obras</gray>"));
+            lore.add(messages.parse("<gray>e dividendos dos moradores.</gray>"));
+        }
+        lore.add(Component.empty());
+        lore.add(messages.parse("<yellow>▶ Ver produção e resgatar</yellow>"));
+        return actionItem(Material.GOLD_BLOCK, messages.parse("<gold><bold>Lucro da Vila</bold></gold>"), lore, true);
+    }
+
+    private static void renderTownEconomyView(RpgServerPlugin plugin, Player player, PlayerHubHolder holder,
+                                              MessageUtil messages, List<GuiMotion.SlotItem> content) {
+        String townName = resolvePlayerTown(plugin, player);
+        if (townName == null) {
+            inventorySet(holder, content, 22, infoItem(Material.BARRIER,
+                    messages.parse("<red><bold>Você não está em uma vila</bold></red>"),
+                    List.of(messages.parse("<gray>Entre ou participe de uma vila no Civs</gray>"),
+                            messages.parse("<gray>para ver a produção e resgatar dividendos.</gray>"))));
+            return;
+        }
+        VillageWorkService workService = plugin.getVillageWorkService();
+        if (workService == null) {
+            inventorySet(holder, content, 22, infoItem(Material.BARRIER,
+                    messages.parse("<red><bold>Economia da vila indisponível</bold></red>"),
+                    List.of(messages.parse("<gray>O serviço de trabalho dos moradores está desligado.</gray>"))));
+            return;
+        }
+        VillageWorkService.TownReport rep = workService.report(townName);
+        if (rep == null) {
+            inventorySet(holder, content, 22, infoItem(Material.BARRIER,
+                    messages.parse("<red><bold>Sem dados para " + townName + "</bold></red>"),
+                    List.of(messages.parse("<gray>Não foi possível carregar o relatório desta vila.</gray>"))));
+            return;
+        }
+
+        ObraService.TownBonuses bonuses = plugin.getObraService() != null
+                ? plugin.getObraService().townBonuses(townName)
+                : null;
+
+        // Slot 4: Título da vila + nível do trabalho
+        List<Component> headerLore = new ArrayList<>();
+        headerLore.add(messages.parse("<gray>Nível " + rep.level() + " — </gray><yellow>" + rep.levelName() + "</yellow>"));
+        headerLore.add(messages.parse("<gray>Moradores:</gray> <white>" + rep.workers() + "/" + rep.residents() + " trabalhando</white>"));
+        headerLore.add(messages.parse("<gray>Viagens feitas:</gray> <white>" + rep.trips() + "</white>"));
+        if (!rep.hasWarehouse()) {
+            headerLore.add(messages.parse("<red>▲ Sem armazém na vila</red>"));
+        }
+        inventorySet(holder, content, 4, infoItem(Material.GOLD_BLOCK,
+                messages.parse("<gold><bold>" + rep.town() + "</bold></gold>"), headerLore));
+
+        // Slot 19: Produção Hoje
+        inventorySet(holder, content, 19, infoItem(Material.WHEAT,
+                messages.parse("<yellow><bold>Produção Hoje</bold></yellow>"),
+                List.of(
+                        messages.parse("<gray>Colhidos:</gray> <white>" + rep.harvestedToday() + "</white>"),
+                        messages.parse("<gray>Levados às construções:</gray> <white>" + rep.suppliedToday() + "</white>"),
+                        messages.parse("<gray>Vendas:</gray> <gold>" + formatCoins(rep.salesToday()) + " moedas</gold>"),
+                        messages.parse("<gray>Teto diário:</gray> <gold>" + formatCoins(rep.coinsToday())
+                                + "</gold><dark_gray>/" + formatCoins(rep.coinsCapToday()) + " moedas</dark_gray>"),
+                        messages.parse("<gray>Status:</gray> " + (rep.residents() == 0
+                                ? "<yellow>Sem moradores</yellow>"
+                                : rep.idle() ? "<red>Ocioso</red>" : "<green>Ativo</green>"))
+                )));
+
+        // Slot 21: Bônus das Obras Grandes
+        double incomeMult = bonuses != null ? bonuses.incomeMultiplier() : rep.incomeMultiplier();
+        double saleMult = bonuses != null ? bonuses.saleMultiplier() : rep.saleMultiplier();
+        long incomeBonusPct = Math.round((incomeMult - 1.0) * 100.0);
+        long saleBonusPct = Math.round((saleMult - 1.0) * 100.0);
+        List<Component> bonusLore = new ArrayList<>();
+        bonusLore.add(messages.parse("<gray>Produção:</gray> <green>+" + incomeBonusPct + "%</green>"));
+        bonusLore.add(messages.parse("<gray>Venda:</gray> <green>+" + saleBonusPct + "%</green>"));
+        if (bonuses != null) {
+            bonusLore.add(messages.parse("<gray>Obras concluídas:</gray> <white>" + bonuses.completedWorks()
+                    + " (níveis: " + bonuses.totalLevels() + ")</white>"));
+            bonusLore.add(Component.empty());
+            bonusLore.add(messages.parse(bonusCheck(bonuses.hasCastle(), "Castelo")));
+            bonusLore.add(messages.parse(bonusCheck(bonuses.hasMarket(), "Mercado")));
+            bonusLore.add(messages.parse(bonusCheck(bonuses.hasKitchen(), "Cozinha")));
+            bonusLore.add(messages.parse(bonusCheck(bonuses.hasDojo(), "Dojo")));
+            bonusLore.add(messages.parse(bonusCheck(bonuses.hasWall(), "Muralha")));
+        }
+        inventorySet(holder, content, 21, infoItem(Material.BEACON,
+                messages.parse("<aqua><bold>Bônus das Obras Grandes</bold></aqua>"), bonusLore));
+
+        // Slot 23: Botão Resgatar Dividendos
+        boolean isOwner = plugin.getCivsHook().isTownOwner(player, townName) || player.hasPermission("rpg.admin");
+        boolean hasDividend = rep.pendingDividend() >= 0.01;
+        boolean canClaim = isOwner && hasDividend;
+        if (isOwner) {
+            holder.mapAction(23, PlayerHubHolder.HubClick.claimTownDividend(townName));
+        }
+        inventorySet(holder, content, 23, actionItem(
+                canClaim ? Material.LIME_CONCRETE : Material.LIGHT_GRAY_CONCRETE,
+                messages.parse((canClaim ? "<green>" : "<gray>") + "<bold>Resgatar Dividendos</bold>"
+                        + (canClaim ? "</green>" : "</gray>")),
+                List.of(
+                        messages.parse("<gray>Disponível:</gray> " + (hasDividend ? "<gold>" : "<white>")
+                                + formatCoins(rep.pendingDividend()) + " moedas" + (hasDividend ? "</gold>" : "</white>")),
+                        Component.empty(),
+                        messages.parse(!isOwner
+                                ? "<dark_gray>Apenas o dono da vila pode resgatar</dark_gray>"
+                                : canClaim
+                                ? "<yellow>▶ Clique para resgatar</yellow>"
+                                : "<dark_gray>Sem dividendos disponíveis no momento</dark_gray>")
+                ), canClaim));
+
+        // Slot 25: Botão Ligar/Desligar Trabalho
+        if (isOwner) {
+            holder.mapAction(25, PlayerHubHolder.HubClick.toggleTownWork(townName));
+        }
+        inventorySet(holder, content, 25, actionItem(
+                rep.on() ? Material.REDSTONE_TORCH : Material.LEVER,
+                messages.parse("<gold><bold>Trabalho dos Moradores</bold></gold>"),
+                List.of(
+                        messages.parse("<gray>Estado:</gray> " + (rep.on() ? "<green>Ligado</green>" : "<red>Desligado</red>")),
+                        messages.parse("<gray>Colhem, abastecem e vendem</gray>"),
+                        messages.parse("<gray>o excedente automaticamente.</gray>"),
+                        Component.empty(),
+                        messages.parse(isOwner
+                                ? "<yellow>▶ Clique para " + (rep.on() ? "desligar" : "ligar") + "</yellow>"
+                                : "<dark_gray>Apenas o dono pode ligar ou desligar</dark_gray>")
+                ), rep.on()));
+
+        // Slot 31: Botão Ver Construções
+        holder.mapAction(31, PlayerHubHolder.HubClick.subview(PlayerHubHolder.HubScreen.BUILDINGS));
+        inventorySet(holder, content, 31, actionItem(Material.BRICKS,
+                messages.parse("<gold><bold>Ver Construções</bold></gold>"),
+                List.of(
+                        messages.parse("<gray>Confira farms paradas e rastreie</gray>"),
+                        messages.parse("<gray>qualquer construção com partículas.</gray>"),
+                        Component.empty(),
+                        messages.parse("<yellow>▶ Abrir Construções</yellow>")
+                ), true));
+    }
+
+    private static String resolvePlayerTown(RpgServerPlugin plugin, Player player) {
+        CivsHook civs = plugin.getCivsHook();
+        if (civs == null || !civs.isEnabled()) {
+            return null;
+        }
+        String here = civs.townNameAt(player.getLocation());
+        if (here != null && !here.isBlank()
+                && (civs.isTownMember(player, here) || civs.isTownOwner(player, here))) {
+            return here;
+        }
+        for (CivsHook.TownSnapshot town : civs.listTowns()) {
+            if (town.members().contains(player.getUniqueId())) {
+                return town.name();
+            }
+        }
+        return (here != null && !here.isBlank()) ? here : null;
+    }
+
+    private static String bonusCheck(boolean active, String name) {
+        return active ? "<green>✔ " + name + "</green>" : "<gray>✘ " + name + "</gray>";
+    }
+
+    private static String formatCoins(double amount) {
+        return Math.abs(amount - Math.rint(amount)) < 0.005
+                ? String.format(Locale.US, "%.0f", amount)
+                : String.format(Locale.US, "%.2f", amount);
     }
 
     private static void placeCommandAction(PlayerHubHolder holder, List<GuiMotion.SlotItem> content,

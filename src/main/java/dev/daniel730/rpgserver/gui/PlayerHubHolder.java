@@ -201,7 +201,8 @@ public final class PlayerHubHolder implements InventoryHolder {
         CODEX,
         TELEPORTS,
         BUILDINGS,
-        POIS
+        POIS,
+        TOWN_ECONOMY
     }
 
     public enum HubTab {
@@ -265,7 +266,9 @@ public final class PlayerHubHolder implements InventoryHolder {
         TASK_PAGE,
         BUILDING_FILTER,
         BUILDING_PAGE,
-        TRACK_MC_POI
+        TRACK_MC_POI,
+        TOGGLE_TOWN_WORK,
+        CLAIM_TOWN_DIVIDEND
     }
 
     public record HubClick(HubAction action, String payload) {
@@ -331,6 +334,14 @@ public final class PlayerHubHolder implements InventoryHolder {
 
         public static HubClick trackMcPoi(String poiId) {
             return new HubClick(HubAction.TRACK_MC_POI, poiId);
+        }
+
+        public static HubClick toggleTownWork(String town) {
+            return new HubClick(HubAction.TOGGLE_TOWN_WORK, town);
+        }
+
+        public static HubClick claimTownDividend(String town) {
+            return new HubClick(HubAction.CLAIM_TOWN_DIVIDEND, town);
         }
     }
 }

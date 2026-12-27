@@ -76,6 +76,7 @@ import dev.daniel730.rpgserver.util.MessageUtil;
 import dev.daniel730.rpgserver.weapon.WeaponSheathService;
 import dev.daniel730.rpgserver.world.AbandonmentService;
 import dev.daniel730.rpgserver.world.NewcomerService;
+import dev.daniel730.rpgserver.world.TownLoginSummaryListener;
 import dev.daniel730.rpgserver.world.PortalService;
 import dev.daniel730.rpgserver.world.PvpToggleService;
 import dev.daniel730.rpgserver.world.SeasonService;
@@ -315,6 +316,7 @@ public final class RpgServerPlugin extends JavaPlugin {
         villageStorageService.recover();
         villageStorageService.start();
         villageWorkService.start();
+        getServer().getPluginManager().registerEvents(new TownLoginSummaryListener(this), this);
         newcomerService = new NewcomerService(this);
         getServer().getPluginManager().registerEvents(newcomerService, this);
         newcomerService.start();
@@ -704,6 +706,10 @@ public final class RpgServerPlugin extends JavaPlugin {
 
     public QuestManager getQuestManager() {
         return questManager;
+    }
+
+    public VillageWorkService getVillageWorkService() {
+        return villageWorkService;
     }
 
     /** Null while the plugin is starting. */
