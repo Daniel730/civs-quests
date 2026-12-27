@@ -762,6 +762,17 @@ public final class PlayerHubGui {
                                 : "<dark_gray>Apenas o dono pode ligar ou desligar</dark_gray>")
                 ), rep.on()));
 
+        // Slot 29: Botão Contratos & Caravana
+        holder.mapAction(29, PlayerHubHolder.HubClick.command("obra contratos"));
+        inventorySet(holder, content, 29, actionItem(Material.WRITABLE_BOOK,
+                messages.parse("<yellow><bold>Contratos & Caravana</bold></yellow>"),
+                List.of(
+                        messages.parse("<gray>Entregas semanais em lote direto dos</gray>"),
+                        messages.parse("<gray>seus baús e caravana entre vilas.</gray>"),
+                        Component.empty(),
+                        messages.parse("<yellow>▶ Abrir /obra contratos</yellow>")
+                ), true));
+
         // Slot 31: Botão Ver Construções
         holder.mapAction(31, PlayerHubHolder.HubClick.subview(PlayerHubHolder.HubScreen.BUILDINGS));
         inventorySet(holder, content, 31, actionItem(Material.BRICKS,
@@ -771,6 +782,17 @@ public final class PlayerHubGui {
                         messages.parse("<gray>qualquer construção com partículas.</gray>"),
                         Component.empty(),
                         messages.parse("<yellow>▶ Abrir Construções</yellow>")
+                ), true));
+
+        // Slot 33: Botão Cerco da Muralha
+        holder.mapAction(33, PlayerHubHolder.HubClick.command("obra cerco"));
+        inventorySet(holder, content, 33, actionItem(Material.SHIELD,
+                messages.parse("<red><bold>Cerco da Muralha</bold></red>"),
+                List.of(
+                        messages.parse("<gray>Defenda a vila contra 3 ondas</gray>"),
+                        messages.parse("<gray>e ganhe moedas, XP e itens raros.</gray>"),
+                        Component.empty(),
+                        messages.parse("<yellow>▶ Abrir /obra cerco</yellow>")
                 ), true));
     }
 
