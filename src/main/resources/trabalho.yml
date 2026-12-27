@@ -20,10 +20,10 @@ dividend-share: 0.30
 # A vila sobe de nível com as viagens feitas. Cada nível emprega mais gente (nunca mais do que os moradores que há).
 levels:
   - {trips: 0, workers: 3, name: "Primeiros ajudantes", gives: "colhem e levam ferramentas e material às farms"}
-  - {trips: 120, workers: 4, name: "Feira", gives: "vendem o que sobra da colheita"}
-  - {trips: 400, workers: 6, name: "Oficina", gives: "fazem as ferramentas e o pão que faltam"}
-  - {trips: 1000, workers: 8, name: "Mutirão", gives: "mais moradores trabalhando"}
-  - {trips: 2200, workers: 10, name: "Vila que anda sozinha", gives: "equipe completa de moradores"}
+  - {trips: 30, workers: 4, name: "Feira", gives: "vendem o que sobra da colheita"}
+  - {trips: 150, workers: 6, name: "Oficina", gives: "fazem as ferramentas e o pão que faltam"}
+  - {trips: 500, workers: 8, name: "Mutirão", gives: "mais moradores trabalhando"}
+  - {trips: 1200, workers: 10, name: "Vila que anda sozinha", gives: "equipe completa de moradores"}
 
 # Moedas por 64 do que sobra. Rebalanceado (~3x) para vilas grandes gerarem renda relevante.
 prices:

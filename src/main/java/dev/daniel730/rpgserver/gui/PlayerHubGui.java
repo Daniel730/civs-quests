@@ -49,7 +49,7 @@ public final class PlayerHubGui {
     static final int[] INICIO_SLOTS = {13, 19, 21, 23, 25, 29, 31, 33};
     static final int[] CIVS_SLOTS = {10, 12, 14, 16, 19, 21, 23, 25, 28, 30, 32, 34, 38, 40, 42};
     static final int[] RPG_SLOTS = {11, 13, 15, 20, 22, 24, 31};
-    static final int[] CONFIG_SLOTS = {11, 13, 15, 20, 22, 24, 31};
+    static final int[] CONFIG_SLOTS = {11, 13, 15, 20, 22, 24, 29, 31, 33};
     static final int[] TASK_SLOTS = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25,
             28, 29, 30, 31, 32, 33, 34};
     static final int[] TASK_NAV_SLOTS = {37, 40, 43};
@@ -993,6 +993,15 @@ public final class PlayerHubGui {
                 "<gray>Liga novas construções às estradas.</gray>", autoPath));
 
         // Row 3
+        holder.mapAction(29, PlayerHubHolder.HubClick.command("veinminer toggle"));
+        inventorySet(holder, content, 29, actionItem(Material.DIAMOND_PICKAXE,
+                messages.parse("<yellow><bold>VeinMiner: Tudo</bold></yellow>"),
+                List.of(messages.parse("<gray>Liga/desliga quebrar blocos em cadeia</gray>"),
+                        messages.parse("<gray>para todas as ferramentas.</gray>"),
+                        messages.parse("<dark_gray>Comando: /veinminer toggle</dark_gray>"),
+                        Component.empty(),
+                        messages.parse("<yellow>▶ Clique para alternar</yellow>")), false));
+
         if (plugin.getPluginConfig().isRebirthEnabled()
                 && plugin.getRebirthService().canRebirth(profile)) {
             holder.mapAction(31, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.OPEN_REBIRTH));
@@ -1005,6 +1014,15 @@ public final class PlayerHubGui {
                     messages.parse(config.getHubConfigHintTitle()),
                     List.of(messages.parse(config.getHubConfigHintLore()))));
         }
+
+        holder.mapAction(33, PlayerHubHolder.HubClick.command("veinminer toggle Axe"));
+        inventorySet(holder, content, 33, actionItem(Material.IRON_AXE,
+                messages.parse("<gold><bold>VeinMiner: Machado</bold></gold>"),
+                List.of(messages.parse("<gray>Liga/desliga só para troncos/madeira.</gray>"),
+                        messages.parse("<gray>Ótimo para construir farms com logs!</gray>"),
+                        messages.parse("<dark_gray>Comando: /veinminer toggle Axe</dark_gray>"),
+                        Component.empty(),
+                        messages.parse("<yellow>▶ Clique para alternar</yellow>")), false));
     }
 
     private static void renderQuestsTab(RpgServerPlugin plugin, Player player, PlayerProfile profile,
