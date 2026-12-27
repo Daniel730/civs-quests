@@ -814,7 +814,8 @@ public final class WorldEventService implements Listener {
         if (type == Type.HORDE && remaining.isEmpty()) {
             String town = active().getString(id + ".town");
             payContributors(id, Type.HORDE, town, false);
-            double bank = typeCfg(Type.HORDE).getDouble("reward.town-bank", 0);
+            ConfigurationSection hordeReward = WorldRewards.section(plugin.getConfig(), "world-life.events.horde.reward");
+            double bank = hordeReward != null ? hordeReward.getDouble("town-bank", 0) : 0;
             CivsHook civs = plugin.getCivsHook();
             if (bank > 0 && civs != null && civs.depositTownBank(town, bank)) {
                 tellTown(town, "§6+" + (long) bank + " no banco da vila.");
@@ -846,7 +847,8 @@ public final class WorldEventService implements Listener {
             String playerTown = type == Type.HORDE ? null : firstTownOf(uuid);
             Player p = Bukkit.getPlayer(uuid);
             if (p != null) {
-                rewards.grant(p, typeCfg(type).getConfigurationSection("reward"), share, playerTown);
+                rewards.grant(p, WorldRewards.section(plugin.getConfig(), "world-life.events." + key(type) + ".reward"),
+                        share, playerTown);
                 plugin.getFoodService().grantEventDrops(p, key(type));
                 plugin.getQuestManager().handleWorldEvent(p, key(type));
             } else {
@@ -882,7 +884,8 @@ public final class WorldEventService implements Listener {
         for (String id : activeIds(Type.METEOR)) {
             if (here.equals(active().getString(id + ".loc"))) {
                 Player p = event.getPlayer();
-                rewards.grant(p, typeCfg(Type.METEOR).getConfigurationSection("reward"), 1.0, firstTownOf(p.getUniqueId()));
+                rewards.grant(p, WorldRewards.section(plugin.getConfig(), "world-life.events.meteor.reward"),
+                        1.0, firstTownOf(p.getUniqueId()));
                 broadcast("§6☄ " + p.getName() + " extraiu o núcleo do meteoro!");
                 plugin.getQuestManager().handleWorldEvent(p, key(Type.METEOR));
                 close(id);
@@ -907,7 +910,8 @@ public final class WorldEventService implements Listener {
     }
 
     private void foundTreasure(String id, Player p) {
-        rewards.grant(p, typeCfg(Type.TREASURE).getConfigurationSection("reward"), 1.0, firstTownOf(p.getUniqueId()));
+        rewards.grant(p, WorldRewards.section(plugin.getConfig(), "world-life.events.treasure.reward"),
+                1.0, firstTownOf(p.getUniqueId()));
         broadcast("§e✦ " + p.getName() + " encontrou o baú do tesouro!");
         plugin.getQuestManager().handleWorldEvent(p, key(Type.TREASURE));
         close(id);
@@ -979,7 +983,7 @@ public final class WorldEventService implements Listener {
                     String[] parts = raw.split("\\|", -1);
                     Type t = parseType(parts[0]);
                     if (t != null) {
-                        rewards.grant(p, typeCfg(t).getConfigurationSection("reward"),
+                        rewards.grant(p, WorldRewards.section(plugin.getConfig(), "world-life.events." + key(t) + ".reward"),
                                 Double.parseDouble(parts[1]), parts[2].isEmpty() ? null : parts[2]);
                         plugin.getFoodService().grantEventDrops(p, key(t));
                         plugin.getQuestManager().handleWorldEvent(p, key(t));
@@ -995,11 +999,60 @@ public final class WorldEventService implements Listener {
         }, 80L);
     }
 
+    public record EventNotice(Type type, String title, String detail, Location at) {
+    }
+
+    /** Active world events in a lightweight form for the hub notices tab. */
+    public List<EventNotice> activeNotices() {
+        List<EventNotice> out = new ArrayList<>();
+        for (String id : active().getKeys(false)) {
+            String rawType = active().getString(id + ".type");
+            if (rawType == null) {
+                continue;
+            }
+            Type t;
+            try {
+                t = Type.valueOf(rawType);
+            } catch (IllegalArgumentException ignored) {
+                continue;
+            }
+            Location l = parse(active().getString(id + ".loc"));
+            if (l == null) {
+                continue;
+            }
+            long hoursLeft = Math.max(0, (active().getLong(id + ".expires") - System.currentTimeMillis()) / HOUR_MS);
+            String title = switch (t) {
+                case METEOR -> "Meteoro";
+                case TREASURE -> "Baú do tesouro";
+                case MERCHANT -> "Mercador Viajante";
+                case HORDE -> "Horda em " + active().getString(id + ".town");
+                case BOSS -> "Chefe da semana";
+            };
+            String detail = switch (t) {
+                case METEOR, TREASURE -> hint(l, fuzz(t)) + " (" + hoursLeft + "h restantes)";
+                case MERCHANT -> hint(l, 0) + " (" + hoursLeft + "h restantes)";
+                case HORDE -> "Defenda a vila agora!";
+                case BOSS -> hint(l, 0) + " (até o fim da semana)";
+            };
+            out.add(new EventNotice(t, title, detail, l));
+        }
+        return out;
+    }
+
     /** One line for each event, with its [Rastrear] button. */
     public List<Component> describeActive() {
         List<Component> out = new ArrayList<>();
         for (String id : active().getKeys(false)) {
-            Type t = Type.valueOf(active().getString(id + ".type"));
+            String rawType = active().getString(id + ".type");
+            if (rawType == null) {
+                continue;
+            }
+            Type t;
+            try {
+                t = Type.valueOf(rawType);
+            } catch (IllegalArgumentException ignored) {
+                continue;
+            }
             Location l = parse(active().getString(id + ".loc"));
             if (l == null) {
                 continue;

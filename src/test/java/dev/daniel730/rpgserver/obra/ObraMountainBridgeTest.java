@@ -300,4 +300,76 @@ public class ObraMountainBridgeTest {
             }
         });
     }
+
+    @Test
+    public void asymmetricRavineUsesRampInsteadOfFlatDeckAgainstCliff() {
+        // leftBank=70, ravine=64 (width 5), rightBank=66 (|leftBank - rightBank| = 4 > 1):
+        // heights() must NOT flatten the whole span at min(70, 66)=66 with a sheer drop from 70 -> 66.
+        ObraTerrain terrain = flat(15, 70);
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -15; z <= 15; z++) {
+                terrain.set(x, z, 64, 64, false);
+            }
+        }
+        for (int x = 3; x <= 15; x++) {
+            for (int z = -15; z <= 15; z++) {
+                terrain.set(x, z, 66, 66, false);
+            }
+        }
+        List<Point> path = new ArrayList<>();
+        for (int x = -6; x <= 6; x++) {
+            path.add(new Point(x, 0));
+        }
+        Map<Pos, String> blocks = ObraPather.pave(path, terrain, ObraPather.Style.VILLAGE, 1).blocks();
+        int prevY = -1;
+        for (int x = -6; x <= 6; x++) {
+            int topY = Integer.MIN_VALUE;
+            for (Map.Entry<Pos, String> e : blocks.entrySet()) {
+                Pos p = e.getKey();
+                if (p.x() == x && p.z() == 0 && !ObraGrid.AIR.equals(e.getValue())) {
+                    topY = Math.max(topY, p.y());
+                }
+            }
+            if (prevY >= 0) {
+                assertTrue("Asymmetric crossing jumped by >= 2 at x=" + x + " (" + prevY + " -> " + topY + ")",
+                        Math.abs(topY - prevY) <= 1);
+            }
+            prevY = topY;
+        }
+    }
+
+    @Test
+    public void bridgePillarsSkipColumnsAdjacentToTakenFarm() {
+        ObraTerrain terrain = flat(12, 70);
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -12; z <= 12; z++) {
+                terrain.set(x, z, 64, 64, false);
+            }
+        }
+        // Farm/building footprint right beside the south rail edge at (0, 3).
+        terrain.set(0, 3, 64, 64, true);
+
+        List<Point> path = new ArrayList<>();
+        for (int x = -6; x <= 6; x++) {
+            path.add(new Point(x, 0));
+        }
+        Map<Pos, String> blocks = ObraPather.pave(path, terrain, ObraPather.Style.VILLAGE, 1).blocks();
+        for (int y = 65; y < 70; y++) {
+            assertFalse("Must not drop oak_fence pillar adjacent to taken tile at (0," + y + ",2)",
+                    "oak_fence".equals(blocks.get(new Pos(0, y, 2))));
+        }
+    }
+
+    @Test
+    public void steepClimbDetectsContinuousAscentAndIgnoresSmallBump() {
+        ObraPather.Route bump = new ObraPather.Route(
+                List.of(new Point(0, 0), new Point(1, 0), new Point(2, 0)),
+                new int[]{64, 65, 64}, new boolean[3]);
+        assertFalse(ObraPather.steepClimb(bump));
+
+        ObraPather.Route climb = new ObraPather.Route(
+                List.of(new Point(0, 0), new Point(1, 0), new Point(2, 0), new Point(3, 0)),
+                new int[]{64, 65, 66, 67}, new boolean[4]);
+        assertTrue(ObraPather.steepClimb(climb));
+    }
 }

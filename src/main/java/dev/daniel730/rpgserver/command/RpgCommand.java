@@ -2,6 +2,8 @@ package dev.daniel730.rpgserver.command;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.gui.CodexGui;
+import dev.daniel730.rpgserver.gui.PlayerHubGui;
+import dev.daniel730.rpgserver.gui.PlayerHubHolder;
 import dev.daniel730.rpgserver.gui.QuestJournalGui;
 import dev.daniel730.rpgserver.gui.RebirthGui;
 import dev.daniel730.rpgserver.gui.SkillTreeGui;
@@ -59,6 +61,7 @@ public final class RpgCommand implements CommandExecutor, TabCompleter {
             case "guide" -> handleGuide(sender, args);
             case "journal" -> handleJournal(sender);
             case "hub", "menu" -> handleHub(sender, args);
+            case "lucro", "economia" -> handleEconomy(sender);
             case "settings" -> handleSettings(sender, args);
             case "perks" -> handlePerks(sender);
             case "tree" -> handleTree(sender);
@@ -215,6 +218,24 @@ public final class RpgCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         plugin.getPlayerHubService().openHub(player);
+        return true;
+    }
+
+    private boolean handleEconomy(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Este comando só pode ser usado por jogadores.");
+            return true;
+        }
+        if (!sender.hasPermission("rpg.quest")) {
+            plugin.getMessageUtil().send(sender, plugin.getPluginConfig().getNoPermissionMessage());
+            return true;
+        }
+        plugin.getQuestManager().ensureProfileSanitized(player);
+        PlayerHubHolder holder = new PlayerHubHolder();
+        holder.resetNavigation(PlayerHubHolder.HubTab.CIVS);
+        holder.pushScreen(PlayerHubHolder.HubScreen.TOWN_ECONOMY);
+        PlayerHubGui.open(plugin, player, holder);
+        plugin.getQuestFeedbackService().playJournalOpen(player);
         return true;
     }
 
@@ -547,6 +568,7 @@ public final class RpgCommand implements CommandExecutor, TabCompleter {
         plugin.getMessageUtil().send(sender, "<gray>/rpg journal</gray> — diário de quests (GUI)");
         plugin.getMessageUtil().send(sender, "<gray>/rpg hub</gray> — central do reino (GUI)");
         plugin.getMessageUtil().send(sender, "<gray>/rpg hub give|refresh</gray> — item ou atualizar");
+        plugin.getMessageUtil().send(sender, "<gray>/rpg lucro</gray> — lucro e economia da vila (GUI)");
         plugin.getMessageUtil().send(sender, "<gray>/rpg guide</gray> — alias da central (GUI)");
         plugin.getMessageUtil().send(sender, "<gray>/rpg settings notifications|bossbar</gray> — preferências pessoais");
         plugin.getMessageUtil().send(sender, "<gray>/rpg perks</gray> — listar perks");
@@ -569,14 +591,18 @@ public final class RpgCommand implements CommandExecutor, TabCompleter {
                                                 @NotNull String alias, @NotNull String[] args) {
         if (args.length == 1) {
             List<String> options = new ArrayList<>(Arrays.asList(
-                    "help", "quest", "book", "journal", "hub", "menu", "guide", "settings",
+                    "help", "quest", "book", "journal", "hub", "menu", "lucro", "economia", "guide", "settings",
                     "perks", "tree", "codex", "rebirth", "profile"));
             if (sender.hasPermission("rpg.admin")) {
+                options.add("poi");
                 options.add("reload");
                 options.add("sync");
                 options.add("sanitize");
             }
             return filterPrefix(options, args[0]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("poi") && sender.hasPermission("rpg.admin")) {
+            return filterPrefix(List.of("mark", "export"), args[1]);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("sync") && sender.hasPermission("rpg.admin")) {
             List<String> syncOptions = new ArrayList<>(List.of("--rewards"));

@@ -31,10 +31,34 @@ final class ObraTerrainHistory {
     private static final int MAGIC = 0x4F544831; // "OTH1"
     private static final int VERSION = 1;
 
+    record Snapshot(Map<Long, Integer> baseline, Set<Long> playerEdited) {
+    }
+
     private static final class TownHistory {
         final Map<Long, Integer> baseline = new HashMap<>();
         final Set<Long> playerEdited = new HashSet<>();
         boolean dirty;
+    }
+
+    synchronized Snapshot snapshot(String town) {
+        if (town == null || town.isBlank()) {
+            return null;
+        }
+        TownHistory h = get(town);
+        return new Snapshot(new HashMap<>(h.baseline), new HashSet<>(h.playerEdited));
+    }
+
+    synchronized void restore(String town, Snapshot snapshot) {
+        if (town == null || town.isBlank() || snapshot == null) {
+            return;
+        }
+        TownHistory h = get(town);
+        h.baseline.clear();
+        h.baseline.putAll(snapshot.baseline());
+        h.playerEdited.clear();
+        h.playerEdited.addAll(snapshot.playerEdited());
+        h.dirty = true;
+        save(town);
     }
 
     private final File dir;

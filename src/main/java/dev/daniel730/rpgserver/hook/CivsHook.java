@@ -1801,6 +1801,13 @@ public final class CivsHook {
         return withCivs(() -> addTerritorialModifierUnsafe(player, perk), false);
     }
 
+    public boolean isTerritorialStat(String key) {
+        if (!ensureCivsReady() || key == null || key.isBlank()) {
+            return false;
+        }
+        return withCivs(() -> TerritorialStat.fromKey(key) != null, false);
+    }
+
     public boolean addPathTraitModifier(Player player, String modifierId, String statKey,
                                         double value, String operation) {
         if (!ensureCivsReady() || player == null || modifierId == null || modifierId.isBlank()

@@ -4,7 +4,9 @@ import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.gui.PlayerHubHolder.HubClick;
 import dev.daniel730.rpgserver.hook.CivsHook;
 import dev.daniel730.rpgserver.obra.ObraService;
+import dev.daniel730.rpgserver.world.AbandonmentService;
 import dev.daniel730.rpgserver.world.WildVillageService;
+import dev.daniel730.rpgserver.world.WorldEventService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -13,6 +15,7 @@ import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** Everything waiting to be done in a player's villages, for the "Avisos" tab of the hub. */
 public final class VillageTasks {
@@ -49,7 +52,34 @@ public final class VillageTasks {
                     notice.attacked() ? Material.IRON_SWORD : Material.GOLD_INGOT,
                     notice.name() + (notice.attacked() ? ": invasão" : ": tributo"),
                     List.of(gray(notice.attacked() ? "Outra vila quer tomar a sua vassala. Vá defendê-la."
-                            : notice.coins() + " moedas esperam por você no sino.")), null, null, notice.at())));
+                            : notice.coins() + " moedas esperam por você no sino.")),
+                    HubClick.command(notice.attacked() ? "mundo desafiar" : "mundo tributo"),
+                    notice.attacked() ? "defender" : "recolher", notice.at())));
+        }
+        AbandonmentService abandon = plugin.getAbandonmentService();
+        if (abandon != null) {
+            abandon.playerNotices(player).forEach(notice -> out.add(new VillageTask(VillageTask.Kind.TOWN,
+                    notice.occupied() ? Material.IRON_AXE : Material.VINE,
+                    notice.town() + (notice.occupied() ? ": ocupada por bandidos" : ": abandonada"),
+                    List.of(gray(notice.occupied()
+                            ? "Expulse os bandidos para retomar sua vila e ganhar recompensa."
+                            : "Ninguém visita há " + String.format(Locale.ROOT, "%.0f", notice.idleDays())
+                            + " dias. A natureza está tomando conta.")),
+                    HubClick.command("mundo"), notice.occupied() ? "ver ocupação" : "ver no /mundo", notice.at())));
+        }
+        WorldEventService events = plugin.getWorldEventService();
+        if (events != null) {
+            events.activeNotices().forEach(notice -> out.add(new VillageTask(VillageTask.Kind.TOWN,
+                    switch (notice.type()) {
+                        case METEOR -> Material.MAGMA_BLOCK;
+                        case TREASURE -> Material.CHEST;
+                        case MERCHANT -> Material.EMERALD;
+                        case HORDE -> Material.IRON_SWORD;
+                        case BOSS -> Material.WITHER_SKELETON_SKULL;
+                    },
+                    notice.title(),
+                    List.of(gray(notice.detail())),
+                    HubClick.command("mundo"), "ver eventos", notice.at())));
         }
         out.sort(VillageTask.order(player.getLocation()));
         return List.copyOf(out);
