@@ -28,8 +28,8 @@ public class WorkBookTest {
     @Test
     public void theTownLearnsWithTheTripsAndNeverHasMoreWorkersThanResidents() {
         assertEquals(1, BOOK.level(0));
-        assertEquals(1, BOOK.level(119));
-        assertEquals(2, BOOK.level(120));
+        assertEquals(1, BOOK.level(29));
+        assertEquals(2, BOOK.level(30));
         assertEquals(5, BOOK.level(100_000));
         assertEquals(3, BOOK.workers(0, 9));
         assertEquals(1, BOOK.workers(100_000, 1));
