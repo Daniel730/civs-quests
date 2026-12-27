@@ -846,6 +846,9 @@ final class ObraSiege implements Listener {
     }
 
     private void purgeOrphanMobs() {
+        if (Bukkit.getServer() == null) {
+            return;
+        }
         World world = service.world();
         if (world == null) {
             return;
