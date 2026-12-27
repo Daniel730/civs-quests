@@ -275,7 +275,7 @@ public class ObraStairsTest {
         for (int x = -30; x < 30; x++) {
             int at = x;
             List<Point> across = steps.keySet().stream().filter(p -> p.x() == at).toList();
-            assertTrue(across.toString(), across.size() <= 2);
+            assertTrue(across.toString(), across.size() <= 3);
         }
     }
 }

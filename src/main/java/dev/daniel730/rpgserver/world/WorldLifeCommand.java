@@ -86,7 +86,7 @@ public final class WorldLifeCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(active.isEmpty() ? "§7Nenhum evento ativo agora." : "§fEventos ativos:");
         active.forEach(sender::sendMessage);
         abandonment.describe().forEach(sender::sendMessage);
-        sender.sendMessage("§7Vilas do mundo: §f/mundo vilas");
+        sender.sendMessage("§7Vilas do mundo: §f/mundo vilas §8| §f/mundo desafiar §8| §f/mundo tributo");
         if (sender.hasPermission("rpg.admin")) {
             sender.sendMessage("§8Admin: /mundo evento <meteoro|tesouro|mercador|horda|boss>, /mundo estacao <nome>, "
                     + "/mundo vila <crescer|guerra|libertar> <nome>");
@@ -97,11 +97,13 @@ public final class WorldLifeCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!sender.hasPermission("rpg.admin")) {
-            return args.length == 1 && "vilas".startsWith(args[0].toLowerCase(Locale.ROOT)) ? List.of("vilas")
+            String prefix = args.length == 1 ? args[0].toLowerCase(Locale.ROOT) : "";
+            return args.length == 1
+                    ? List.of("vilas", "desafiar", "tributo").stream().filter(o -> o.startsWith(prefix)).toList()
                     : List.of();
         }
         List<String> options = switch (args.length) {
-            case 1 -> List.of("evento", "estacao", "vila", "vilas");
+            case 1 -> List.of("evento", "estacao", "vila", "vilas", "desafiar", "tributo");
             case 2 -> args[0].equalsIgnoreCase("evento")
                     ? List.of("meteoro", "tesouro", "mercador", "horda", "boss")
                     : args[0].equalsIgnoreCase("vila") ? List.of("crescer", "guerra", "libertar")

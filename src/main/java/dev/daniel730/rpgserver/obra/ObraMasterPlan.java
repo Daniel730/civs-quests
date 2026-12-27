@@ -906,13 +906,14 @@ final class ObraMasterPlan {
             for (int x = a.minX() - t.apron; x <= a.maxX() + t.apron; x++) {
                 for (int z = a.minZ() - t.apron; z <= a.maxZ() + t.apron; z++) {
                     if (!clean.inside(x, z) || (clean.taken(x, z) && !isYielding(yielding, x, z))
-                            || (protectedCols != null && protectedCols.contains(ObraTerraform.columnKey(x, z)))) {
+                            || (protectedCols != null && protectedCols.contains(ObraTerraform.columnKey(x, z)))
+                            || clean.playerEdited(x, z)) {
                         continue;
                     }
                     int dx = Math.max(0, Math.max(a.minX() - x, x - a.maxX()));
                     int dz = Math.max(0, Math.max(a.minZ() - z, z - a.maxZ()));
                     int d = Math.max(dx, dz);
-                    if (d > 0 && (Math.hypot(dx, dz) > t.apron + 0.5 || clean.playerEdited(x, z))) {
+                    if (d > 0 && Math.hypot(dx, dz) > t.apron + 0.5) {
                         continue;
                     }
                     int nat = clean.surface(x, z);

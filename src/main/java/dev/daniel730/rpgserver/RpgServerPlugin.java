@@ -337,6 +337,24 @@ public final class RpgServerPlugin extends JavaPlugin {
             getCommand("obra").setExecutor(obraListener);
             getCommand("obra").setTabCompleter(obraListener);
         }
+        if (getCommand("pincel") != null) {
+            getCommand("pincel").setExecutor((sender, command, label, args) -> {
+                if (!(sender instanceof org.bukkit.entity.Player)) {
+                    sender.sendMessage("§eComando exclusivo para jogadores.");
+                    return true;
+                }
+                String[] delegated = new String[args.length + 1];
+                delegated[0] = "pincel";
+                System.arraycopy(args, 0, delegated, 1, args.length);
+                return obraListener.onCommand(sender, command, "obra", delegated);
+            });
+            getCommand("pincel").setTabCompleter((sender, command, alias, args) -> {
+                String[] delegated = new String[args.length + 1];
+                delegated[0] = "pincel";
+                System.arraycopy(args, 0, delegated, 1, args.length);
+                return obraListener.onTabComplete(sender, command, "obra", delegated);
+            });
+        }
         if (getCommand("amigos") != null) {
             getCommand("amigos").setExecutor(obraService.friends());
             getCommand("amigos").setTabCompleter(obraService.friends());
@@ -541,26 +559,55 @@ public final class RpgServerPlugin extends JavaPlugin {
         reregisterIntegrationListeners();
         if (reforestationService != null) {
             reforestationService.start();
+        }
+        if (seasonService != null) {
             seasonService.start();
+        }
+        if (worldEventService != null) {
             worldEventService.start();
+        }
+        if (abandonmentService != null) {
             abandonmentService.start();
+        }
+        if (wildVillageService != null) {
             wildVillageService.start();
+        }
+        if (lightModeService != null) {
             lightModeService.start();
-            if (tavernMusicService != null) {
-                tavernMusicService.start();
-            }
-            if (seatAnimationService != null) {
-                seatAnimationService.start();
-            }
+        }
+        if (tavernMusicService != null) {
+            tavernMusicService.start();
+        }
+        if (seatAnimationService != null) {
+            seatAnimationService.start();
+        }
+        if (villageStorageService != null) {
             villageStorageService.start();
+        }
+        if (villageWorkService != null) {
             villageWorkService.start();
+        }
+        if (newcomerService != null) {
             newcomerService.start();
+        }
+        if (portalService != null) {
             portalService.reload();
-        portalService.start();
+            portalService.start();
+        }
+        if (foodService != null) {
             foodService.start();
+        }
+        if (monsterZones != null) {
             monsterZones.start();
+        }
+        if (obraService != null) {
             obraService.start();
+        }
+        if (civsDesigner != null) {
             civsDesigner.start();
+        }
+        if (festaService != null) {
+            festaService.start();
         }
         if (errorReportingManager != null) {
             errorReportingManager.reload(new ErrorReportingConfig(getConfig()));
@@ -792,6 +839,14 @@ public final class RpgServerPlugin extends JavaPlugin {
 
     public WorldEventService getWorldEventService() {
         return worldEventService;
+    }
+
+    public AbandonmentService getAbandonmentService() {
+        return abandonmentService;
+    }
+
+    public PvpToggleService getPvpToggleService() {
+        return pvpToggleService;
     }
 
     public FoodService getFoodService() {

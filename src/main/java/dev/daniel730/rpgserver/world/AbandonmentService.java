@@ -264,11 +264,13 @@ public final class AbandonmentService implements Listener {
         store.data().set(path, left);
         store.markDirty();
         if (left.isEmpty()) {
-            ConfigurationSection reward = cfg().getConfigurationSection("reclaim-reward");
+            ConfigurationSection reward = WorldRewards.section(plugin.getConfig(),
+                    "world-life.abandonment.reclaim-reward");
             for (String raw : store.data().getStringList(occupyPath(town) + ".helpers")) {
                 Player p = Bukkit.getPlayer(UUID.fromString(raw));
                 if (p != null) {
                     rewards.grant(p, reward, 1.0, null);
+                    plugin.getQuestManager().handleWorldEvent(p, "abandonment");
                 }
             }
             CivsHook civs = civs();
@@ -345,6 +347,30 @@ public final class AbandonmentService implements Listener {
     private static Component tracked(CivsHook.TownSnapshot town, boolean bandits, String msg) {
         return WaypointTrackerService.withButton(msg, (bandits ? "Bandidos em " : "Vila ") + town.name(),
                 town.center(), bandits ? Color.RED : Color.GREEN);
+    }
+
+    public record AbandonNotice(String town, boolean occupied, double idleDays, Location at) {
+    }
+
+    /** Occupied or overgrown villages belonging to the player, for the hub notices tab. */
+    public List<AbandonNotice> playerNotices(Player player) {
+        List<AbandonNotice> out = new ArrayList<>();
+        CivsHook civs = civs();
+        if (!enabled || civs == null || player == null) {
+            return out;
+        }
+        double growDays = cfg().getDouble("overgrowth-after-days", 4);
+        for (CivsHook.TownSnapshot town : civs.listTowns()) {
+            if (!town.members().contains(player.getUniqueId())) {
+                continue;
+            }
+            if (store.data().contains(occupyPath(town.name()))) {
+                out.add(new AbandonNotice(town.name(), true, idleDays(town.name()), town.center()));
+            } else if (idleDays(town.name()) >= growDays) {
+                out.add(new AbandonNotice(town.name(), false, idleDays(town.name()), town.center()));
+            }
+        }
+        return out;
     }
 
     public List<Component> describe() {

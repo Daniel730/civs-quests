@@ -504,7 +504,10 @@ final class ObraPather {
                     baseStep += OPENS;
                 }
                 if (current.dir >= 0 && current.dir != d) {
-                    baseStep += band != null && band.climb ? TURN : 0.35;
+                    boolean reverse = (current.dir ^ 1) == d
+                            || (mountainRamp && reversesSoon(cur, d, parent));
+                    baseStep += mountainRamp ? (reverse ? TURN * 3 : TURN * 1.5)
+                            : band != null && band.climb ? (reverse ? TURN * 3 : TURN) : 0.35;
                     State last = parent.get(cur);
                     if (last != null && last.y != curY || Math.abs(nextY - curY) >= 1) {
                         baseStep += LANDS; // flights turn on a landing
@@ -742,6 +745,23 @@ final class ObraPather {
         }
     }
 
+    private static boolean reversesSoon(State cur, int d, Map<State, State> parent) {
+        int oppX = -DIRS[d][0];
+        int oppZ = -DIRS[d][1];
+        State s = cur;
+        for (int i = 0; i < 4; i++) {
+            State p = parent.get(s);
+            if (p == null) {
+                return false;
+            }
+            if (s.x - p.x == oppX && s.z - p.z == oppZ) {
+                return true;
+            }
+            s = p;
+        }
+        return false;
+    }
+
     private static boolean visitedColumnRecently(State cur, int nx, int nz, Map<State, State> parent) {
         State s = cur;
         for (int steps = 0; steps < 20 && s != null; steps++) {
@@ -938,7 +958,7 @@ final class ObraPather {
                 }
                 level.putIfAbsent(door, doorY);
             }
-            int hw = gates.contains(door) || climb != null ? 1 : ALLEY;
+            int hw = gates.contains(door) || climb != null || steepClimb(route) ? 1 : ALLEY;
             Style style = foot ? Style.VILLAGE : climb != null || band != null && up.test(door) ? Style.STONE : doors.get(door);
             Map<Point, Integer> across = new HashMap<>();
             Map<Pos, String> road = new LinkedHashMap<>(paveRoute(route, terrain, style, hw, level, false, across)
@@ -1146,6 +1166,35 @@ final class ObraPather {
         return from == 0 ? route : new Route(List.copyOf(route.points().subList(from, to)),
                 java.util.Arrays.copyOfRange(route.heights(), from, to),
                 java.util.Arrays.copyOfRange(route.bridge(), from, to));
+    }
+
+    /** True when the route climbs or descends steeply/continuously enough to require a 3-block width. */
+    static boolean steepClimb(Route route) {
+        int[] ys = route.heights();
+        if (ys.length < 2) {
+            return false;
+        }
+        int minY = ys[0];
+        int maxY = ys[0];
+        int run = 0;
+        int maxRun = 0;
+        int lastDir = 0;
+        for (int i = 1; i < ys.length; i++) {
+            minY = Math.min(minY, ys[i]);
+            maxY = Math.max(maxY, ys[i]);
+            int dy = Integer.signum(ys[i] - ys[i - 1]);
+            if (dy != 0 && dy == lastDir) {
+                run++;
+            } else if (dy != 0) {
+                run = 1;
+                lastDir = dy;
+            } else {
+                run = 0;
+                lastDir = 0;
+            }
+            maxRun = Math.max(maxRun, run);
+        }
+        return maxY - minY >= 3 || maxRun >= 3;
     }
 
     /** Long ways, bridges and deep cuts make a bad climb. */
@@ -1829,7 +1878,7 @@ final class ObraPather {
                 }
                 blocks.put(new Pos(nb.x, by + 2, nb.z), ObraGrid.AIR);
                 blocks.put(new Pos(nb.x, by + 3, nb.z), ObraGrid.AIR);
-                if (!nbWater && Math.floorMod(nb.x + nb.z, 4) == 0) {
+                if (!nbWater && Math.floorMod(nb.x + nb.z, 4) == 0 && !adjacentTaken(nb, terrain)) {
                     int ground = terrain.surface(nb.x, nb.z);
                     if (by - ground >= 2 && by - ground <= TALLEST_POST) {
                         for (int py = ground + 1; py < by; py++) {
@@ -1840,6 +1889,15 @@ final class ObraPather {
             });
         }
         return ObraGrid.model(List.of(blocks));
+    }
+
+    private static boolean adjacentTaken(Point p, ObraTerrain terrain) {
+        for (int[] d : DIRS) {
+            if (terrain.taken(p.x + d[0], p.z + d[1])) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean sloping(Point p, int y, Map<Point, Integer> columns) {
@@ -1977,20 +2035,56 @@ final class ObraPather {
                 }
                 if (i < n && !terrain.water(center.get(i).x, center.get(i).z)) {
                     int rightBank = terrain.surface(center.get(i).x, center.get(i).z);
-                    int diff = Math.abs(leftBank - rightBank);
-                    int deckY = diff <= 1 ? Math.max(leftBank, rightBank)
-                            : diff == 2 ? (leftBank + rightBank) / 2
-                            : Math.min(leftBank, rightBank);
-                    out[start - 1] = leftBank;
-                    if (Math.abs(rightBank - deckY) <= 1) {
+                    int deckY = Math.min(leftBank, rightBank);
+                    // Only flatten as a bridge when both abutments sit within |dy| <= 1 of the deck;
+                    // otherwise keep the smooth high[k] ramp so the deck never slams into a cliff/bank.
+                    if (Math.abs(leftBank - deckY) <= 1 && Math.abs(rightBank - deckY) <= 1) {
+                        out[start - 1] = leftBank;
                         out[i] = rightBank;
-                    }
-                    for (int k = start; k < i; k++) {
-                        out[k] = deckY;
+                        for (int k = start; k < i; k++) {
+                            out[k] = deckY;
+                        }
+                    } else {
+                        for (int k = start; k < i; k++) {
+                            out[k] = high[k];
+                        }
                     }
                 }
             } else {
                 i++;
+            }
+        }
+        // Ensure bank tiles adjacent to a span/water crossing never leave a >= 2-block step
+        // without mutating pinned endpoints, then propagate |dy| <= 1 across the route.
+        for (int k = 1; k < n; k++) {
+            boolean curSpan = terrain.water(center.get(k).x, center.get(k).z)
+                    || out[k] - terrain.surface(center.get(k).x, center.get(k).z) >= 3;
+            boolean prevSpan = terrain.water(center.get(k - 1).x, center.get(k - 1).z)
+                    || out[k - 1] - terrain.surface(center.get(k - 1).x, center.get(k - 1).z) >= 3;
+            boolean prevFixed = (k - 1) == 0 || pinned.contains(center.get(k - 1));
+            boolean curFixed = k == n - 1 || pinned.contains(center.get(k));
+            if (curSpan && !prevSpan && Math.abs(out[k - 1] - out[k]) > 1) {
+                if (prevFixed && !curFixed) {
+                    out[k] = Math.max(out[k - 1] - 1, Math.min(out[k - 1] + 1, out[k]));
+                } else if (!prevFixed) {
+                    out[k - 1] = Math.max(out[k] - 1, Math.min(out[k] + 1, out[k - 1]));
+                }
+            } else if (!curSpan && prevSpan && Math.abs(out[k] - out[k - 1]) > 1) {
+                if (curFixed && !prevFixed) {
+                    out[k - 1] = Math.max(out[k] - 1, Math.min(out[k] + 1, out[k - 1]));
+                } else if (!curFixed) {
+                    out[k] = Math.max(out[k - 1] - 1, Math.min(out[k - 1] + 1, out[k]));
+                }
+            }
+        }
+        for (int k = 1; k < n; k++) {
+            if (k < n - 1 && !pinned.contains(center.get(k)) && Math.abs(out[k] - out[k - 1]) > 1) {
+                out[k] = Math.max(out[k - 1] - 1, Math.min(out[k - 1] + 1, out[k]));
+            }
+        }
+        for (int k = n - 2; k >= 0; k--) {
+            if (k > 0 && !pinned.contains(center.get(k)) && Math.abs(out[k] - out[k + 1]) > 1) {
+                out[k] = Math.max(out[k + 1] - 1, Math.min(out[k + 1] + 1, out[k]));
             }
         }
         return even(out, idx -> idx == 0 || idx == n - 1 || pinned.contains(center.get(idx))

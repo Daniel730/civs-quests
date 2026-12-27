@@ -27,7 +27,7 @@ class ObraWalls {
     static final String SQUARE = "quadrada";
     private static final int REACH = 4;
     /** Width of the slope on each side of a road that cuts into a hill. */
-    private static final int BANK = 6;
+    private static final int BANK = 4;
     /** Half of the widest building there may be on the way. */
     private static final int WIDEST = 24;
 
@@ -176,7 +176,12 @@ class ObraWalls {
         } else {
             at = 6 * r + x;
         }
-        return Math.floorMod((int) at, length);
+        return Math.floorMod((int) Math.floor(at + 1e-3), length);
+    }
+
+    private int signedDelta(int from, int to) {
+        int d = Math.floorMod(to - from, length);
+        return d > length / 2 ? d - length : d;
     }
 
     private int distance(int a, int b) {
@@ -364,6 +369,7 @@ class ObraWalls {
      * Returns {@code -1} on corners or perpendicular steps so players get a flat landing instead of a twisted stair.
      */
     int walkwayStairDir(int x, int z, double e, int t) {
+        int i = index(x, z);
         int found = -1;
         for (int d = 0; d < 4; d++) {
             int dx = ObraGrid.STEP[d][0];
@@ -374,8 +380,23 @@ class ObraWalls {
             if (Math.abs(nextE) > 1.5 || Math.abs(nextE - e) > 0.75) {
                 continue;
             }
-            if (top[index(nx, nz)] != t + 1) {
+            int ni = index(nx, nz);
+            if (top[ni] != t + 1) {
                 continue;
+            }
+            int tang = signedDelta(i, ni);
+            if (tang == 0) {
+                continue; // radial step, not along the ring
+            }
+            int bx = nx + dx;
+            int bz = nz + dz;
+            if (Math.abs(cell(bx, bz)) > 1.5) {
+                continue; // next step runs into a parapet or outer skin
+            }
+            int bi = index(bx, bz);
+            int nextTang = signedDelta(ni, bi);
+            if (nextTang == 0 || Integer.signum(nextTang) != Integer.signum(tang) || top[bi] < t + 1) {
+                continue; // does not continue in the same tangential direction along the ring
             }
             if (Math.abs(cell(x - dx, z - dz)) > 1.5) {
                 continue; // closed against a parapet or corner wall

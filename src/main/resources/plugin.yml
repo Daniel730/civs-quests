@@ -23,7 +23,7 @@ softdepend:
 commands:
   rpg:
     description: Comandos principais do RPG Server
-    usage: /rpg (abre a Central) [help|hub|menu|guide|journal|settings|quest|perks|profile|sync|reload]
+    usage: /rpg (abre a Central) [help|hub|menu|guide|journal|lucro|settings|quest|perks|profile|sync|reload]
     aliases: [rpgserver]
   pvp:
     description: Liga ou desliga o seu PvP pessoal
@@ -39,7 +39,7 @@ commands:
     aliases: [sentado]
   mundo:
     description: Estação, eventos ativos e vilas do mundo
-    usage: /mundo [vilas|desafiar|tributo|evento <tipo>|estacao <nome>]
+    usage: /mundo [vilas|desafiar|tributo|evento <tipo>|estacao <nome>|vila <crescer|guerra|libertar>]
     aliases: [world, eventos]
   comida:
     description: Comidas ativas e receitas da cozinha da vila
@@ -49,6 +49,9 @@ commands:
     description: Obras do reino, entregas e prévias
     usage: /obra
     aliases: [obras]
+  pincel:
+    description: Pincel de terreno da vila (atalho para /obra pincel)
+    usage: /pincel [modo <nivelar|suavizar|subir|cavar|rampa> | raio <3|5|7> | desfazer | cancelar]
   musica:
     description: Liga ou desliga a música da taverna só para você
     usage: /musica [on|off|status|pack]

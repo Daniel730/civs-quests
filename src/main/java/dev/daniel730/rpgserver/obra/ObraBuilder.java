@@ -345,6 +345,17 @@ final class ObraBuilder {
     void unpave(String road, World world, int perTick, Predicate<Block> allowed, BiPredicate<Long, Boolean> settled,
                 Runnable whenDone)
             throws IOException {
+        unpave(road, world, perTick, allowed, settled, Set.of(), whenDone);
+    }
+
+    /**
+     * Same as {@link #unpave(String, World, int, Predicate, BiPredicate, Runnable)}, but blocks listed in
+     * {@code inspected} (touched by the Master's own Vistoria) are skipped individually instead of discarding the
+     * whole column. Road backups are kept so {@code drop()} can clean them up when the batch expires.
+     */
+    void unpave(String road, World world, int perTick, Predicate<Block> allowed, BiPredicate<Long, Boolean> settled,
+                Set<Pos> inspected, Runnable whenDone)
+            throws IOException {
         ObraModel model = instance(road);
         ObraModel before = before(road, 0);
         forget(road);
@@ -360,17 +371,23 @@ final class ObraBuilder {
         });
         withChunks(world, before.stages().get(0), release -> {
             Set<Long> gone = new HashSet<>();
+            Set<Pos> skipped = new HashSet<>();
             Set<Long> columns = new HashSet<>();
             paved.keySet().forEach(p -> columns.add(ObraTerraform.columnKey(p.x(), p.z())));
             before.blocks().keySet().stream().map(p -> ObraTerraform.columnKey(p.x(), p.z())).distinct()
                     .filter(c -> settled.test(c, columns.contains(c))).forEach(gone::add);
             paved.forEach((p, s) -> {
                 if (!world.getType(p.x(), p.y(), p.z()).getKey().getKey().equals(s)) {
-                    gone.add(ObraTerraform.columnKey(p.x(), p.z()));
+                    if (inspected.contains(p)) {
+                        skipped.add(p);
+                    } else {
+                        gone.add(ObraTerraform.columnKey(p.x(), p.z()));
+                    }
                 }
             });
             List<ObraModel.Entry> entries = before.stages().get(0).reversed().stream()
-                    .filter(e -> !gone.contains(ObraTerraform.columnKey(e.x(), e.z()))).toList();
+                    .filter(e -> !gone.contains(ObraTerraform.columnKey(e.x(), e.z()))
+                            && !skipped.contains(new Pos(e.x(), e.y(), e.z()))).toList();
             Map<Pos, String> now = new LinkedHashMap<>(); // without "minecraft:"
             entries.forEach(e -> now.put(new Pos(e.x(), e.y(), e.z()),
                     world.getBlockAt(e.x(), e.y(), e.z()).getBlockData().getAsString().substring(10)));
@@ -384,7 +401,6 @@ final class ObraBuilder {
                     || ObraGrid.name(block.getType().getKey().getKey()).equals(paved.get(new Pos(block.getX(),
                     block.getY(), block.getZ())))), Set.of(), n -> {
                         release.run();
-                        dropBackup(road, 0);
                         whenDone.run();
                     });
         });

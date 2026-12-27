@@ -47,9 +47,9 @@ public final class PlayerHubGui {
     private static final int CONTENT_END = 44;
     static final int[] QUEST_TREE_SLOTS = {11, 20, 29, 38};
     static final int[] INICIO_SLOTS = {13, 19, 21, 23, 25, 29, 31, 33};
-    static final int[] CIVS_SLOTS = {10, 12, 14, 16, 19, 21, 23, 25, 28, 30, 32, 34, 38, 40, 42};
+    static final int[] CIVS_SLOTS = {10, 12, 13, 14, 16, 19, 21, 23, 25, 28, 29, 30, 31, 32, 33, 34, 38, 39, 40, 41, 42, 43};
     static final int[] RPG_SLOTS = {11, 13, 15, 20, 22, 24, 31};
-    static final int[] CONFIG_SLOTS = {11, 13, 15, 20, 22, 24, 29, 31, 33};
+    static final int[] CONFIG_SLOTS = {11, 13, 15, 16, 20, 22, 24, 29, 31, 33};
     static final int[] TASK_SLOTS = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25,
             28, 29, 30, 31, 32, 33, 34};
     static final int[] TASK_NAV_SLOTS = {37, 40, 43};
@@ -369,6 +369,12 @@ public final class PlayerHubGui {
         placeCommandAction(holder, content, 12, Material.WRITABLE_BOOK,
                 "<aqua><bold>Construções Prontas</bold></aqua>",
                 "<gray>Modelos do Civs com estilo e paleta.</gray>", "obra modelos");
+        String seasonLabel = plugin.getSeasonService() != null && plugin.getSeasonService().isEnabled()
+                ? plugin.getSeasonService().current().displayName()
+                : "Desativada";
+        placeCommandAction(holder, content, 13, Material.SUNFLOWER,
+                "<gold><bold>Mundo Vivo (/mundo)</bold></gold>",
+                "<gray>Estação atual: <white>" + seasonLabel + "</white>. Eventos e vilas.</gray>", "mundo");
         placeCommandAction(holder, content, 14, Material.LANTERN,
                 "<green><bold>Obras Pequenas</bold></green>",
                 "<gray>Casas de moradores, hortas e praças.</gray>", "obra pequenas");
@@ -398,8 +404,14 @@ public final class PlayerHubGui {
                     messages.parse(config.getHubCivsLocationsTitle()),
                     List.of(messages.parse("<gray>Lobby, vilas, warps, obras e portos Civs.</gray>"),
                             messages.parse("<yellow>▶ Abrir Locais e Teleportes</yellow>")), true));
+            placeCommandAction(holder, content, 29, Material.ANVIL,
+                    "<gold><bold>Forja da Vila</bold></gold>",
+                    "<gray>Equipamentos e melhorias (/obra forja).</gray>", "obra forja");
             placeCivsMenuAction(holder, content, 30, Material.ENCHANTING_TABLE, config.getHubCivsSpellsTitle(),
                     config.getHubCivsSpellsLore(), "class");
+            placeCommandAction(holder, content, 31, Material.WHEAT,
+                    "<yellow><bold>Suprimentos</bold></yellow>",
+                    "<gray>Mantimentos da vila (/obra suprimentos).</gray>", "obra suprimentos");
             placeCivsMenuAction(holder, content, 32, Material.GOLD_INGOT, config.getHubCivsAuctionTitle(),
                     config.getHubCivsAuctionLore(), "auction-browse");
         } else {
@@ -437,7 +449,7 @@ public final class PlayerHubGui {
                 "<gray>Move construções e abre espaço para grandes obras.</gray>", "obra reorganizar");
         placeCommandAction(holder, content, 43, Material.GOLDEN_SHOVEL,
                 "<gold><bold>Pincel de Terreno</bold></gold>",
-                "<gray>Nivele, suavize e crie rampas na sua vila.</gray>", "obra pincel");
+                "<gray>Nivele, suavize e crie rampas (/pincel).</gray>", "obra pincel");
     }
 
     /** What waits to be done in the player's villages; farms and towns say it here instead of in the chat. */
@@ -997,6 +1009,12 @@ public final class PlayerHubGui {
         inventorySet(holder, content, 15, toggleItem(messages, Material.FEATHER,
                 "<aqua>Modo Leve (/leve)</aqua>",
                 "<gray>Reduz partículas e distância para PCs fracos.</gray>", lightMode));
+
+        boolean pvpOn = plugin.getPvpToggleService() != null && plugin.getPvpToggleService().isPvpOn(player);
+        holder.mapAction(16, PlayerHubHolder.HubClick.command(pvpOn ? "pvp off" : "pvp on"));
+        inventorySet(holder, content, 16, toggleItem(messages, Material.IRON_SWORD,
+                "<red>PvP Pessoal (/pvp)</red>",
+                "<gray>Só luta quem ligar o próprio PvP.</gray>", pvpOn));
 
         // Row 2
         holder.mapAction(20, PlayerHubHolder.HubClick.of(PlayerHubHolder.HubAction.TOGGLE_MUSIC));

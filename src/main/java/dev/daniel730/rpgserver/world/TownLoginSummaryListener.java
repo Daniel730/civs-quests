@@ -39,8 +39,8 @@ public final class TownLoginSummaryListener implements Listener {
                 player.sendMessage(line);
             }
             player.sendMessage(Component.text("[Abrir Lucro da Vila]", NamedTextColor.AQUA, TextDecoration.UNDERLINED)
-                    .clickEvent(ClickEvent.runCommand("/rpg"))
-                    .hoverEvent(HoverEvent.showText(Component.text("Abrir o menu /rpg"))));
+                    .clickEvent(ClickEvent.runCommand("/rpg lucro"))
+                    .hoverEvent(HoverEvent.showText(Component.text("Abrir o Lucro da Vila (/rpg lucro)"))));
         }, 100L);
     }
 }
