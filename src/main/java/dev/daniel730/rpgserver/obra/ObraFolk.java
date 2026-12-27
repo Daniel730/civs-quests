@@ -196,11 +196,70 @@ final class ObraFolk {
     /** Three things the town wants today, each one paid once to every player. */
     private void openOrders(Player player, Person person) {
         Holder holder = open(player, person, 27, Material.CHEST);
+        ObraService.TownBonuses bonuses = service.townBonuses(person.town());
+        int marketBonusPct = (int) Math.round((bonuses.saleMultiplier() - 1.0) * 100.0);
         List<ConfigurationSection> orders = ObraDaily.picks(list("orders"), 3, "pedidos" + person.town());
         for (int i = 0; i < orders.size(); i++) {
             ConfigurationSection order = orders.get(i);
-            errand(player, person, holder, THREE[i], order, "pedido:" + person.town() + ":" + i, "pedidos",
-                    "Encomenda entregue", () -> openOrders(player, person));
+            String key = "pedido:" + person.town() + ":" + i;
+            if (daily.did(player, key)) {
+                holder.getInventory().setItem(THREE[i],
+                        item(Material.LIME_DYE, "§aEntregue", List.of("§7Amanhã tem outra.")));
+                continue;
+            }
+            String wanted = order.getString("item", "BREAD").toUpperCase(Locale.ROOT);
+            int amount = order.getInt("amount", 1);
+            int finalCoins = ObraSynergy.bonusOrderReward(order.getInt("coins"), bonuses);
+            int have = ObraItems.count(player, wanted);
+            List<String> lore = new ArrayList<>();
+            if (order.isString("text")) {
+                lore.add("§f\"" + order.getString("text") + "\"");
+            }
+            if (amount > ObraItems.icon(wanted).getMaxStackSize()) {
+                lore.add("§7Quantidade: §f" + amount);
+            }
+            lore.add("§7Paga §e" + finalCoins + " moedas");
+            if (bonuses.saleMultiplier() > 1.0) {
+                String bonusLabel = bonuses.hasMarket() ? "Bônus do Mercado" : "Bônus de Obras";
+                lore.add("§a" + bonusLabel + ": +" + marketBonusPct + "%");
+            }
+            lore.add((have >= amount ? "§a" : "§f") + Math.min(have, amount) + "/" + amount + "§7 com você");
+            lore.add(have >= amount ? "§8Clique para entregar" : "§8Traga tudo de uma vez");
+            ItemStack icon = goods(ObraItems.icon(wanted), amount, lore);
+            if (ObraItems.group(wanted)) {
+                icon.editMeta(m -> m.displayName(text("").append(ObraItems.name(wanted).color(NamedTextColor.YELLOW))));
+            }
+            button(holder, THREE[i], icon, shift -> {
+                if (daily.did(player, key)) {
+                    return;
+                }
+                if (ObraItems.count(player, wanted) < amount) {
+                    player.sendMessage("§eAinda faltam " + (amount - ObraItems.count(player, wanted)) + ".");
+                    refuse(player);
+                    return;
+                }
+                if (finalCoins > 0 && !plugin.getVaultHook().isEnabled()) {
+                    player.sendMessage("§cA economia do servidor está indisponível agora.");
+                    return;
+                }
+                ObraItems.take(player, wanted, amount);
+                daily.put(player, key, 1);
+                service.count(person.town(), "pedidos", 1);
+                List<String> got = new ArrayList<>();
+                if (finalCoins > 0 && plugin.getVaultHook().deposit(player, finalCoins)) {
+                    got.add("+" + finalCoins + " moedas");
+                }
+                ConfigurationSection xp = ObraDefinition.section(order, "skill-xp");
+                for (String skill : xp.getKeys(false)) {
+                    if (plugin.getCivsHook().addSkillXp(player, skill, xp.getDouble(skill))) {
+                        got.add("+" + (int) xp.getDouble(skill) + " XP de " + service.config()
+                                .getString("skill-names." + skill, skill));
+                    }
+                }
+                player.sendMessage("§a✔ Encomenda entregue" + (got.isEmpty() ? "" : ": §f" + String.join("§7, §f", got)));
+                player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.3f);
+                openOrders(player, person);
+            });
         }
         show(player, holder);
     }
@@ -283,6 +342,46 @@ final class ObraFolk {
                 m.setFood(food);
             });
             button(holder, THREE[slot++], icon, shift -> buy(player, meal.clone(), price));
+        }
+        String rationKey = "racao:" + person.town();
+        ObraService.TownBonuses bonuses = service.townBonuses(person.town());
+        if (!bonuses.hasKitchen()) {
+            holder.getInventory().setItem(22, item(Material.GRAY_DYE, "§7Ração Diária da Vila",
+                    List.of("§7Construa uma cozinha para liberar.")));
+        } else if (daily.did(player, rationKey)) {
+            holder.getInventory().setItem(22, item(Material.LIME_DYE, "§aRação Diária já recebida",
+                    List.of("§7Volte amanhã para pegar outra.")));
+        } else {
+            String rationEffects = "REGENERATION:1:60,SPEED:1:60";
+            List<String> rationLore = new ArrayList<>();
+            rationLore.add("§74x Pão quente da vila (grátis)");
+            rationLore.addAll(effectLines(rationEffects));
+            rationLore.add("§81x por dia por vila");
+            button(holder, 22, item(Material.BREAD, "§aRação Diária da Vila", rationLore), shift -> {
+                if (daily.did(player, rationKey) || !service.townBonuses(person.town()).hasKitchen()) {
+                    return;
+                }
+                if (player.getInventory().firstEmpty() < 0) {
+                    player.sendMessage("§eSeu inventário está cheio.");
+                    refuse(player);
+                    return;
+                }
+                ItemStack ration = item(Material.BREAD, "§aRação da Vila", effectLines(rationEffects));
+                ration.setAmount(4);
+                ration.editMeta(m -> {
+                    m.getPersistentDataContainer().set(mealKey, PersistentDataType.STRING, rationEffects);
+                    var food = m.getFood();
+                    food.setNutrition(6);
+                    food.setSaturation(8f);
+                    food.setCanAlwaysEat(true);
+                    m.setFood(food);
+                });
+                daily.put(player, rationKey, 1);
+                ObraItems.give(player, ration);
+                player.sendMessage("§a✔ Você recebeu 4x Ração da Vila!");
+                player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_YES, 1f, 1f);
+                openKitchen(player, person);
+            });
         }
         show(player, holder);
     }
@@ -510,26 +609,45 @@ final class ObraFolk {
         for (TownSnapshot town : service.towns()) {
             Book book = service.book(town.name());
             if (service.has(town.name(), "tesoureiro") && !ObraDaily.today().equals(book.days.get("tesouro"))
-                    && Bukkit.getOnlinePlayers().stream().anyMatch(p -> town.members().contains(p.getUniqueId()))
-                    && plugin.getCivsHook().depositTownBank(town.name(), income(town.name()))) {
-                book.days.put("tesouro", ObraDaily.today());
-                service.changed();
-                announce(town.name(), "§6⚖ O tesoureiro pôs " + income(town.name()) + " moedas no banco de "
-                        + town.name() + ".");
+                    && Bukkit.getOnlinePlayers().stream().anyMatch(p -> town.members().contains(p.getUniqueId()))) {
+                ObraService.TownBonuses bonuses = service.townBonuses(town.name());
+                int residents = plugin.getCivsHook().residents(town.name());
+                int activeBuildings = plugin.getCivsHook().workplaces(town.name()).size();
+                int payout = (int) Math.round(ObraSynergy.scaledDailyTax(income(town.name()), residents,
+                        activeBuildings, bonuses));
+                if (payout > 0 && plugin.getCivsHook().depositTownBank(town.name(), payout)) {
+                    book.days.put("tesouro", ObraDaily.today());
+                    service.changed();
+                    announce(town.name(), "§6⚖ O tesoureiro pôs " + payout + " moedas no banco de "
+                            + town.name() + ".");
+                }
             }
         }
     }
 
     private void openTreasury(Player player, Person person) {
         Holder holder = open(player, person, 27, Material.GOLD_BLOCK);
-        double bank = plugin.getCivsHook().townBank(service.town(person.town()).center());
+        TownSnapshot town = service.town(person.town());
+        double bank = town == null ? 0.0 : plugin.getCivsHook().townBank(town.center());
         boolean paid = ObraDaily.today().equals(service.book(person.town()).days.get("tesouro"));
-        holder.getInventory().setItem(11, item(Material.CHEST, "§eBanco da vila: " + (int) bank + " moedas",
+        ObraService.TownBonuses bonuses = service.townBonuses(person.town());
+        int residents = plugin.getCivsHook().residents(person.town());
+        int activeBuildings = plugin.getCivsHook().workplaces(person.town()).size();
+        int dailyIncome = (int) Math.round(ObraSynergy.scaledDailyTax(income(person.town()), residents,
+                activeBuildings, bonuses));
+        int incomePct = (int) Math.round((bonuses.incomeMultiplier() - 1.0) * 100.0);
+        int salePct = (int) Math.round((bonuses.saleMultiplier() - 1.0) * 100.0);
+
+        holder.getInventory().setItem(10, item(Material.CHEST, "§eBanco da vila: " + (int) bank + " moedas",
                 List.of("§7Os donos usam estas moedas no menu do Civs.")));
-        holder.getInventory().setItem(13, item(Material.CLOCK, "§eRenda de hoje: " + income(person.town()) + " moedas",
+        holder.getInventory().setItem(12, item(Material.CLOCK, "§eRenda de hoje: " + dailyIncome + " moedas",
                 List.of(paid ? "§aJá está no banco" : "§7Entra quando alguém da vila aparece",
-                        "§7Cresce com cada obra pronta da vila.")));
-        button(holder, 15, item(Material.GOLD_NUGGET, "§aDoar para a vila", List.of("§7Clique: 50 moedas",
+                        "§7Residentes: §f" + residents + " §8| §7Prédios: §f" + activeBuildings,
+                        "§7Obras concluídas: §f" + bonuses.completedWorks()
+                                + " §8(nível total " + bonuses.totalLevels() + ")",
+                        "§aBônus de renda: +" + incomePct + "%",
+                        "§aBônus de venda: +" + salePct + "%")));
+        button(holder, 14, item(Material.GOLD_NUGGET, "§aDoar para a vila", List.of("§7Clique: 50 moedas",
                 "§7Shift + clique: 500 moedas")), shift -> {
                     int coins = shift ? 500 : 50;
                     if (!charge(player, coins)) {
@@ -543,6 +661,35 @@ final class ObraFolk {
                     player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 0.8f);
                     openTreasury(player, person);
                 });
+        var workService = plugin.getVillageWorkService();
+        boolean canClaim = plugin.getCivsHook().isTownOwner(player, person.town())
+                || player.hasPermission("rpg.admin");
+        if (workService != null && canClaim) {
+            var rep = workService.report(person.town());
+            double pending = rep == null ? 0.0 : rep.pendingDividend();
+            button(holder, 16, item(pending >= 0.01 ? Material.EMERALD : Material.GRAY_DYE,
+                    pending >= 0.01 ? "§a§lResgatar Dividendos" : "§7Resgatar Dividendos",
+                    List.of("§7Disponível: §6" + String.format(Locale.US, "%.2f", pending) + " moedas",
+                            "§7Gerados pelos trabalhadores de " + person.town() + ".")),
+                    shift -> {
+                        double got = workService.claimDividend(player, person.town());
+                        if (got > 0) {
+                            player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.1f);
+                            player.sendMessage("§aDividendos resgatados: §6"
+                                    + String.format(Locale.US, "%.2f", got) + " moedas§a!");
+                        } else {
+                            player.sendMessage("§eNenhum dividendo disponível para resgatar agora.");
+                        }
+                        openTreasury(player, person);
+                    });
+        } else {
+            button(holder, 16, item(Material.GRAY_DYE, "§7Resgatar Dividendos",
+                    List.of(workService == null ? "§7Use /rpg para acessar os dividendos."
+                            : "§7Apenas o dono da vila pode resgatar.")),
+                    shift -> player.sendMessage(workService == null
+                            ? "§eUse /rpg para acessar os dividendos da vila."
+                            : "§eApenas o dono de " + person.town() + " pode resgatar dividendos."));
+        }
         show(player, holder);
     }
 

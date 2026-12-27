@@ -1,6 +1,7 @@
 package dev.daniel730.rpgserver.storage;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
+import dev.daniel730.rpgserver.hook.CivsHook;
 import dev.daniel730.rpgserver.hook.CivsHook.RegionBounds;
 import dev.daniel730.rpgserver.hook.CivsHook.StorageTown;
 import dev.daniel730.rpgserver.hook.CivsHook.Workplace;
@@ -62,7 +63,13 @@ import java.util.logging.Level;
  */
 public final class VillageWorkService {
 
+    public record TownReport(String town, boolean on, boolean hasWarehouse, int level, String levelName, int trips,
+                             int workers, int residents, int harvestedToday, int suppliedToday, double salesToday,
+                             double coinsToday, double coinsCapToday, double pendingDividend, boolean idle,
+                             double incomeMultiplier, double saleMultiplier) {}
+
     private static final long APART_TICKS = 100;
+    private static final long AUTO_ENABLE_DELAY_TICKS = 120L;
 
     private final RpgServerPlugin plugin;
     private final VillageStorageService storage;
@@ -73,6 +80,7 @@ public final class VillageWorkService {
     /** Looking recipes up is slow; the ones of the game do not change. */
     private final Handbook handbook = new Handbook();
     private BukkitTask task;
+    private BukkitTask autoEnableTask;
     private long round;
 
     public VillageWorkService(RpgServerPlugin plugin, VillageStorageService storage) {
@@ -97,20 +105,52 @@ public final class VillageWorkService {
         towns = read;
         long every = book.minutes * 60L * 20;
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::round, every, every);
+        autoEnableTask = Bukkit.getScheduler().runTaskLater(plugin, this::ensureDefaultEnabled, AUTO_ENABLE_DELAY_TICKS);
     }
 
     public void stop() {
+        if (autoEnableTask != null) {
+            autoEnableTask.cancel();
+            autoEnableTask = null;
+        }
         if (task != null) {
             task.cancel();
             task = null;
         }
     }
 
-    private void save() {
+    private void ensureDefaultEnabled() {
+        autoEnableTask = null;
+        boolean changed = false;
+        for (CivsHook.TownSnapshot snapshot : plugin.getCivsHook().listTowns()) {
+            if (snapshot == null || snapshot.name() == null || towns.containsKey(snapshot.name())) {
+                continue;
+            }
+            StorageTown town = plugin.getCivsHook().storageTown(snapshot.name());
+            if (town != null && !town.warehouses().isEmpty() && !towns.containsKey(town.name())) {
+                WorkBook.Town record = new WorkBook.Town();
+                record.on = true;
+                towns.put(town.name(), record);
+                changed = true;
+            }
+        }
+        if (changed) {
+            save();
+        }
+    }
+
+    private ObraService.TownBonuses bonuses(String townName) {
+        ObraService obra = plugin.getObraService();
+        return obra != null ? obra.townBonuses(townName) : ObraService.TownBonuses.NONE;
+    }
+
+    private boolean save() {
         try {
             WorkBook.write(towns).save(file);
+            return true;
         } catch (IOException e) {
             plugin.getLogger().log(Level.SEVERE, "Trabalho: não deu para gravar trabalho-estado.yml.", e);
+            return false;
         }
     }
 
@@ -176,10 +216,12 @@ public final class VillageWorkService {
                             && town.people().containsAll(a)).findFirst()
                     .ifPresent(a -> groups.computeIfAbsent(a, x -> new ArrayList<>()).add(place));
         }
+        ObraService.TownBonuses bonuses = bonuses(town.name());
         int workers = book.workers(record.trips, plugin.getCivsHook().residents(town.name()));
         int loads = 0;
         for (Map.Entry<Set<UUID>, List<Workplace>> group : groups.entrySet()) {
-            WorkShift.Rules rules = book.shift(record, workers, shifts);
+            WorkShift.Rules rules = book.shift(record, workers, shifts, bonuses.incomeMultiplier(),
+                    bonuses.saleMultiplier());
             if (rules.loads() > loads) {
                 WorkShift.Rules left = new WorkShift.Rules(rules.level(), rules.loads() - loads, rules.coins(),
                         rules.keep(), rules.reserve(), rules.minLoad(), rules.maxLoad(),
@@ -228,11 +270,23 @@ public final class VillageWorkService {
         String[] who = plugin.getObraService() == null ? new String[trips.size()]
                 : plugin.getObraService().errands(town.name(), trips.stream().map(t -> new ObraService.Load(
                         at(byId.get(t.from()), warehouse), at(byId.get(t.to()), warehouse), t.item())).toList());
+        boolean vaultEnabled = plugin.getVaultHook().isEnabled();
         for (Trip trip : trips) {
             Workplace from = byId.get(trip.from());
             Workplace to = byId.get(trip.to());
-            if (trip.kind() == Kind.SALE) {
-                pay(from.owners(), trip.coins());
+            if (trip.kind() == Kind.SALE && vaultEnabled && trip.coins() > 0) {
+                double[] split = VillageWorkMath.splitSale(trip.coins(), book.dividendShare);
+                double dividendAdd = split[1];
+                if (from != null && !from.owners().isEmpty() && split[0] > 0) {
+                    if (!pay(from.owners(), split[0])) {
+                        dividendAdd += split[0];
+                    }
+                } else if (split[0] > 0) {
+                    dividendAdd += split[0];
+                }
+                if (dividendAdd > 0) {
+                    record.pendingDividend += dividendAdd;
+                }
             }
             entries.add(new Entry(who[entries.size()], trip.kind(), from == null ? null : from.type(),
                     to == null ? null : to.type(), trip.item(), trip.amount(), trip.coins(), trip.crafted()));
@@ -253,10 +307,19 @@ public final class VillageWorkService {
         return place == null ? warehouse : place.at();
     }
 
-    private void pay(Set<UUID> owners, double coins) {
-        for (UUID owner : owners) {
-            plugin.getVaultHook().getEconomy().depositPlayer(Bukkit.getOfflinePlayer(owner), coins / owners.size());
+    private boolean pay(Set<UUID> owners, double coins) {
+        if (owners == null || owners.isEmpty() || coins <= 0) {
+            return false;
         }
+        double share = coins / owners.size();
+        boolean allOk = true;
+        for (UUID owner : owners) {
+            var resp = plugin.getVaultHook().getEconomy().depositPlayer(Bukkit.getOfflinePlayer(owner), share);
+            if (resp == null || !resp.transactionSuccess()) {
+                allOk = false;
+            }
+        }
+        return allOk;
     }
 
     // ---- chests ---------------------------------------------------------------
@@ -454,6 +517,127 @@ public final class VillageWorkService {
         }
     }
 
+    // ---- public API -----------------------------------------------------------
+
+    public TownReport report(String townName) {
+        if (townName == null || book == null) {
+            return null;
+        }
+        StorageTown town = plugin.getCivsHook().storageTown(townName);
+        if (town == null) {
+            return null;
+        }
+        WorkBook.Town record = towns.get(town.name());
+        if (record == null) {
+            record = new WorkBook.Town();
+        }
+        record.today(LocalDate.now().toEpochDay());
+        int residents = plugin.getCivsHook().residents(town.name());
+        int workers = book.workers(record.trips, residents);
+        int level = book.level(record.trips);
+        String levelName = book.levels.get(level - 1).name();
+        ObraService.TownBonuses bonuses = bonuses(town.name());
+        double cap = VillageWorkMath.dailyCap(workers, book.coinsPerWorker, bonuses.incomeMultiplier());
+        return new TownReport(town.name(), record.on, !town.warehouses().isEmpty(), level, levelName, record.trips,
+                workers, residents, record.harvested, record.supplied, record.sales, record.coins, cap,
+                record.pendingDividend, record.idle, bonuses.incomeMultiplier(), bonuses.saleMultiplier());
+    }
+
+    public boolean toggle(Player player, String townName) {
+        if (player == null || townName == null || book == null) {
+            return false;
+        }
+        StorageTown town = plugin.getCivsHook().storageTown(townName);
+        if (town == null) {
+            return false;
+        }
+        WorkBook.Town current = towns.get(town.name());
+        boolean currentState = current != null && current.on;
+        if (!VillageStorageService.isOwner(player, town) && !player.hasPermission("rpg.admin")) {
+            player.sendMessage("§cSó o dono da vila decide isto.");
+            return currentState;
+        }
+        boolean next = !currentState;
+        if (next && town.warehouses().isEmpty()) {
+            player.sendMessage("§cFalta um Armazém. §7É para lá que os moradores levam a colheita.");
+            return false;
+        }
+        towns.computeIfAbsent(town.name(), n -> new WorkBook.Town()).on = next;
+        save();
+        if (next) {
+            shift(town.name(), 1);
+        }
+        return next;
+    }
+
+    public double claimDividend(Player player, String townName) {
+        if (player == null || townName == null || !plugin.getVaultHook().isEnabled()) {
+            return 0;
+        }
+        StorageTown town = plugin.getCivsHook().storageTown(townName);
+        if (town == null) {
+            return 0;
+        }
+        if (!VillageStorageService.isOwner(player, town) && !player.hasPermission("rpg.admin")) {
+            return 0;
+        }
+        WorkBook.Town record = towns.get(town.name());
+        if (record == null) {
+            return 0;
+        }
+        double prev = record.pendingDividend;
+        double amount = Math.floor(prev * 100.0 + 1e-9) / 100.0;
+        if (amount <= 0 || !Double.isFinite(amount)) {
+            return 0;
+        }
+        record.pendingDividend = Math.max(0.0, prev - amount);
+        if (!save()) {
+            record.pendingDividend = prev;
+            return 0;
+        }
+        boolean deposited;
+        try {
+            deposited = plugin.getVaultHook().deposit(player, amount);
+        } catch (RuntimeException ex) {
+            record.pendingDividend = prev;
+            save();
+            throw ex;
+        }
+        if (!deposited) {
+            record.pendingDividend = prev;
+            save();
+            return 0;
+        }
+        return amount;
+    }
+
+    public List<String> loginSummary(Player player) {
+        if (player == null || book == null) {
+            return List.of();
+        }
+        List<String> lines = new ArrayList<>();
+        UUID id = player.getUniqueId();
+        for (CivsHook.TownSnapshot snapshot : plugin.getCivsHook().listTowns()) {
+            if (snapshot == null || !snapshot.members().contains(id)) {
+                continue;
+            }
+            TownReport r = report(snapshot.name());
+            if (r == null) {
+                continue;
+            }
+            if (r.pendingDividend() >= 1.0) {
+                lines.add("§6[Vila " + r.town() + "] §7Dividendo disponível: §f" + Math.round(r.pendingDividend())
+                        + " moedas §7(resgate em §e/rpg§7).");
+            } else if (!r.on() && r.hasWarehouse()) {
+                lines.add("§e[Vila " + r.town() + "] §7Trabalho dos moradores desligado §7(use §e/trabalho ligar§7).");
+            } else if (r.harvestedToday() > 0 || r.suppliedToday() > 0 || r.salesToday() > 0) {
+                lines.add("§a[Vila " + r.town() + "] §7Hoje: §f" + r.harvestedToday() + "§7 colhidos, §f"
+                        + r.suppliedToday() + "§7 levados, §f" + Math.round(r.salesToday()) + "§7 moedas em vendas.");
+            }
+        }
+        return lines;
+    }
+
     // ---- /trabalho ------------------------------------------------------------
 
     void status(Player player) {
@@ -466,6 +650,8 @@ public final class VillageWorkService {
         int residents = plugin.getCivsHook().residents(town.name());
         int workers = book.workers(record.trips, residents);
         int level = book.level(record.trips);
+        ObraService.TownBonuses bonuses = bonuses(town.name());
+        double cap = VillageWorkMath.dailyCap(workers, book.coinsPerWorker, bonuses.incomeMultiplier());
         player.sendMessage("§6§lTrabalho em " + town.name() + "§r " + (record.on ? "§aligado" : "§7desligado")
                 + "§7, nível §f" + level + " §7(" + book.levels.get(level - 1).name() + ")");
         if (town.warehouses().isEmpty()) {
@@ -480,7 +666,11 @@ public final class VillageWorkService {
             player.sendMessage("§7Hoje: §f" + record.harvested + "§7 itens guardados, §f" + record.supplied
                     + "§7 levados às construções, §f" + Math.round(record.sales) + "§7 moedas em vendas.");
             player.sendMessage("§7Renda do dia usada: §f" + Math.round(record.coins) + " de "
-                    + Math.round(workers * book.coinsPerWorker) + " moedas§7. Conta as vendas e o que vai para quem paga.");
+                    + Math.round(cap) + " moedas§7. Conta as vendas e o que vai para quem paga.");
+            if (record.pendingDividend >= 1.0) {
+                player.sendMessage("§6Dividendo pendente: §f" + Math.round(record.pendingDividend)
+                        + " moedas§7 (resgate em §e/rpg§7).");
+            }
             record.last.forEach(e -> player.sendMessage(line(player, e)));
             if (record.idle) {
                 player.sendMessage("§7No último turno ninguém levou nada: ou as construções tinham menos de §f"

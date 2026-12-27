@@ -4,74 +4,76 @@ minutes: 5
 away-every: 3
 
 # O armazém guarda a colheita até ter esta quantidade de cada item; só o que passa disso vai à venda.
-keep: 640
+keep: 512
 # O que as construções não podem tirar do armazém: fica para os jogadores.
 reserve: 128
 # Uma viagem só sai com pelo menos min-load itens, e leva até max-load.
-min-load: 32
-max-load: 256
+min-load: 16
+max-load: 384
 
 # Quanto cada morador empregado pode render por dia real, somando as vendas e o que ele leva às lojas e abrigos que pagam.
-# Um morador já rende perto de 50 moedas por dia só por morar na vila.
-coins-per-worker: 40
+coins-per-worker: 180
+
+# Fração das vendas (0.0 a 0.5) acumulada como dividendo resgatável da vila. O restante vai direto aos donos.
+dividend-share: 0.30
 
 # A vila sobe de nível com as viagens feitas. Cada nível emprega mais gente (nunca mais do que os moradores que há).
 levels:
-  - {trips: 0, workers: 2, name: "Primeiros ajudantes", gives: "colhem e levam ferramentas e material às farms"}
-  - {trips: 150, workers: 3, name: "Feira", gives: "vendem o que sobra da colheita"}
-  - {trips: 600, workers: 4, name: "Oficina", gives: "fazem as ferramentas e o pão que faltam"}
-  - {trips: 1500, workers: 5, name: "Mutirão", gives: "mais um morador trabalhando"}
-  - {trips: 3500, workers: 6, name: "Vila que anda sozinha", gives: "mais um morador trabalhando"}
+  - {trips: 0, workers: 3, name: "Primeiros ajudantes", gives: "colhem e levam ferramentas e material às farms"}
+  - {trips: 120, workers: 4, name: "Feira", gives: "vendem o que sobra da colheita"}
+  - {trips: 400, workers: 6, name: "Oficina", gives: "fazem as ferramentas e o pão que faltam"}
+  - {trips: 1000, workers: 8, name: "Mutirão", gives: "mais moradores trabalhando"}
+  - {trips: 2200, workers: 10, name: "Vila que anda sozinha", gives: "equipe completa de moradores"}
 
-# Moedas por 64 do que sobra. De propósito bem abaixo das lojas do Civs e das encomendas: quem quer lucro constrói a loja.
+# Moedas por 64 do que sobra. Rebalanceado (~3x) para vilas grandes gerarem renda relevante.
 prices:
-  WHEAT: 6
-  POTATO: 4
-  CARROT: 4
-  BEETROOT: 6
-  SUGAR_CANE: 6
-  MELON_SLICE: 4
-  PUMPKIN: 8
-  APPLE: 8
-  COCOA_BEANS: 6
-  CACTUS: 4
-  RED_MUSHROOM: 6
-  BROWN_MUSHROOM: 6
-  DEAD_BUSH: 1
-  POISONOUS_POTATO: 1
-  BREAD: 12
-  MUTTON: 10
-  BEEF: 10
-  PORKCHOP: 10
-  CHICKEN: 10
-  RABBIT: 10
-  COD: 6
-  SALMON: 6
-  TROPICAL_FISH: 6
-  PUFFERFISH: 6
-  EGG: 6
-  HONEYCOMB: 10
-  LEATHER: 16
-  WHITE_WOOL: 12
-  OAK_LOG: 6
-  SPRUCE_LOG: 6
-  BIRCH_LOG: 6
-  JUNGLE_LOG: 6
-  ACACIA_LOG: 6
-  DARK_OAK_LOG: 6
-  MANGROVE_LOG: 6
-  CHERRY_LOG: 6
-  CRIMSON_STEM: 6
-  WARPED_STEM: 6
-  SAND: 3
-  GRAVEL: 3
-  COBBLESTONE: 2
-  FLINT: 4
-  ICE: 4
-  COAL: 16
-  COPPER_INGOT: 16
-  IRON_INGOT: 32
-  GOLD_INGOT: 32
-  LAPIS_LAZULI: 16
-  REDSTONE: 12
-  QUARTZ: 12
+  WHEAT: 18
+  POTATO: 12
+  CARROT: 12
+  BEETROOT: 18
+  SUGAR_CANE: 18
+  MELON_SLICE: 12
+  PUMPKIN: 24
+  APPLE: 24
+  COCOA_BEANS: 18
+  CACTUS: 12
+  RED_MUSHROOM: 18
+  BROWN_MUSHROOM: 18
+  DEAD_BUSH: 3
+  POISONOUS_POTATO: 3
+  BREAD: 36
+  MUTTON: 28
+  BEEF: 28
+  PORKCHOP: 28
+  CHICKEN: 28
+  RABBIT: 28
+  COD: 18
+  SALMON: 18
+  TROPICAL_FISH: 18
+  PUFFERFISH: 18
+  EGG: 18
+  HONEYCOMB: 30
+  LEATHER: 45
+  WHITE_WOOL: 36
+  OAK_LOG: 18
+  SPRUCE_LOG: 18
+  BIRCH_LOG: 18
+  JUNGLE_LOG: 18
+  ACACIA_LOG: 18
+  DARK_OAK_LOG: 18
+  MANGROVE_LOG: 18
+  CHERRY_LOG: 18
+  CRIMSON_STEM: 18
+  WARPED_STEM: 18
+  SAND: 9
+  GRAVEL: 9
+  COBBLESTONE: 6
+  FLINT: 12
+  ICE: 12
+  COAL: 48
+  COPPER_INGOT: 48
+  IRON_INGOT: 96
+  GOLD_INGOT: 96
+  LAPIS_LAZULI: 48
+  REDSTONE: 36
+  QUARTZ: 36

@@ -31,6 +31,8 @@ final class WorkBook {
         double sales;
         int harvested;
         int supplied;
+        /** Accumulated town dividend waiting to be claimed; never reset by {@link #today(long)}. */
+        double pendingDividend;
         /** Newest first; not kept across restarts. */
         final Deque<Entry> last = new ArrayDeque<>();
         /** When the last shift was; not kept either. */
@@ -58,6 +60,7 @@ final class WorkBook {
     final int minLoad;
     final int maxLoad;
     final double coinsPerWorker;
+    final double dividendShare;
     final List<Level> levels = new ArrayList<>();
     final Map<Material, Double> prices = new EnumMap<>(Material.class);
 
@@ -69,6 +72,8 @@ final class WorkBook {
         minLoad = rules.getInt("min-load", 32);
         maxLoad = Math.max(1, rules.getInt("max-load", 256));
         coinsPerWorker = rules.getDouble("coins-per-worker", 40);
+        double rawShare = rules.getDouble("dividend-share", 0.30);
+        dividendShare = Double.isFinite(rawShare) ? Math.max(0.0, Math.min(0.50, rawShare)) : 0.30;
         for (Map<?, ?> m : rules.getMapList("levels")) {
             levels.add(new Level(((Number) m.get("trips")).intValue(), ((Number) m.get("workers")).intValue(),
                     String.valueOf(m.get("name")), String.valueOf(m.get("gives"))));
@@ -102,8 +107,21 @@ final class WorkBook {
     }
 
     WorkShift.Rules shift(Town town, int workers, int shifts) {
+        return shift(town, workers, shifts, 1.0, 1.0);
+    }
+
+    WorkShift.Rules shift(Town town, int workers, int shifts, double incomeMult, double saleMult) {
+        double cap = VillageWorkMath.dailyCap(workers, coinsPerWorker, incomeMult);
+        Map<Material, Double> effectivePrices = saleMult == 1.0 ? prices : scalePrices(prices, saleMult);
         return new WorkShift.Rules(level(town.trips), workers * shifts,
-                Math.max(0, workers * coinsPerWorker - town.coins), keep, reserve, minLoad, maxLoad, prices);
+                Math.max(0, cap - town.coins), keep, reserve, minLoad, maxLoad, effectivePrices);
+    }
+
+    private static Map<Material, Double> scalePrices(Map<Material, Double> base, double saleMult) {
+        double mult = Double.isFinite(saleMult) ? Math.max(0.0, saleMult) : 1.0;
+        Map<Material, Double> out = new EnumMap<>(Material.class);
+        base.forEach((material, price) -> out.put(material, price * mult));
+        return out;
     }
 
     /** Writes down a shift that really happened. */
@@ -136,6 +154,8 @@ final class WorkBook {
             town.sales = s.getDouble("vendas");
             town.harvested = s.getInt("colhido");
             town.supplied = s.getInt("levado");
+            double dividend = s.getDouble("dividendo", 0.0);
+            town.pendingDividend = Double.isFinite(dividend) ? Math.max(0.0, dividend) : 0.0;
             out.put(name, town);
         }
         return out;
@@ -152,6 +172,7 @@ final class WorkBook {
             s.set("vendas", town.sales);
             s.set("colhido", town.harvested);
             s.set("levado", town.supplied);
+            s.set("dividendo", town.pendingDividend);
         });
         return yaml;
     }

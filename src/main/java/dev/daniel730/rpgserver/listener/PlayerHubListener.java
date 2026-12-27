@@ -186,6 +186,35 @@ public final class PlayerHubListener implements Listener {
                 player.performCommand(dev.daniel730.rpgserver.tracker.WaypointTrackerService
                         .trackCommand(poi.name(), target));
             }
+            case TOGGLE_TOWN_WORK -> {
+                if (plugin.getVillageWorkService() != null && click.payload() != null) {
+                    plugin.getVillageWorkService().toggle(player, click.payload());
+                }
+                PlayerHubGui.render(plugin, player, holder);
+            }
+            case CLAIM_TOWN_DIVIDEND -> {
+                if (plugin.getVillageWorkService() != null && click.payload() != null) {
+                    String town = click.payload();
+                    if (!plugin.getCivsHook().isTownOwner(player, town) && !player.hasPermission("rpg.admin")) {
+                        plugin.getMessageUtil().send(player,
+                                "<red>Apenas o dono de <white>" + town + "</white> pode resgatar dividendos.</red>");
+                    } else {
+                        double claimed = plugin.getVillageWorkService().claimDividend(player, town);
+                        if (claimed > 0) {
+                            player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.1f);
+                            String formatted = Math.abs(claimed - Math.rint(claimed)) < 0.005
+                                    ? String.format(java.util.Locale.US, "%.0f", claimed)
+                                    : String.format(java.util.Locale.US, "%.2f", claimed);
+                            plugin.getMessageUtil().send(player,
+                                    "<green>Dividendos resgatados: <gold>" + formatted + " moedas</gold>!</green>");
+                        } else {
+                            plugin.getMessageUtil().send(player,
+                                    "<yellow>Nenhum dividendo disponível para resgatar agora.</yellow>");
+                        }
+                    }
+                }
+                PlayerHubGui.render(plugin, player, holder);
+            }
             case BACK -> {
                 if (holder.popScreen()) {
                     PlayerHubGui.render(plugin, player, holder);

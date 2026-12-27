@@ -89,6 +89,7 @@ public final class ObraService {
     private final ObraCinematic cinematic;
     private final ObraBrush brush;
     private final ObraTerrainHistory terrainHistory;
+    private final ObraSynergy synergy = new ObraSynergy();
     /** Makes the little buildings. */
     private CivsDesigner designer;
     private YamlConfiguration config = new YamlConfiguration();
@@ -926,6 +927,27 @@ public final class ObraService {
                 .findFirst().orElse(null);
     }
 
+    public record TownBonuses(int completedWorks, int totalLevels, boolean hasCastle, boolean hasMarket,
+                              boolean hasKitchen, boolean hasDojo, boolean hasWall,
+                              double incomeMultiplier, double saleMultiplier, int dailyKitBonus) {
+        public static final TownBonuses NONE = new TownBonuses(0, 0, false, false, false, false, false, 1.0, 1.0, 0);
+    }
+
+    public ObraSynergy synergy() {
+        return synergy;
+    }
+
+    public TownBonuses townBonuses(String townName) {
+        if (townName == null || townName.isBlank() || state == null) {
+            return TownBonuses.NONE;
+        }
+        List<ObraSynergy.WorkLevel> levels = new ArrayList<>();
+        for (ObraDefinition obra : obras(townName)) {
+            levels.add(new ObraSynergy.WorkLevel(obra.category(), level(townName, obra)));
+        }
+        return ObraSynergy.compute(levels);
+    }
+
     /** 0 until the building stands. */
     int level(String town, ObraDefinition obra) {
         Work work = state.work(town, obra.id());
@@ -933,7 +955,7 @@ public final class ObraService {
     }
 
     int finishedCount(String town) {
-        return (int) obras.stream().filter(o -> finished(town, o)).count();
+        return (int) obras(town).stream().filter(o -> finished(town, o)).count();
     }
 
     /** Whether some building of the town grew enough to have who does this. */
