@@ -13,14 +13,21 @@ final class CivsGrounds {
 
     /** Kitchen garden of a town: a bit of everything and a shed at the back. */
     private static final String KITCHEN_GARDEN = "@horta";
-    /** Mob farms whose animals can jump very high or fly, requiring a fully enclosed roof. */
-    private static final Set<String> ENCLOSED_ROOF_MOBS = Set.of("goat_farm", "apiary", "allay_gathering",
-            "magma_cube_farm");
+    /** Mob farms whose mobs jump high, fly, or are hostile, requiring a fully enclosed roof. */
+    private static final Set<String> ENCLOSED_ROOF_MOBS = Set.of(
+            "goat_farm", "apiary", "allay_gathering", "magma_cube_farm",
+            "blaze_farm", "creeper_farm", "drowned_farm", "gold_piglin_farm",
+            "guardian_farm", "iron_golem_farm", "phantom_farm", "skeleton_farm",
+            "spider_farm", "witch_farm", "wither_skeleton_farm", "zombie_farm");
     /** Mob farms whose mobs jump over a 1-block fence, or step on it from a bale, and need 2-block-high walls. */
     private static final Set<String> HIGH_FENCE_MOBS = Set.of("slime_farm", "stables", "donkey_farm", "mule_farm");
     /** Standard land animal pens where mobs must not have climbable blocks next to 1-high fences. */
     private static final Set<String> PEN_MOBS = Set.of("ranch", "sheep_farm", "pig_pen", "chicken_coop",
             "rabbit_hutch", "stables", "donkey_farm", "mule_farm");
+
+    static boolean isEnclosedMobFarm(String key) {
+        return ENCLOSED_ROOF_MOBS.contains(key);
+    }
 
     /** Free ground between the fence and anything to climb on; horses are wide and step up a whole block. */
     private int clearance() {
@@ -48,6 +55,8 @@ final class CivsGrounds {
         String key = spec.key();
         if (r <= 3 && spec.amount("white_wool") >= 10 && spec.amount("oak_fence") > 0) {
             stall();
+        } else if (ENCLOSED_ROOF_MOBS.contains(key) && !spec.asks("oak_fence_gate")) {
+            mobFarm();
         } else if (spec.asks("oak_fence_gate") || key.equals(KITCHEN_GARDEN)) {
             field();
         } else if (spec.amount("iron_bars") >= 20 && spec.asks("cobblestone_wall")) {
@@ -462,6 +471,122 @@ final class CivsGrounds {
             ridge++;
         }
         c.set(0, ridge - 1, 1, "lantern[hanging=true]");
+    }
+
+    /** Safe enclosed mob farm: solid walls, iron bar slits, spawn-proof closed roof, double chest and req extras. */
+    private void mobFarm() {
+        c.centerY = 0;
+        String key = spec.key();
+        int half = r;
+        int height = 3;
+        boolean nether = spec.asks("nether_bricks");
+        boolean prismarine = spec.asks("prismarine");
+        boolean wood = spec.asks("oak_log");
+        String wall = nether ? "nether_bricks" : prismarine ? "prismarine_bricks" : wood ? "@wood_planks" : "stone_bricks";
+        String pillar = nether ? "nether_bricks" : prismarine ? "dark_prismarine"
+                : wood ? ("witch_farm".equals(key) ? "dark_oak_log[axis=y]" : "spruce_log[axis=y]") : "stone_bricks";
+        String roof = nether ? "nether_brick_slab[type=bottom]" : prismarine ? "prismarine_brick_slab[type=bottom]"
+                : wood ? "@wood_slab[type=bottom]" : "stone_brick_slab[type=bottom]";
+
+        ground(half, wall);
+        for (int x = -half; x <= half; x++) {
+            for (int z = -half; z <= half; z++) {
+                boolean edge = Math.max(Math.abs(x), Math.abs(z)) == half;
+                boolean corner = Math.abs(x) == half && Math.abs(z) == half;
+                if (edge) {
+                    for (int y = 0; y < height; y++) {
+                        c.set(x, y, z, corner ? pillar : wall);
+                    }
+                }
+                c.set(x, height, z, roof);
+            }
+        }
+        // Ten iron bar viewing slits on front/sides, leaving back wall free for portals or storage.
+        for (int x : new int[]{-2, -1, 1, 2}) {
+            c.set(x, 1, -half, "iron_bars");
+        }
+        for (int z = -1; z <= 1; z++) {
+            c.set(-half, 1, z, "iron_bars");
+            c.set(half, 1, z, "iron_bars");
+        }
+        if (spec.asks("oak_door")) {
+            c.set(0, 0, -half, "@wood_door[facing=south,half=lower,hinge=left,open=false]");
+            c.set(0, 1, -half, "@wood_door[facing=south,half=upper,hinge=left,open=false]");
+            c.keep(0, 0, -half + 1);
+            c.keep(0, 1, -half + 1);
+        }
+        // Paired with the icon chest at (0, 0, 0) into a double chest.
+        c.set(1, 0, 0, "chest[facing=north]");
+        c.keep(0, 1, 0);
+        c.keep(1, 1, 0);
+
+        mobFarmExtras(key, half, height, wall);
+    }
+
+    private void mobFarmExtras(String key, int half, int height, String wall) {
+        switch (key) {
+            case "blaze_farm" -> {
+                c.set(-1, -1, 2, "magma_block");
+                c.set(1, -1, 2, "magma_block");
+            }
+            case "creeper_farm" -> {
+                for (int x = -1; x <= 1; x++) {
+                    c.set(x, height - 1, 1, "@wood_trapdoor[facing=north,half=top,open=false]");
+                }
+                c.set(0, height - 1, 2, "@wood_trapdoor[facing=north,half=top,open=false]");
+            }
+            case "drowned_farm" -> {
+                for (int x = -1; x <= 1; x++) {
+                    for (int z = 1; z <= 2; z++) {
+                        poolBlock(x, z, "water", wall);
+                    }
+                }
+            }
+            case "gold_piglin_farm" -> {
+                for (int y = 0; y < height; y++) {
+                    c.set(-2, y, half, "obsidian");
+                    c.set(1, y, half, "obsidian");
+                }
+                for (int x = -1; x <= 0; x++) {
+                    c.set(x, -1, half, "obsidian");
+                    c.set(x, height, half, "obsidian");
+                }
+            }
+            case "guardian_farm" -> {
+                for (int x : new int[]{-2, -1, 1, 2}) {
+                    for (int z = 1; z <= 2; z++) {
+                        poolBlock(x, z, "water", wall);
+                    }
+                }
+            }
+            case "iron_golem_farm" -> {
+                for (int x : new int[]{-2, -1, 1, 2}) {
+                    poolBlock(x, -2, "water", wall);
+                }
+                for (int x : new int[]{-2, 0, 2}) {
+                    c.set(x, 0, 2, "@color_bed[facing=south,part=foot]");
+                    c.set(x, 0, 3, "@color_bed[facing=south,part=head]");
+                }
+            }
+            case "phantom_farm" -> {
+                c.set(-2, 0, 2, "lantern");
+                c.set(2, 0, 2, "lantern");
+            }
+            case "witch_farm" -> c.set(-2, 0, 2, "cauldron");
+            case "wither_skeleton_farm" -> {
+                for (int x : new int[]{-2, -1, 1, 2}) {
+                    c.set(x, -1, 2, "soul_sand");
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    private void poolBlock(int x, int z, String fluid, String base) {
+        c.set(x, -1, z, fluid);
+        c.set(x, -2, z, base);
+        c.keep(x, 0, z);
     }
 
     /** Fully closed roof with zero gaps for flying or high-jumping mobs (bees, allays, goats, magma cubes). */

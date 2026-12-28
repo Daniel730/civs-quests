@@ -187,3 +187,15 @@ purifier;3;3;chest;chest*2 g:door*1 g:roof*25 g:window*4 furnace crafting_table 
 smithy;4;4;iron_block;g:window*4 g:door*1 g:roof*25 g:primary*80 g:secondary*15
 town_hall;5;7;obsidian;chest*4 g:door*2 g:window*8 g:stairs*4 g:roof*60 bookshelf*10 g:secondary*40 g:primary*150
 warehouse;6;6;chest;chest*25 g:door*2 g:window*8 g:stairs*4 g:roof*50 g:secondary*35 g:primary*125
+blaze_farm;3;3;chest;nether_bricks*16,stone_bricks*16 iron_bars*8 chest*2 magma_block*2
+creeper_farm;3;3;chest;cobblestone*16,stone_bricks*16 iron_bars*6 g:trapdoor*4 chest*2
+drowned_farm;3;3;chest;water*6 cobblestone*14,stone_bricks*14 iron_bars*6 chest*2
+gold_piglin_farm;4;4;chest;obsidian*10 nether_bricks*16,blackstone*16 iron_bars*8 chest*2
+guardian_farm;4;4;chest;water*8 prismarine*12,prismarine_bricks*12,stone_bricks*20 iron_bars*8 chest*2
+iron_golem_farm;4;4;chest;stone_bricks*20,cobblestone*20 iron_bars*8 water*4 g:bed*3 chest*2
+phantom_farm;3;3;chest;g:log*4 g:wood*12 iron_bars*8 lantern*2 chest*2
+skeleton_farm;3;3;chest;cobblestone*16,stone_bricks*16 iron_bars*6 chest*2 g:door*1
+spider_farm;3;3;chest;cobblestone*16,stone_bricks*16 iron_bars*6 chest*2 g:door*1
+witch_farm;3;3;chest;g:log*4 g:wood*12 iron_bars*6 cauldron*1 chest*2
+wither_skeleton_farm;4;4;chest;nether_bricks*24 iron_bars*10 soul_sand*4,soul_soil*4 chest*2
+zombie_farm;3;3;chest;cobblestone*16,stone_bricks*16 iron_bars*6 chest*2 g:door*1

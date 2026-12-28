@@ -149,4 +149,52 @@ public class ObraTerraformTest {
         assertEquals("dirt", plan.blocks().get(new Pos(-1, 64, 0)));
         assertEquals("stone", plan.blocks().get(new Pos(-3, 64, 0)));
     }
+
+    @Test
+    public void apronCladsExposedCutAndFillFacesWithRetainingWall() {
+        ObraTerrain terrain = new ObraTerrain(-10, -10, 21);
+        for (int x = -10; x <= 10; x++) {
+            for (int z = -10; z <= 10; z++) {
+                // Steep enough slope (rise = 6 on east/west inside margin=3) to leave exposed cut and fill faces.
+                int h = 64 + Math.max(-4, Math.min(5, x));
+                terrain.set(x, z, h, h, false);
+            }
+        }
+        Rect footprint = new Rect(-2, -2, 2, 2);
+        ObraTerraform.Plan plan = ObraTerraform.plan(footprint, 64, terrain, 3, 5);
+        java.util.Set<String> wallMats = java.util.Set.of("cobblestone", "mossy_cobblestone", "andesite");
+
+        // Any cut column on d > 0 adjacent to a neighbor >= 2 blocks higher gets retaining wall cladding above groundY,
+        // and targetHeights reflects the raised wall top so pathing won't route through solid masonry.
+        boolean foundCutCladding = plan.blocks().entrySet().stream().anyMatch(e -> {
+            Pos p = e.getKey();
+            Integer ty = plan.targetHeights().get(ObraTerraform.columnKey(p.x(), p.z()));
+            return p.x() > 2 && ty != null && p.y() > 64 && p.y() <= ty && wallMats.contains(e.getValue());
+        });
+        assertTrue("Expected retaining wall cladding on exposed east cut face", foundCutCladding);
+
+        // Exposed vertical fill sides on d > 0 use retaining wall instead of raw dirt.
+        boolean foundRawExposedDirtOnApron = plan.blocks().entrySet().stream().anyMatch(e -> {
+            if (!"dirt".equals(e.getValue())) {
+                return false;
+            }
+            Pos p = e.getKey();
+            int dx = Math.max(0, Math.max(footprint.minX() - p.x(), p.x() - footprint.maxX()));
+            int dz = Math.max(0, Math.max(footprint.minZ() - p.z(), p.z() - footprint.maxZ()));
+            if (Math.max(dx, dz) == 0) {
+                return false;
+            }
+            for (int[] s : ObraGrid.STEP) {
+                int nx = p.x() + s[0];
+                int nz = p.z() + s[1];
+                Integer nh = plan.targetHeights().getOrDefault(ObraTerraform.columnKey(nx, nz),
+                        terrain.inside(nx, nz) ? terrain.surface(nx, nz) : p.y());
+                if (nh < p.y()) {
+                    return true;
+                }
+            }
+            return false;
+        });
+        assertFalse("Exposed apron fill sides must use retaining wall instead of raw dirt", foundRawExposedDirtOnApron);
+    }
 }

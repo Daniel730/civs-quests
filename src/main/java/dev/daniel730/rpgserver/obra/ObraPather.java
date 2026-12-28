@@ -134,7 +134,7 @@ final class ObraPather {
     private static final double TURN = 6;
     /** Two flights side by side closer than this should be one, and what each step of the second costs. */
     private static final int TWIN = 7;
-    private static final double BESIDE = 6;
+    private static final double BESIDE = 14;
     private static final double LANDS = 8; // turning in the middle of a flight
     private static final double CRAMPED = 9;
     private static final int CLEAR = 4;
@@ -584,7 +584,8 @@ final class ObraPather {
                         }
                         if (candY <= nextY + 1) {
                             int cut = Math.max(0, nextY - candY);
-                            double extra = (dy != 0 ? 2.0 + twin(nextPt, candY, existingLevel) : 0.0)
+                            double extra = (dy != 0 ? 2.0 + twin(nextPt, candY, existingLevel)
+                                    : besideStair(nextPt, candY, existingLevel))
                                     + (cut == 1 ? 7.0 : cut == 2 ? 18.0 : cut >= 3 ? 36.0 : 0.0)
                                     + corridorPenalty(terrain, nx, nz, candY) + sep;
                             enqueue(open, bestG, parent, closed, cur, new State(nx, nz, candY), d,
@@ -595,7 +596,8 @@ final class ObraPather {
                             if (nextAirRun <= MAX_RAMP_RUN) {
                                 boolean towardGround = Math.abs(candY - nextY) < Math.abs(curY - nextY);
                                 double shapeCost = towardGround ? 4.5 : (dy == 0 ? 8.5 : 14.0);
-                                double extra = shapeCost + (dy != 0 ? twin(nextPt, candY, existingLevel) : 0.0)
+                                double extra = shapeCost + (dy != 0 ? twin(nextPt, candY, existingLevel)
+                                        : besideStair(nextPt, candY, existingLevel))
                                         + (current.airRun == 0 ? BRIDGE_ENTRY : 0.0) + sep;
                                 enqueue(open, bestG, parent, closed, cur, new State(nx, nz, candY), d,
                                         0, nextAirRun, 0, current.g + baseStep + extra, nextPt, aim,
@@ -904,10 +906,10 @@ final class ObraPather {
                     && Math.abs(level.getOrDefault(p, terrain.surface(p.x, p.z)) - doorY) <= 1)) {
                 continue;
             }
-            List<Point> above = band == null || !up.test(door) ? List.of()
+            List<Point> above = split == null || climb != null || !up.test(door) ? List.of()
                     : net.stream().filter(p -> level.getOrDefault(p, -FAR) > split).toList();
-            List<Point> targets = !near.isEmpty() ? near : !above.isEmpty() ? above
-                    : ends.stream().filter(r -> !r.equals(door)).toList();
+            List<Point> allEnds = ends.stream().filter(r -> !r.equals(door)).toList();
+            List<Point> targets = !near.isEmpty() ? near : !above.isEmpty() ? above : allEnds;
             Route route = climb != null ? climb
                     : findRoute(terrain, door, targets, maxDistance, Mode.GROUND, level, wantY, pinnedDoors, band);
             Point started = door;
@@ -922,6 +924,16 @@ final class ObraPather {
                 Integer startY = start.equals(door) || manhattan(start, door) <= 2 ? wantY : null;
                 route = findRoute(terrain, start, targets, maxDistance, Mode.MOUNTAIN_RAMP, level, startY, pinnedDoors,
                         band);
+                started = start;
+            }
+            if (route.isEmpty() && band == null && !above.isEmpty() && targets != allEnds) {
+                Point start = terrain.open(door.x, door.z) ? door : clear(terrain, door, doorY);
+                Integer startY = start.equals(door) || manhattan(start, door) <= 2 ? wantY : null;
+                route = findRoute(terrain, start, allEnds, maxDistance, Mode.GROUND, level, startY, pinnedDoors, null);
+                if (route.isEmpty()) {
+                    route = findRoute(terrain, start, allEnds, maxDistance, Mode.MOUNTAIN_RAMP, level, startY,
+                            pinnedDoors, null);
+                }
                 started = start;
             }
             Point here = started;
@@ -1878,11 +1890,13 @@ final class ObraPather {
                 }
                 blocks.put(new Pos(nb.x, by + 2, nb.z), ObraGrid.AIR);
                 blocks.put(new Pos(nb.x, by + 3, nb.z), ObraGrid.AIR);
-                if (!nbWater && Math.floorMod(nb.x + nb.z, 4) == 0 && !adjacentTaken(nb, terrain)) {
-                    int ground = terrain.surface(nb.x, nb.z);
-                    if (by - ground >= 2 && by - ground <= TALLEST_POST) {
-                        for (int py = ground + 1; py < by; py++) {
-                            blocks.put(new Pos(nb.x, py, nb.z), railBlock);
+                if (Math.floorMod(nb.x + nb.z, 4) == 0 && !adjacentTaken(nb, terrain)) {
+                    int bottom = nbWater ? terrain.floor(nb.x, nb.z) : terrain.surface(nb.x, nb.z);
+                    int waterTop = nbWater ? terrain.surface(nb.x, nb.z) : Integer.MIN_VALUE;
+                    if (by - bottom >= 2 && by - bottom <= TALLEST_POST) {
+                        for (int py = bottom + 1; py < by; py++) {
+                            blocks.put(new Pos(nb.x, py, nb.z),
+                                    nbWater && py <= waterTop ? railBlock + "[waterlogged=true]" : railBlock);
                         }
                     }
                 }
@@ -1982,7 +1996,7 @@ final class ObraPather {
                     blocks.put(new Pos(x, fill, z), solidBase ? support
                             : style == Style.DESERT ? "sandstone" : style == Style.STONE ? "stone_bricks" : "dirt");
                 }
-            } else if (y - ground <= 6) {
+            } else {
                 // Structural beam directly under elevated deck so bridges never look paper-thin.
                 blocks.put(new Pos(x, y - 1, z), support);
             }
@@ -2144,15 +2158,39 @@ final class ObraPather {
         for (int[] d : DIRS) {
             for (int far = 1; far <= TWIN; far++) {
                 Integer other = existingLevel.get(new Point(p.x + d[0] * far, p.z + d[1] * far));
-                if (other != null) {
-                    if (Math.abs(other - y) <= SAME_ROAD) {
-                        return BESIDE;
-                    }
-                    break;
+                if (other != null && Math.abs(other - y) <= SAME_ROAD) {
+                    return BESIDE;
                 }
             }
         }
         return 0;
+    }
+
+    /** Smaller penalty when staying level in a climb right beside an existing sloped flight/stair. */
+    private static double besideStair(Point p, int y, Map<Point, Integer> existingLevel) {
+        if (existingLevel == null || existingLevel.isEmpty() || existingLevel.containsKey(p)) {
+            return 0;
+        }
+        for (int[] d : DIRS) {
+            for (int far = 1; far <= TWIN; far++) {
+                Point o = new Point(p.x + d[0] * far, p.z + d[1] * far);
+                Integer other = existingLevel.get(o);
+                if (other != null && Math.abs(other - y) <= SAME_ROAD && sloped(o, other, existingLevel)) {
+                    return BESIDE / 2.0;
+                }
+            }
+        }
+        return 0;
+    }
+
+    private static boolean sloped(Point at, int y, Map<Point, Integer> existingLevel) {
+        for (int[] d : DIRS) {
+            Integer adj = existingLevel.get(new Point(at.x + d[0], at.z + d[1]));
+            if (adj != null && Math.abs(adj - y) == 1) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static double roadSeparationPenalty(Point pt, int y, boolean nearEndpoint,

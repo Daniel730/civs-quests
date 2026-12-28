@@ -124,6 +124,7 @@ final class ObraTerraform {
                 }
 
                 int targetY = d == 0 ? groundY : slope(footprint, groundY, terrain, effMargin, front, x, z);
+                int recordedY = targetY;
                 boolean soil = Math.abs(natSurface - targetY) <= SOIL;
                 if (natSurface > targetY) {
                     boolean roof = d == 0 && natSurface > groundY + clearAbove + ROOF;
@@ -138,10 +139,21 @@ final class ObraTerraform {
                             // Deep cut margin gets textured mossy/stone retaining strata instead of a sterile flat cut.
                             blocks.put(new Pos(x, targetY, z), wall(x, targetY, z));
                         }
-                        if (d == effMargin && natSurface - targetY >= 2) {
-                            for (int y = targetY + 1; y < Math.min(natSurface, targetY + 3); y++) {
+                        int maxAdj = targetY;
+                        for (int[] step : ObraGrid.STEP) {
+                            int nx = x + step[0];
+                            int nz = z + step[1];
+                            if (terrain.inside(nx, nz) && !terrain.taken(nx, nz)) {
+                                maxAdj = Math.max(maxAdj, neighborHeight(footprint, groundY, terrain, effMargin, front, nx, nz));
+                            }
+                        }
+                        if (!inFrontLane(footprint, front, x, z) && maxAdj - targetY >= 2) {
+                            int cladTop = Math.min(Math.min(natSurface, maxAdj - 1),
+                                    Math.min(targetY + 6, groundY + 2 * d));
+                            for (int y = targetY + 1; y <= cladTop; y++) {
                                 blocks.put(new Pos(x, y, z), wall(x, y, z));
                             }
+                            recordedY = Math.max(recordedY, cladTop);
                         }
                     }
                     changed = true;
@@ -156,12 +168,13 @@ final class ObraTerraform {
 
                 if (natFloor < targetY) {
                     int open = targetY; // the foundation shows above this height
-                    for (int[] step : d == 0 ? ObraGrid.STEP : new int[0][]) {
+                    for (int[] step : ObraGrid.STEP) {
                         int nx = x + step[0];
                         int nz = z + step[1];
-                        if (!inside(footprint, nx, nz)) {
-                            open = Math.min(open, slope(footprint, groundY, terrain, effMargin, front, nx, nz));
+                        if (!terrain.inside(nx, nz) || terrain.taken(nx, nz) || (d == 0 && inside(footprint, nx, nz))) {
+                            continue;
                         }
+                        open = Math.min(open, neighborHeight(footprint, groundY, terrain, effMargin, front, nx, nz));
                     }
                     int bottom = Math.max(natFloor + 1, targetY - MAX_FILL_DEPTH);
                     for (int y = bottom; y <= targetY; y++) {
@@ -174,7 +187,7 @@ final class ObraTerraform {
                 }
 
                 if (changed) {
-                    targetHeights.put(columnKey(x, z), targetY);
+                    targetHeights.put(columnKey(x, z), recordedY);
                 }
             }
         }
@@ -183,6 +196,30 @@ final class ObraTerraform {
 
     private static boolean inside(Rect r, int x, int z) {
         return x >= r.minX() && x <= r.maxX() && z >= r.minZ() && z <= r.maxZ();
+    }
+
+    private static boolean inFrontLane(Rect r, int front, int x, int z) {
+        if (front == ANY_SIDE) {
+            return false;
+        }
+        int[] out = ObraGrid.STEP[Math.floorMod(front, 4)];
+        int dx = x < r.minX() ? x - r.minX() : Math.max(0, x - r.maxX());
+        int dz = z < r.minZ() ? z - r.minZ() : Math.max(0, z - r.maxZ());
+        int beside = out[0] == 0 ? 2 * x - r.minX() - r.maxX() : 2 * z - r.minZ() - r.maxZ();
+        return out[0] * dx + out[1] * dz > 0 && (out[0] == 0 ? dx : dz) == 0 && Math.abs(beside) <= 2 * LANE;
+    }
+
+    private static int neighborHeight(Rect footprint, int groundY, ObraTerrain terrain, int effMargin, int front,
+                                      int nx, int nz) {
+        if (inside(footprint, nx, nz)) {
+            return groundY;
+        }
+        int ndx = Math.max(0, Math.max(footprint.minX() - nx, nx - footprint.maxX()));
+        int ndz = Math.max(0, Math.max(footprint.minZ() - nz, nz - footprint.maxZ()));
+        if (Math.hypot(ndx, ndz) > effMargin + 0.5) {
+            return terrain.surface(nx, nz);
+        }
+        return slope(footprint, groundY, terrain, effMargin, front, nx, nz);
     }
 
     private static String wall(int x, int y, int z) {
@@ -218,7 +255,7 @@ final class ObraTerraform {
             return here;
         }
         int far = round(Math.hypot(dx, dz), x, z);
-        int most = rise > margin + 1 ? 2 * far : far;
+        int most = rise > margin + 1 ? Math.max(1, 2 * far) : far;
         return Math.clamp(here, groundY - most, groundY + most);
     }
 

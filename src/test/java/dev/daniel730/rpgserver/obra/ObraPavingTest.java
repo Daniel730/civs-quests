@@ -177,4 +177,25 @@ public class ObraPavingTest {
                 stairs >= 8);
         assertTrue(top.size() > 14);
     }
+
+    @Test
+    public void orphanSlabOnDeepCobblestoneBaseIsLiftedWithoutTouchingThreeTallWall() {
+        // Orphan slab at y=68 resting on 3+ cobblestone blocks (y=65..67, base=65)
+        for (int y = 65; y <= 67; y++) {
+            world.put(new Pos(0, y, 0), Material.COBBLESTONE);
+        }
+        lay(0, 68, 0, Material.COBBLESTONE_SLAB);
+
+        // Separate 3-tall cobblestone wall with no slab/stair top stays untouched
+        for (int y = 65; y <= 67; y++) {
+            lay(6, y, 0, Material.COBBLESTONE);
+        }
+
+        Map<Pos, String> gone = lift(Set.of());
+        assertEquals(ObraGrid.AIR, gone.get(new Pos(0, 68, 0)));
+        assertFalse("cobblestone base below orphan slab must stay intact", gone.containsKey(new Pos(0, 67, 0)));
+        assertFalse("cobblestone base below orphan slab must stay intact", gone.containsKey(new Pos(0, 66, 0)));
+        assertFalse("3-tall cobblestone wall must stay untouched", gone.containsKey(new Pos(6, 67, 0)));
+        assertTrue(land.taken(6, 0));
+    }
 }

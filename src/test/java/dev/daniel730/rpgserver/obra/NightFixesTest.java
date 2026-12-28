@@ -162,4 +162,39 @@ public class NightFixesTest {
         assertEquals("3-sided hole must be filled up to y=65", Integer.valueOf(65), level.get(hole));
         assertEquals("dirt_path", road.get(new Pos(0, 65, 0)));
     }
+
+    @Test
+    public void stoneWallUsesContinuousInnerParapetAndSkirtsDrySteepSlopes() {
+        int r = 32;
+        ObraTerrain land = new ObraTerrain(-44, -44, 89);
+        for (int x = -44; x <= 44; x++) {
+            for (int z = -44; z <= 44; z++) {
+                // Dry 4-block vertical drop across x == r so the outer skin stands on a steep dry slope.
+                int y = x <= r ? 68 : 64;
+                land.set(x, z, y, y, false);
+            }
+        }
+        ObraWalls.Wall wall = ObraWalls.generate(land, 0, 0, r, ObraWalls.SQUARE, "pedra", Map.of());
+        Map<Pos, String> blocks = wall.model().blocks();
+
+        // Plain inner parapet (between half tower at z=16 and corner tower at z=32) uses continuous stone_brick_wall.
+        boolean hasInnerWall = false;
+        for (int z = 22; z <= 26; z++) {
+            for (int y = 74; y <= 84; y++) {
+                String at = blocks.get(new Pos(r - 2, y, z));
+                if (at != null && at.startsWith("stone_brick_wall")) {
+                    hasInnerWall = true;
+                }
+                assertFalse("Stone wall inner parapet must not mix dark_oak_fence at z=" + z + ",y=" + y,
+                        at != null && at.startsWith("dark_oak_fence"));
+            }
+        }
+        assertTrue("Expected continuous stone_brick_wall on inner parapet", hasInnerWall);
+
+        // Dry steep slope along x == r gets deepslate_bricks masonry skirt extending below surf (68).
+        boolean hasDrySkirt = blocks.entrySet().stream()
+                .anyMatch(e -> e.getKey().x() == r && e.getKey().y() < 68 && e.getKey().y() >= 64
+                        && "deepslate_bricks".equals(e.getValue()));
+        assertTrue("Dry steep slope under wall must get deepslate_bricks skirt", hasDrySkirt);
+    }
 }

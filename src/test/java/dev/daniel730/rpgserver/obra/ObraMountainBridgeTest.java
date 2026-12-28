@@ -372,4 +372,41 @@ public class ObraMountainBridgeTest {
                 new int[]{64, 65, 66, 67}, new boolean[4]);
         assertTrue(ObraPather.steepClimb(climb));
     }
+
+    @Test
+    public void deepRavineDeckHasStructuralBeamAndWaterBridgeGetsCurbPillars() {
+        // 8-block-deep ravine (> 6): structural beam must still sit directly at y - 1 under the deck.
+        ObraTerrain deep = flat(14, 72);
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -14; z <= 14; z++) {
+                deep.set(x, z, 64, 64, false);
+            }
+        }
+        List<Point> deepPath = new ArrayList<>();
+        for (int x = -6; x <= 6; x++) {
+            deepPath.add(new Point(x, 0));
+        }
+        Map<Pos, String> deepBlocks = ObraPather.pave(deepPath, deep, ObraPather.Style.STONE, 1).blocks();
+        assertEquals("stone_bricks", deepBlocks.get(new Pos(0, 72, 0)));
+        assertEquals("Deep ravine deck must still place structural beam at y-1",
+                "stone_bricks", deepBlocks.get(new Pos(0, 71, 0)));
+
+        // Water channel with floor=60, surface=64: curb pillar with (x+z) % 4 == 0 drops down to floor+1..by-1.
+        ObraTerrain river = flat(12, 64);
+        for (int x = -3; x <= 3; x++) {
+            for (int z = -12; z <= 12; z++) {
+                river.set(x, z, 60, 64, false);
+            }
+        }
+        List<Point> riverPath = new ArrayList<>();
+        for (int x = -6; x <= 6; x++) {
+            riverPath.add(new Point(x, 0));
+        }
+        Map<Pos, String> riverBlocks = ObraPather.pave(riverPath, river, ObraPather.Style.STONE, 1).blocks();
+        boolean hasWaterPillar = riverBlocks.entrySet().stream()
+                .anyMatch(e -> e.getKey().x() >= -3 && e.getKey().x() <= 3
+                        && e.getKey().y() >= 61 && e.getKey().y() < 64
+                        && "stone_brick_wall[waterlogged=true]".equals(e.getValue()));
+        assertTrue("Water bridge must drop support pillars down to riverbed when depth <= TALLEST_POST", hasWaterPillar);
+    }
 }
