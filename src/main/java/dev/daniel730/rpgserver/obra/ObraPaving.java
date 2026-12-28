@@ -38,12 +38,17 @@ final class ObraPaving {
                 }
                 int top = land.surface(x, z);
                 int base = top;
+                boolean topFlat = ObraItems.slabOrStair(world.at(x, top, z));
                 while (top - base < AROUND && ObraItems.paving(world.at(x, base, z))) {
                     base--;
                 }
                 if (base < top && ground(world.at(x, base, z))) {
                     found.put(ObraTerraform.columnKey(x, z), new Column(x, z, base, top,
                             full(world.at(x, base + 1, z)), !full(world.at(x, top, z))));
+                } else if (base < top && topFlat && stoneBase(world.at(x, base, z))) {
+                    // Lift only the orphan slab/stair resting on top of stone masonry; keep the wall below intact.
+                    floatingPieces.add(new Piece(x, z, false, Map.of(new Pos(x, top, z), ObraGrid.AIR)));
+                    land.setGround(x, z, top - 1);
                 } else if (base < top && isAir(world.at(x, base, z))) {
                     // Floating leftover paving/slab/stair right above bare ground (not a roof/taken building).
                     for (int probe = base - 1; probe >= base - 4; probe--) {
@@ -158,6 +163,10 @@ final class ObraPaving {
 
     private static boolean full(Material m) {
         return ObraItems.paving(m) && !ObraItems.slabOrStair(m);
+    }
+
+    private static boolean stoneBase(Material m) {
+        return m == Material.COBBLESTONE || m == Material.MOSSY_COBBLESTONE;
     }
 
     private static boolean ground(Material m) {

@@ -2243,7 +2243,7 @@ final class CivsTown {
                                     ways.add(e);
                                 }
                             });
-                            Set<Pos> closed = doorways(world, ways, roads, blocks);
+                            Set<Pos> closed = doorways(world, ways, roads, blocks, doors);
                             List<String> cutOff = jobEntrances.entrySet().stream()
                                     .filter(e -> closed.contains(e.getValue().door()))
                                     .map(e -> state.jobs.get(e.getKey())).filter(j -> j != null)
@@ -2410,7 +2410,7 @@ final class CivsTown {
 
     /** Makes sure that every door opens onto a way to the roads, see {@link ObraDoorway}. Returns the doors without one. */
     private Set<Pos> doorways(World world, List<ObraPather.Entrance> entrances, ObraModel roads,
-                              Map<Pos, String> blocks) {
+                              Map<Pos, String> blocks, Map<Point, ObraPather.Style> doorStyles) {
         Map<Long, Integer> tops = new HashMap<>();
         Set<Long> rails = new HashSet<>();
         roads.blocks().forEach((p, state) -> {
@@ -2443,7 +2443,13 @@ final class CivsTown {
         Set<Pos> closed = new HashSet<>();
         for (ObraPather.Entrance e : entrances) {
             if (e.door() != null) {
-                blocks.putAll(ObraDoorway.join(e.door(), e.dirX(), e.dirZ(), "spruce_stairs", ground, closed));
+                ObraPather.Style style = doorStyles.getOrDefault(e.at(), ObraPather.Style.VILLAGE);
+                String stairs = switch (style) {
+                    case STONE -> "stone_brick_stairs";
+                    case DESERT -> "sandstone_stairs";
+                    case VILLAGE -> "spruce_stairs";
+                };
+                blocks.putAll(ObraDoorway.join(e.door(), e.dirX(), e.dirZ(), stairs, ground, closed));
             }
         }
         return closed;

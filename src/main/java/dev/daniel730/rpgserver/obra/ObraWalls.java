@@ -5,6 +5,7 @@ import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -280,6 +281,7 @@ class ObraWalls {
         towers.removeIf(t -> openings.stream().anyMatch(o -> distance(index(t.x, t.z), o.index) < CROWDED));
         walkway();
         body();
+        anchorRoundParapets();
         towers.forEach(t -> tower(t.x, t.z));
         openings.forEach(this::gatehouse);
         for (Opening o : openings) {
@@ -427,7 +429,12 @@ class ObraWalls {
             set(x, y, z, "deepslate_bricks");
         }
         if (g + 3 < t - 1) {
-            set(x, g + 3, z, stairs("deepslate_brick_stairs", d, "bottom"));
+            int t1 = (d + 1) % 4;
+            int t2 = (d + 3) % 4;
+            int g1 = ground(x + ObraGrid.STEP[t1][0], z + ObraGrid.STEP[t1][1]);
+            int g2 = ground(x + ObraGrid.STEP[t2][0], z + ObraGrid.STEP[t2][1]);
+            boolean steep = Math.abs(g1 - g) >= 2 || Math.abs(g2 - g) >= 2 || Math.abs(g1 - g2) >= 2;
+            set(x, g + 3, z, steep ? "deepslate_bricks" : stairs("deepslate_brick_stairs", d, "bottom"));
         }
         if (pillar) {
             for (int y = g + 3; y < t - 2; y++) {
@@ -438,7 +445,7 @@ class ObraWalls {
         set(x, t - 1, z, stairs("stone_brick_stairs", d, "top"));
         set(x, t, z, "stone_bricks");
         if (!outside) {
-            set(x, t + 1, z, k % 4 != 0 ? "dark_oak_fence" : "stone_brick_wall");
+            set(x, t + 1, z, "stone_brick_wall");
         } else {
             set(x, t + 1, z, pillar ? "polished_andesite" : "stone_bricks");
             if (pillar) {
@@ -462,6 +469,85 @@ class ObraWalls {
                 set(x, y, z, "oak_leaves");
             }
         }
+    }
+
+    /** On round walls, fills diagonal-only inner parapet gaps on the safe non-walkway corner. */
+    private void anchorRoundParapets() {
+        if (!round) {
+            return;
+        }
+        Set<Column> inner = new HashSet<>();
+        cells.forEach((c, e) -> {
+            if (e < -1.5 && e >= -2.5) {
+                int py = top[index(c.x, c.z)] + 1;
+                if ("stone_brick_wall".equals(grid.get(c.x + cx, py, c.z + cz))) {
+                    inner.add(c);
+                }
+            }
+        });
+        List<Column> orderedInner = inner.stream()
+                .sorted(Comparator.comparingInt((Column c) -> c.x).thenComparingInt(c -> c.z))
+                .toList();
+        for (Column c : orderedInner) {
+            int py = top[index(c.x, c.z)] + 1;
+            boolean hasCardinal = false;
+            for (int[] s : ObraGrid.STEP) {
+                if (hasParapetAt(c.x + s[0], py, c.z + s[1])) {
+                    hasCardinal = true;
+                    break;
+                }
+            }
+            if (hasCardinal) {
+                continue;
+            }
+            for (int sx : new int[]{-1, 1}) {
+                for (int sz : new int[]{-1, 1}) {
+                    Column diag = new Column(c.x + sx, c.z + sz);
+                    if (!inner.contains(diag)) {
+                        continue;
+                    }
+                    int dy = top[index(diag.x, diag.z)] + 1;
+                    if (Math.abs(dy - py) > 1) {
+                        continue;
+                    }
+                    Column a = new Column(c.x + sx, c.z);
+                    Column b = new Column(c.x, c.z + sz);
+                    if (hasParapetAt(a.x, py, a.z) || hasParapetAt(b.x, py, b.z)) {
+                        continue;
+                    }
+                    Column pick = Math.abs(cell(a.x, a.z)) >= Math.abs(cell(b.x, b.z)) ? a : b;
+                    if (!cells.containsKey(pick) || Math.abs(cell(pick.x, pick.z)) <= 1.5
+                            || !terrain.inside(pick.x + cx, pick.z + cz) || terrain.taken(pick.x + cx, pick.z + cz)) {
+                        pick = pick == a ? b : a;
+                    }
+                    if (!cells.containsKey(pick) || Math.abs(cell(pick.x, pick.z)) <= 1.5
+                            || !terrain.inside(pick.x + cx, pick.z + cz) || terrain.taken(pick.x + cx, pick.z + cz)) {
+                        continue;
+                    }
+                    int anchorY = Math.max(py, dy);
+                    if (grid.get(pick.x + cx, anchorY, pick.z + cz) != null) {
+                        continue;
+                    }
+                    int g = ground(pick.x, pick.z);
+                    for (int y = g + 1; y < anchorY; y++) {
+                        if (grid.get(pick.x + cx, y, pick.z + cz) == null) {
+                            set(pick.x, y, pick.z, y <= g + 3 ? "deepslate_bricks" : "stone_bricks");
+                        }
+                    }
+                    set(pick.x, anchorY, pick.z, "stone_brick_wall");
+                }
+            }
+        }
+    }
+
+    private boolean hasParapetAt(int x, int y, int z) {
+        for (int dy = -1; dy <= 1; dy++) {
+            String s = grid.get(x + cx, y + dy, z + cz);
+            if (s != null && s.startsWith("stone_brick_wall")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Lit slit in the wall. */
@@ -730,7 +816,7 @@ class ObraWalls {
             }
             for (int a = -w; a <= w; a++) {
                 Column c = o.at(a, b);
-                set(c.x, t + 1, c.z, a % 4 != 0 ? "dark_oak_fence" : "stone_brick_wall");
+                set(c.x, t + 1, c.z, "stone_brick_wall");
             }
         }
         for (int a = -m - 1; a <= m + 1; a++) {
@@ -1084,9 +1170,25 @@ class ObraWalls {
             }
         });
         lowest.forEach((c, y) -> {
-            if (terrain.water(c.x, c.z) && y <= terrain.surface(c.x, c.z) + 2) {
+            int surf = terrain.surface(c.x, c.z);
+            if (terrain.water(c.x, c.z) && y <= surf + 2) {
                 for (int d = y - 1; d > terrain.floor(c.x, c.z); d--) {
                     grid.set(c.x, d, c.z, (c.x + d + c.z) % 6 != 0 ? "stone_bricks" : "mossy_stone_bricks");
+                }
+            } else if (!terrain.water(c.x, c.z) && y <= surf + 2) {
+                int minNb = surf;
+                for (int[] step : ObraGrid.STEP) {
+                    int nx = c.x + step[0];
+                    int nz = c.z + step[1];
+                    if (terrain.inside(nx, nz) && !terrain.taken(nx, nz)) {
+                        minNb = Math.min(minNb, terrain.surface(nx, nz));
+                    }
+                }
+                if (minNb <= surf - 2) {
+                    int skirtBottom = Math.max(minNb, surf - 6);
+                    for (int d = Math.min(y - 1, surf); d >= skirtBottom; d--) {
+                        grid.set(c.x, d, c.z, "deepslate_bricks");
+                    }
                 }
             }
         });

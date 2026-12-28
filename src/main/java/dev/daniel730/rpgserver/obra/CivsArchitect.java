@@ -51,6 +51,9 @@ final class CivsArchitect {
     /** Anything with a door, walls enough to need one, or a known housing blueprint without block reqs. */
     static boolean isHouse(CivsSpec spec) {
         String key = spec.key();
+        if (CivsGrounds.isEnclosedMobFarm(key)) {
+            return false;
+        }
         return spec.radius() >= 3 && (spec.asks("oak_door") || spec.asks("iron_door")
                 || spec.amount("oak_planks") >= 60
                 || "shelter".equals(key) || "shack".equals(key) || "npc_hovel".equals(key)

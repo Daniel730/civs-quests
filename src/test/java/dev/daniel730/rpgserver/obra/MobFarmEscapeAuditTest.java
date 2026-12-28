@@ -12,13 +12,25 @@ import static org.junit.Assert.assertTrue;
 
 public class MobFarmEscapeAuditTest {
 
-    private static final Set<String> ENCLOSED_ROOF = Set.of("goat_farm", "apiary", "allay_gathering",
-            "magma_cube_farm");
+    private static final Set<String> SAFE_ENCLOSED_FARMS = Set.of(
+            "blaze_farm", "creeper_farm", "drowned_farm", "gold_piglin_farm",
+            "guardian_farm", "iron_golem_farm", "phantom_farm", "skeleton_farm",
+            "spider_farm", "witch_farm", "wither_skeleton_farm", "zombie_farm"
+    );
+    private static final Set<String> ENCLOSED_ROOF = Set.of(
+            "goat_farm", "apiary", "allay_gathering", "magma_cube_farm",
+            "blaze_farm", "creeper_farm", "drowned_farm", "gold_piglin_farm",
+            "guardian_farm", "iron_golem_farm", "phantom_farm", "skeleton_farm",
+            "spider_farm", "witch_farm", "wither_skeleton_farm", "zombie_farm"
+    );
     private static final Set<String> HIGH_FENCE = Set.of("slime_farm");
     private static final Set<String> ALL_MOB_FARMS = Set.of(
             "ranch", "sheep_farm", "pig_pen", "chicken_coop", "rabbit_hutch",
             "stables", "donkey_farm", "mule_farm",
-            "goat_farm", "slime_farm", "magma_cube_farm", "apiary", "allay_gathering"
+            "goat_farm", "slime_farm", "magma_cube_farm", "apiary", "allay_gathering",
+            "blaze_farm", "creeper_farm", "drowned_farm", "gold_piglin_farm",
+            "guardian_farm", "iron_golem_farm", "phantom_farm", "skeleton_farm",
+            "spider_farm", "witch_farm", "wither_skeleton_farm", "zombie_farm"
     );
     private static final Set<String> WIDE = Set.of("stables", "donkey_farm", "mule_farm");
     private static final int PLANS = 4;
@@ -29,7 +41,7 @@ public class MobFarmEscapeAuditTest {
         List<CivsSpec> mobSpecs = CivsArchitectTest.types().stream()
                 .filter(s -> ALL_MOB_FARMS.contains(s.key()))
                 .toList();
-        assertTrue("Expected all 13 mob farms in civs-types.txt, found " + mobSpecs.size(), mobSpecs.size() == 13);
+        assertTrue("Expected all 25 mob farms in civs-types.txt, found " + mobSpecs.size(), mobSpecs.size() == 25);
 
         for (CivsSpec spec : mobSpecs) {
             for (CivsStyle style : CivsStyle.values()) {
@@ -43,6 +55,13 @@ public class MobFarmEscapeAuditTest {
 
                     if (ENCLOSED_ROOF.contains(spec.key())) {
                         assertTrue(ctx + " expected fully enclosed roof", hasClosedRoof(blocks, half));
+                        if (SAFE_ENCLOSED_FARMS.contains(spec.key())) {
+                            assertFalse(ctx + " must not be drafted as a house", CivsArchitect.isHouse(spec));
+                            assertSealedWalls(ctx, blocks, half);
+                            if (spec.asks("lantern")) {
+                                assertUncoveredLanterns(ctx, blocks);
+                            }
+                        }
                         continue;
                     }
                     boolean tall = HIGH_FENCE.contains(spec.key()) || WIDE.contains(spec.key());
@@ -113,6 +132,30 @@ public class MobFarmEscapeAuditTest {
             }
         }
         return half;
+    }
+
+    private static void assertSealedWalls(String ctx, Map<Pos, String> blocks, int half) {
+        for (int x = -half; x <= half; x++) {
+            for (int z = -half; z <= half; z++) {
+                if (Math.max(Math.abs(x), Math.abs(z)) != half) {
+                    continue;
+                }
+                for (int y = 0; y <= 2; y++) {
+                    assertFalse(ctx + " open wall at " + x + "," + y + "," + z,
+                            ObraGrid.empty(blocks.get(new Pos(x, y, z))));
+                }
+            }
+        }
+    }
+
+    private static void assertUncoveredLanterns(String ctx, Map<Pos, String> blocks) {
+        for (Map.Entry<Pos, String> entry : blocks.entrySet()) {
+            if (ObraGrid.name(entry.getValue()).equals("lantern")) {
+                Pos p = entry.getKey();
+                assertTrue(ctx + " lantern covered at " + p,
+                        ObraGrid.empty(blocks.get(new Pos(p.x(), p.y() + 1, p.z()))));
+            }
+        }
     }
 
     private static boolean hasClosedRoof(Map<Pos, String> blocks, int half) {
