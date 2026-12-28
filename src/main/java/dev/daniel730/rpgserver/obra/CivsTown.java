@@ -186,7 +186,6 @@ final class CivsTown {
     private final ObraRefit refit;
     private final Map<UUID, Set<Location>> outlines = new HashMap<>();
     /** Terrain history snapshot per running batch so {@code Desfazer} reverts baseline/playerEdited on disk. */
-    private final Map<String, ObraTerrainHistory.Snapshot> terrainSnapshots = new HashMap<>();
     /** Made by people, as they stood when the work that goes on began, and the batch of that work. */
     private List<ObraStairs.Stairs> stairs = List.of();
     private String spared;
@@ -1599,7 +1598,7 @@ final class CivsTown {
 
     private void drop(Batch batch) {
         state.batches.remove(batch.id);
-        terrainSnapshots.remove(batch.id);
+        obras.terrainHistory().dropBackup(batch.id);
         designer.mover().drop(state.moves.stream().filter(m -> batch.id.equals(m.batch)).toList());
         batch.oldRoads.forEach(road -> {
             if (!referencedElsewhere(road)) {
@@ -1686,11 +1685,8 @@ final class CivsTown {
     }
 
     private void snapshotTerrainHistory(String batchId, String town) {
-        if (batchId != null && !terrainSnapshots.containsKey(batchId)) {
-            ObraTerrainHistory.Snapshot snap = obras.terrainHistory().snapshot(town);
-            if (snap != null) {
-                terrainSnapshots.put(batchId, snap);
-            }
+        if (batchId != null) {
+            obras.terrainHistory().saveBackup(town, batchId);
         }
     }
 
@@ -3033,9 +3029,10 @@ final class CivsTown {
             obras.saveDistricts(batch.town, restored);
         }
         if (undone || !undoable) {
-            ObraTerrainHistory.Snapshot snap = terrainSnapshots.remove(batch.id);
-            if (undone && snap != null) {
-                obras.terrainHistory().restore(batch.town, snap);
+            if (undone) {
+                obras.terrainHistory().restoreBackup(batch.town, batch.id);
+            } else {
+                obras.terrainHistory().dropBackup(batch.id);
             }
             if (batch.terraceSite != null) {
                 builder.dropInstance(batch.terraceSite);

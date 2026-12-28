@@ -61,6 +61,65 @@ final class ObraTerrainHistory {
         save(town);
     }
 
+    private File backupDir() {
+        return new File(dir, "batches");
+    }
+
+    private File backupFile(String batchId) {
+        return new File(backupDir(), key(batchId) + ".gz");
+    }
+
+    /** Persists a pre-batch terrain history snapshot so undo survives server restarts. */
+    synchronized void saveBackup(String town, String batchId) {
+        if (town == null || town.isBlank() || batchId == null || batchId.isBlank()) {
+            return;
+        }
+        File target = backupFile(batchId);
+        if (target.isFile()) {
+            return;
+        }
+        File bDir = backupDir();
+        if (!bDir.isDirectory() && !bDir.mkdirs()) {
+            logger.warning("Não foi possível criar diretório " + bDir);
+            return;
+        }
+        writeTo(target, get(town));
+    }
+
+    /** Restores a persisted pre-batch terrain history snapshot and deletes the backup file. */
+    synchronized boolean restoreBackup(String town, String batchId) {
+        if (town == null || town.isBlank() || batchId == null || batchId.isBlank()) {
+            return false;
+        }
+        File target = backupFile(batchId);
+        if (!target.isFile()) {
+            return false;
+        }
+        TownHistory loaded = readFrom(target);
+        if (loaded == null) {
+            return false;
+        }
+        TownHistory h = get(town);
+        h.baseline.clear();
+        h.baseline.putAll(loaded.baseline);
+        h.playerEdited.clear();
+        h.playerEdited.addAll(loaded.playerEdited);
+        h.dirty = true;
+        save(town);
+        target.delete();
+        return true;
+    }
+
+    synchronized void dropBackup(String batchId) {
+        if (batchId == null || batchId.isBlank()) {
+            return;
+        }
+        File target = backupFile(batchId);
+        if (target.isFile()) {
+            target.delete();
+        }
+    }
+
     private final File dir;
     private final Logger logger;
     private final Map<String, TownHistory> towns = new HashMap<>();
@@ -88,33 +147,40 @@ final class ObraTerrainHistory {
         if (existing != null) {
             return existing;
         }
-        TownHistory loaded = new TownHistory();
         File file = fileFor(k);
-        if (file.isFile()) {
-            try (DataInputStream in = new DataInputStream(new BufferedInputStream(
-                    new GZIPInputStream(new FileInputStream(file))))) {
-                int magic = in.readInt();
-                int version = in.readInt();
-                if (magic == MAGIC && version == VERSION) {
-                    int baseCount = in.readInt();
-                    for (int i = 0; i < baseCount; i++) {
-                        long col = in.readLong();
-                        int y = in.readInt();
-                        loaded.baseline.put(col, y);
-                    }
-                    int editCount = in.readInt();
-                    for (int i = 0; i < editCount; i++) {
-                        loaded.playerEdited.add(in.readLong());
-                    }
-                } else {
-                    logger.warning("Formato desconhecido em " + file.getName() + "; ignorando.");
-                }
-            } catch (IOException e) {
-                logger.warning("Não foi possível ler " + file.getName() + ": " + e.getMessage());
-            }
+        TownHistory loaded = file.isFile() ? readFrom(file) : null;
+        if (loaded == null) {
+            loaded = new TownHistory();
         }
         towns.put(k, loaded);
         return loaded;
+    }
+
+    private TownHistory readFrom(File file) {
+        TownHistory loaded = new TownHistory();
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(
+                new GZIPInputStream(new FileInputStream(file))))) {
+            int magic = in.readInt();
+            int version = in.readInt();
+            if (magic == MAGIC && version == VERSION) {
+                int baseCount = in.readInt();
+                for (int i = 0; i < baseCount; i++) {
+                    long col = in.readLong();
+                    int y = in.readInt();
+                    loaded.baseline.put(col, y);
+                }
+                int editCount = in.readInt();
+                for (int i = 0; i < editCount; i++) {
+                    loaded.playerEdited.add(in.readLong());
+                }
+                return loaded;
+            }
+            logger.warning("Formato desconhecido em " + file.getName() + "; ignorando.");
+            return null;
+        } catch (IOException e) {
+            logger.warning("Não foi possível ler " + file.getName() + ": " + e.getMessage());
+            return null;
+        }
     }
 
     synchronized void recordPlayerEdit(String town, int x, int z) {
@@ -241,8 +307,14 @@ final class ObraTerrainHistory {
             logger.warning("Não foi possível criar diretório " + dir);
             return;
         }
-        File target = fileFor(k);
-        File tmp = new File(dir, k + ".gz.tmp");
+        if (writeTo(fileFor(k), h)) {
+            h.dirty = false;
+        }
+    }
+
+    private boolean writeTo(File target, TownHistory h) {
+        File parent = target.getParentFile();
+        File tmp = new File(parent, target.getName() + ".tmp");
         try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(
                 new GZIPOutputStream(new FileOutputStream(tmp))))) {
             out.writeInt(MAGIC);
@@ -259,7 +331,7 @@ final class ObraTerrainHistory {
         } catch (IOException e) {
             logger.warning("Não foi possível salvar histórico de terreno " + target.getName() + ": " + e.getMessage());
             tmp.delete();
-            return;
+            return false;
         }
         try {
             Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING,
@@ -270,13 +342,13 @@ final class ObraTerrainHistory {
             } catch (IOException ex) {
                 logger.warning("Não foi possível mover " + tmp.getName() + ": " + ex.getMessage());
                 tmp.delete();
-                return;
+                return false;
             }
         } catch (IOException e) {
             logger.warning("Não foi possível mover " + tmp.getName() + ": " + e.getMessage());
             tmp.delete();
-            return;
+            return false;
         }
-        h.dirty = false;
+        return true;
     }
 }
