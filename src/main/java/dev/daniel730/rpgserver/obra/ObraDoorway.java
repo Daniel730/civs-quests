@@ -87,12 +87,14 @@ final class ObraDoorway {
         } else {
             cutOff.add(door);
         }
+        String deck = deckFor(stairs);
+        String rail = railFor(stairs);
         for (int i = 0; i < way.size(); i++) {
             Step at = way.get(i);
             if (ground.road(at.x, at.y, at.z)) {
                 continue;
             }
-            open(out, ground, at, true);
+            open(out, ground, at, true, deck);
             if (i > 0) { // wide enough for two, where only earth is in the way
                 Step from = way.get(i - 1);
                 int sx = at.z - from.z;
@@ -100,18 +102,38 @@ final class ObraDoorway {
                 for (int side : new int[]{1, -1}) {
                     Step beside = new Step(at.x + sx * side, at.y, at.z + sz * side);
                     if (way.stream().noneMatch(s -> s.x == beside.x && s.z == beside.z) && gives(ground, beside)) {
-                        open(out, ground, beside, false);
+                        open(out, ground, beside, false, deck);
                     }
                 }
             }
         }
-        stairs(out, ground, way, stairs);
-        rails(out, ground, way);
+        stairs(out, ground, way, stairs, deck);
+        rails(out, ground, way, deck, rail);
         return out;
     }
 
+    private static String deckFor(String stairs) {
+        return switch (stairs == null ? "" : ObraGrid.name(stairs)) {
+            case "stone_brick_stairs" -> "stone_bricks";
+            case "sandstone_stairs" -> "smooth_sandstone";
+            case "oak_stairs" -> "oak_planks";
+            case "dark_oak_stairs" -> "dark_oak_planks";
+            default -> DECK;
+        };
+    }
+
+    private static String railFor(String stairs) {
+        return switch (stairs == null ? "" : ObraGrid.name(stairs)) {
+            case "stone_brick_stairs" -> "stone_brick_wall";
+            case "sandstone_stairs" -> "sandstone_wall";
+            case "oak_stairs" -> "oak_fence";
+            case "dark_oak_stairs" -> "dark_oak_fence";
+            default -> "spruce_fence";
+        };
+    }
+
     /** Stairs only where it keeps climbing. One never stands above a bare step, that would be too high to walk up. */
-    private static void stairs(Map<Pos, String> out, Ground ground, List<Step> way, String stairs) {
+    private static void stairs(Map<Pos, String> out, Ground ground, List<Step> way, String stairs, String deck) {
         Map<Integer, Integer> climbs = new HashMap<>(); // the lower one of two steps, and the higher one
         for (int i = 1; i + 1 < way.size(); i++) {
             Step a = way.get(i - 1);
@@ -134,7 +156,7 @@ final class ObraDoorway {
             int below = 2 * i - e.getValue();
             boolean even = below < 0 || below >= way.size() || way.get(below).y >= low.y || set.contains(below);
             Pos floor = new Pos(low.x, low.y, low.z);
-            if (!even || ground.road(low.x, low.y, low.z) || !out.containsKey(floor) || deck(out, floor)) {
+            if (!even || ground.road(low.x, low.y, low.z) || !out.containsKey(floor) || deck(out, floor, deck)) {
                 return;
             }
             for (int d = 0; d < 4; d++) {
@@ -148,14 +170,14 @@ final class ObraDoorway {
         });
     }
 
-    private static boolean deck(Map<Pos, String> out, Pos floor) {
-        return DECK.equals(out.get(floor));
+    private static boolean deck(Map<Pos, String> out, Pos floor, String deck) {
+        return deck.equals(out.get(floor));
     }
 
     /** A railing beside the planks over a drop. */
-    private static void rails(Map<Pos, String> out, Ground ground, List<Step> way) {
+    private static void rails(Map<Pos, String> out, Ground ground, List<Step> way, String deck, String rail) {
         for (Step s : way) {
-            if (!deck(out, new Pos(s.x, s.y, s.z))) {
+            if (!deck(out, new Pos(s.x, s.y, s.z), deck)) {
                 continue;
             }
             for (int[] d : DIRS) {
@@ -166,8 +188,8 @@ final class ObraDoorway {
                             && !out.containsKey(new Pos(beside.x, y, beside.z));
                 }
                 if (drop && way.stream().noneMatch(w -> w.x == beside.x && w.z == beside.z)) {
-                    out.put(new Pos(beside.x, s.y, beside.z), DECK);
-                    out.put(new Pos(beside.x, s.y + 1, beside.z), "spruce_fence");
+                    out.put(new Pos(beside.x, s.y, beside.z), deck);
+                    out.put(new Pos(beside.x, s.y + 1, beside.z), rail);
                 }
             }
         }
@@ -285,7 +307,7 @@ final class ObraDoorway {
         return ground.at(s.x, s.y, s.z) == Kind.EARTH && !ground.road(s.x, s.y, s.z);
     }
 
-    private static void open(Map<Pos, String> out, Ground ground, Step s, boolean fill) {
+    private static void open(Map<Pos, String> out, Ground ground, Step s, boolean fill, String deck) {
         for (int y = s.y + 1; y <= s.y + CUT; y++) {
             Kind k = ground.at(s.x, y, s.z);
             if (k == Kind.EARTH || k == Kind.PLANT) {
@@ -296,9 +318,9 @@ final class ObraDoorway {
         }
         Kind floor = ground.at(s.x, s.y, s.z);
         if (floor == Kind.WATER) {
-            out.put(new Pos(s.x, s.y, s.z), "oak_planks");
+            out.put(new Pos(s.x, s.y, s.z), deck);
         } else if (fill && bottomless(ground, s)) {
-            out.put(new Pos(s.x, s.y, s.z), DECK);
+            out.put(new Pos(s.x, s.y, s.z), deck);
         } else if (floor != Kind.SOLID && (fill || floor == Kind.EARTH)) {
             out.put(new Pos(s.x, s.y, s.z), "dirt_path");
             for (int y = s.y - 1; y >= s.y - FILL; y--) {

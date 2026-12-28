@@ -14,6 +14,7 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Cat;
@@ -28,6 +29,7 @@ import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -38,6 +40,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -115,6 +118,57 @@ final class ObraPeople {
         return body != null && body.isValid() ? body : null;
     }
 
+    Collection<LivingEntity> loadedBodies() {
+        return List.copyOf(bodies.values());
+    }
+
+    /** Snaps a location vertically onto the top surface of its supporting block without loading chunks. */
+    static Location snapToGround(Location at) {
+        if (at == null) {
+            return null;
+        }
+        World world = at.getWorld();
+        if (world == null) {
+            return at.clone();
+        }
+        int bx = at.getBlockX();
+        int bz = at.getBlockZ();
+        if (!world.isChunkLoaded(bx >> 4, bz >> 4)) {
+            return at.clone();
+        }
+        int minY = world.getMinHeight();
+        int maxY = world.getMaxHeight() - 1;
+        int y = Math.max(minY, Math.min(maxY, at.getBlockY()));
+        for (int up = 0; up < 3 && y < maxY; up++) {
+            Block current = world.getBlockAt(bx, y, bz);
+            if (current.isPassable()) {
+                break;
+            }
+            y++;
+        }
+        for (int down = 0; down < 12 && y > minY; down++) {
+            Block below = world.getBlockAt(bx, y - 1, bz);
+            if (!below.isPassable() && !below.isLiquid()) {
+                break;
+            }
+            y--;
+        }
+        double topY = y;
+        if (y > minY) {
+            Block support = world.getBlockAt(bx, y - 1, bz);
+            if (!support.isPassable() && !support.isLiquid()) {
+                BoundingBox box = support.getBoundingBox();
+                double maxBoxY = box == null ? Double.NaN : box.getMaxY();
+                if (box != null && box.getHeight() > 0 && Double.isFinite(maxBoxY)) {
+                    topY = maxBoxY;
+                } else {
+                    topY = support.getY() + 1.0;
+                }
+            }
+        }
+        return new Location(world, at.getX(), topY, at.getZ(), at.getYaw(), at.getPitch());
+    }
+
     /** Call {@link ObraService#ensureNpcs()} after this. */
     void away(String tag, boolean on) {
         if (on) {
@@ -139,7 +193,11 @@ final class ObraPeople {
     /** Spawns who is missing and removes extras, the outdated and whoever ended up somewhere else. */
     void ensure(World world, Collection<Person> everybody) {
         Map<String, Person> expected = new LinkedHashMap<>();
-        everybody.forEach(p -> expected.put(p.tag(), p));
+        Map<String, Location> targets = new HashMap<>();
+        for (Person p : everybody) {
+            expected.put(p.tag(), p);
+            targets.put(p.tag(), snapToGround(p.at()));
+        }
         known = expected;
         bodies.clear();
         for (Entity entity : world.getEntitiesByClasses(Villager.class, Mannequin.class, Cat.class)) {
@@ -148,18 +206,21 @@ final class ObraPeople {
                 continue;
             }
             Person person = expected.get(tag);
+            Location target = targets.get(tag);
             Integer look = entity.getPersistentDataContainer().get(lookKey, PersistentDataType.INTEGER);
-            if (person == null || away.contains(tag) || look == null || look != person.look() || bodies.containsKey(tag)
-                    || !free.contains(tag) && person.at().distanceSquared(entity.getLocation()) > 0.3) {
+            if (person == null || target == null || away.contains(tag) || look == null || look != person.look()
+                    || bodies.containsKey(tag)
+                    || !free.contains(tag) && target.distanceSquared(entity.getLocation()) > 0.09) {
                 entity.remove();
             } else {
                 bodies.put(tag, (LivingEntity) entity);
             }
         }
         for (Person person : expected.values()) {
-            if (!away.contains(person.tag()) && !bodies.containsKey(person.tag()) && loaded(person.at())) {
-                bodies.put(person.tag(), person.outfit() != null ? figure(person)
-                        : person.profession().equalsIgnoreCase(CAT) ? cat(person) : villager(person));
+            Location target = targets.get(person.tag());
+            if (target != null && !away.contains(person.tag()) && !bodies.containsKey(person.tag()) && loaded(target)) {
+                bodies.put(person.tag(), person.outfit() != null ? figure(person, target)
+                        : person.profession().equalsIgnoreCase(CAT) ? cat(person, target) : villager(person, target));
             }
         }
     }
@@ -206,8 +267,8 @@ final class ObraPeople {
         return head;
     }
 
-    private Villager villager(Person person) {
-        return person.at().getWorld().spawn(person.at(), Villager.class, v -> {
+    private Villager villager(Person person, Location at) {
+        return at.getWorld().spawn(at, Villager.class, v -> {
             v.setAI(false);
             Villager.Profession profession = Registry.VILLAGER_PROFESSION.get(
                     NamespacedKey.minecraft(person.profession().toLowerCase(Locale.ROOT)));
@@ -219,8 +280,8 @@ final class ObraPeople {
         });
     }
 
-    private Cat cat(Person person) {
-        return person.at().getWorld().spawn(person.at(), Cat.class, c -> {
+    private Cat cat(Person person, Location at) {
+        return at.getWorld().spawn(at, Cat.class, c -> {
             c.setAI(false);
             c.setAdult();
             c.setCatType(Cat.Type.ALL_BLACK);
@@ -230,9 +291,9 @@ final class ObraPeople {
     }
 
     /** Somebody with a player's shape, dressed from obras.yml. */
-    private Mannequin figure(Person person) {
+    private Mannequin figure(Person person, Location at) {
         Outfit o = person.outfit();
-        return person.at().getWorld().spawn(person.at(), Mannequin.class, m -> {
+        return at.getWorld().spawn(at, Mannequin.class, m -> {
             m.setImmovable(true);
             m.setProfile(profile(o.skin()));
             m.setDescription(Component.text("§7" + person.job()));

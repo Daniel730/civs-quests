@@ -148,6 +148,9 @@ public class ObraTerraformTest {
         // Gap below floor filled with dirt inside footprint and stone on margin
         assertEquals("dirt", plan.blocks().get(new Pos(-1, 64, 0)));
         assertEquals("stone", plan.blocks().get(new Pos(-3, 64, 0)));
+        // Sharp outer apron corners (dx=2, dz=2 -> hypot=2.83 > 2.5) are softened
+        assertFalse(plan.targetHeights().containsKey(ObraTerraform.columnKey(-4, -4)));
+        assertFalse(plan.targetHeights().containsKey(ObraTerraform.columnKey(4, 4)));
     }
 
     @Test

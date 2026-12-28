@@ -245,4 +245,96 @@ public class ObraPatherTest {
         assertEquals(null, ObraPather.split(List.of(64, 66, 68, 70, 72, 74)));
         assertEquals(null, ObraPather.split(List.of(64, 65, 64, 65, 80)));
     }
+
+    @Test
+    public void stoneAndDesertPickBlockUseCohesiveMaterials() {
+        java.util.Set<String> stoneAllowed = java.util.Set.of("stone_bricks", "andesite");
+        java.util.Set<String> desertAllowed = java.util.Set.of("smooth_sandstone", "sandstone", "cut_sandstone");
+        for (int x = -10; x < 10; x++) {
+            for (int z = -5; z < 5; z++) {
+                String s = ObraPather.pickBlock(x * 7, z * 11, ObraPather.Style.STONE);
+                assertTrue("Unexpected STONE block: " + s, stoneAllowed.contains(s));
+                String d = ObraPather.pickBlock(x * 7, z * 11, ObraPather.Style.DESERT);
+                assertTrue("Unexpected DESERT block: " + d, desertAllowed.contains(d));
+            }
+        }
+    }
+
+    @Test
+    public void desertTownClimbAndRoadsStaySandstone() {
+        ObraTerrain terrain = new ObraTerrain(-35, -35, 71);
+        for (int x = -35; x <= 35; x++) {
+            for (int z = -35; z <= 35; z++) {
+                int y = 64 + Math.max(0, Math.min(12, x));
+                terrain.set(x, z, y, y, false);
+            }
+        }
+        java.util.Map<Point, ObraPather.Style> doors = new java.util.LinkedHashMap<>();
+        for (int z : new int[]{-16, 0, 16}) {
+            doors.put(new Point(-12, z), ObraPather.Style.DESERT);
+            doors.put(new Point(22, z), ObraPather.Style.DESERT);
+        }
+        List<Point> unreached = new java.util.ArrayList<>();
+        Map<Pos, String> blocks = ObraPather.network(terrain, List.of(new Point(-25, 0)), doors, 100, true, unreached).blocks();
+        assertEquals(List.of(), unreached);
+        assertFalse("DESERT town must not place dirt_path", blocks.containsValue("dirt_path"));
+        assertTrue("DESERT town climb should place sandstone_stairs",
+                blocks.values().stream().anyMatch(b -> b.startsWith("sandstone_stairs")));
+        assertTrue("DESERT town climb must not place stone_brick_stairs",
+                blocks.values().stream().noneMatch(b -> b.startsWith("stone_brick_stairs")));
+    }
+
+    @Test
+    public void waterBridgeCurbsAreContinuous() {
+        ObraTerrain terrain = flat(14, 64);
+        for (int x = -4; x <= 4; x++) {
+            for (int z = -14; z <= 14; z++) {
+                terrain.set(x, z, 60, 64, false);
+            }
+        }
+        List<Point> path = new java.util.ArrayList<>();
+        for (int x = -7; x <= 7; x++) {
+            path.add(new Point(x, 0));
+        }
+        Map<Pos, String> blocks = ObraPather.pave(path, terrain, ObraPather.Style.STONE, 1).blocks();
+        for (int x = -2; x <= 2; x++) {
+            assertEquals("Expected continuous curb rail at (" + x + ",65,-2)",
+                    "stone_brick_wall", blocks.get(new Pos(x, 65, -2)));
+            assertEquals("Expected continuous curb rail at (" + x + ",65,2)",
+                    "stone_brick_wall", blocks.get(new Pos(x, 65, 2)));
+        }
+    }
+
+    @Test
+    public void flatCliffRoadGetsHandrailsAndSkipsDoors() {
+        ObraTerrain terrain = flat(12, 64);
+        for (int x = -12; x <= 12; x++) {
+            terrain.set(x, -1, 60, 60, false); // 4-block sheer cliff right beside z=0
+            terrain.set(x, -2, 60, 60, false);
+        }
+        Map<Pos, String> road = new java.util.LinkedHashMap<>();
+        Map<Point, Integer> level = new java.util.LinkedHashMap<>();
+        Map<Point, ObraPather.Style> styles = new java.util.HashMap<>();
+        for (int x = -5; x <= 5; x++) {
+            Point p = new Point(x, 0);
+            level.put(p, 64);
+            styles.put(p, ObraPather.Style.STONE);
+            road.put(new Pos(x, 64, 0), "stone_bricks");
+        }
+        ObraPather.cliffRails(road, level, styles, terrain, java.util.Set.of(new Point(0, 0)));
+        assertEquals("stone_brick_wall", road.get(new Pos(-3, 65, -1)));
+        assertEquals("stone_bricks", road.get(new Pos(-3, 64, -1)));
+        assertFalse("Door edge must stay open", road.containsKey(new Pos(0, 65, -1)));
+    }
+
+    @Test
+    public void findRouteWithSmallTargetSetAndExistingLevelReachesGoal() {
+        ObraTerrain terrain = flat(20, 64);
+        Map<Point, Integer> existing = Map.of(new Point(-10, 0), 64, new Point(-9, 0), 64);
+        ObraPather.Route route = ObraPather.findRoute(terrain, new Point(-8, 0), List.of(new Point(8, 0)), 40,
+                false, existing);
+        assertFalse("route should reach goal", route.isEmpty());
+        Point last = route.points().getLast();
+        assertTrue(Math.abs(last.x() - 8) + Math.abs(last.z()) <= 1);
+    }
 }

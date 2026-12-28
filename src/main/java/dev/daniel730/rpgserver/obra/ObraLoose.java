@@ -30,10 +30,13 @@ final class ObraLoose {
     /** A flat floor of earth this large with straight sides was laid by somebody. */
     static final int FLOOR = 16;
     static final int MOST_STILTS = 90;
+    /** Ore only anchors a floating cluster when embedded in a solid mineral/earth mass of at least this size. */
+    static final int ORE_MASS = 16;
 
-    /** {@code EARTH}: ground; {@code STREAK}: rock that runs through it in veins; {@code WOOD}: trunks and leaves; {@code PLANT}: what hangs or climbs on either;
+    /** {@code EARTH}: ground; {@code STREAK}: rock that runs through it in veins; {@code ORE}: ore block;
+     * {@code WOOD}: trunks and leaves; {@code PLANT}: what hangs or climbs on either;
      * {@code SPROUT}: what needs a block under it. */
-    enum Kind { AIR, EARTH, WOOD, PLANT, SPROUT, STREAK, PAVING, KEPT }
+    enum Kind { AIR, EARTH, WOOD, PLANT, SPROUT, STREAK, ORE, PAVING, KEPT }
 
     interface Lookup {
         Kind at(int x, int y, int z);
@@ -54,7 +57,7 @@ final class ObraLoose {
             return Kind.AIR;
         }
         if (m.name().endsWith("_ORE")) {
-            return Kind.KEPT;
+            return Kind.ORE;
         }
         if (ObraItems.natural(m)) {
             if (Tag.LOGS.isTagged(m) || Tag.LEAVES.isTagged(m)) {
@@ -216,6 +219,7 @@ final class ObraLoose {
             int wood = 0;
             int paving = 0;
             int streaks = 0;
+            int ores = 0;
             int lowest = Integer.MAX_VALUE;
             int highest = Integer.MIN_VALUE;
             int x0 = wide;
@@ -232,6 +236,7 @@ final class ObraLoose {
                     earth++;
                     paving += kinds[i] == Kind.PAVING ? 1 : 0;
                     streaks += kinds[i] == Kind.STREAK ? 1 : 0;
+                    ores += kinds[i] == Kind.ORE ? 1 : 0;
                     lowest = Math.min(lowest, i % high);
                     highest = Math.max(highest, i % high);
                     x0 = Math.min(x0, i / high / deep);
@@ -239,6 +244,9 @@ final class ObraLoose {
                     z0 = Math.min(z0, i / high % deep);
                     z1 = Math.max(z1, i / high % deep);
                 }
+            }
+            if (ores > 0 && (earth - paving) >= ORE_MASS) {
+                return false;
             }
             if (faces && wood > 0) {
                 return false; // branches grow from corner to corner

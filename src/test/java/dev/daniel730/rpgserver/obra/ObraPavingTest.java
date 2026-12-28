@@ -198,4 +198,15 @@ public class ObraPavingTest {
         assertFalse("3-tall cobblestone wall must stay untouched", gone.containsKey(new Pos(6, 67, 0)));
         assertTrue(land.taken(6, 0));
     }
+
+    @Test
+    public void floatingSlabUpToTenBlocksAboveGroundIsLifted() {
+        lay(0, 71, 0, Material.COBBLESTONE_SLAB); // 7 blocks above ground y=64
+        lay(4, 74, 0, Material.COBBLESTONE_SLAB); // 10 blocks above ground y=64
+        lay(8, 76, 0, Material.COBBLESTONE_SLAB); // 12 blocks above ground y=64 (beyond probe)
+        Map<Pos, String> gone = lift(Set.of());
+        assertEquals(ObraGrid.AIR, gone.get(new Pos(0, 71, 0)));
+        assertEquals(ObraGrid.AIR, gone.get(new Pos(4, 74, 0)));
+        assertFalse("slab 12 blocks above ground should not be probed", gone.containsKey(new Pos(8, 76, 0)));
+    }
 }

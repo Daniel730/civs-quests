@@ -96,7 +96,7 @@ final class ObraTerraform {
                 int dx = Math.max(0, Math.max(footprint.minX() - x, x - footprint.maxX()));
                 int dz = Math.max(0, Math.max(footprint.minZ() - z, z - footprint.maxZ()));
                 int d = Math.max(dx, dz);
-                if (!preserveCeiling && d > 0 && Math.hypot(dx, dz) > effMargin + 0.5) {
+                if (d > 0 && Math.hypot(dx, dz) > effMargin + 0.5) {
                     continue; // rounded organic apron instead of sharp rectangular box cuts
                 }
 
@@ -315,9 +315,6 @@ final class ObraTerraform {
                 int dx = Math.max(0, Math.max(footprint.minX() - x, x - footprint.maxX()));
                 int dz = Math.max(0, Math.max(footprint.minZ() - z, z - footprint.maxZ()));
                 int d = Math.max(dx, dz);
-                if (!preserveCeiling && d > 0 && Math.hypot(dx, dz) > effMargin + 0.5) {
-                    continue; // rounded organic apron instead of sharp rectangular box cuts
-                }
                 boolean changed = false;
 
                 int open = mouth(dx, dz, x, z, clearAbove);

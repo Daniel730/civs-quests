@@ -29,11 +29,12 @@ public final class TownContractsMath {
             "OAK_LOG", "SPRUCE_LOG", "COBBLESTONE", "COAL"
     );
     private static final List<String> INDUSTRIAL = List.of(
-            "COPPER_INGOT", "IRON_INGOT", "GUNPOWDER"
+            "COPPER_INGOT", "IRON_INGOT", "GUNPOWDER", "PRISMARINE_SHARD", "PRISMARINE_CRYSTALS"
     );
     private static final List<String> ALL_MATERIALS = List.of(
             "WHEAT", "POTATO", "CARROT", "OAK_LOG", "SPRUCE_LOG", "COBBLESTONE",
-            "COAL", "COPPER_INGOT", "IRON_INGOT", "LEATHER", "WHITE_WOOL", "GUNPOWDER"
+            "COAL", "COPPER_INGOT", "IRON_INGOT", "LEATHER", "WHITE_WOOL", "GUNPOWDER",
+            "PRISMARINE_SHARD", "PRISMARINE_CRYSTALS"
     );
 
     private TownContractsMath() {

@@ -51,7 +51,7 @@ final class ObraPaving {
                     land.setGround(x, z, top - 1);
                 } else if (base < top && isAir(world.at(x, base, z))) {
                     // Floating leftover paving/slab/stair right above bare ground (not a roof/taken building).
-                    for (int probe = base - 1; probe >= base - 4; probe--) {
+                    for (int probe = base - 1; probe >= base - 10; probe--) {
                         if (ground(world.at(x, probe, z))) {
                             Map<Pos, String> air = new LinkedHashMap<>();
                             for (int y = base + 1; y <= top; y++) {
