@@ -693,6 +693,46 @@ final class ObraTerrain {
     record Fit(int level, int spread, int water, int taken) {
     }
 
+    /** Elevation distribution across open, non-water columns inside a circular scan region. */
+    record Relief(int minY, int maxY, int medianY, int p10, int p90, int samples) {
+    }
+
+    Relief relief(int cx, int cz, int radius) {
+        if (radius < 0) {
+            return new Relief(64, 64, 64, 64, 64, 0);
+        }
+        int xMin = Math.max(x0, cx - radius);
+        int xMax = Math.min(x0 + size - 1, cx + radius);
+        int zMin = Math.max(z0, cz - radius);
+        int zMax = Math.min(z0 + size - 1, cz + radius);
+        if (xMin > xMax || zMin > zMax) {
+            return new Relief(64, 64, 64, 64, 64, 0);
+        }
+        int[] heights = new int[(xMax - xMin + 1) * (zMax - zMin + 1)];
+        long r2 = (long) radius * radius;
+        int n = 0;
+        for (int x = xMin; x <= xMax; x++) {
+            long dx = x - cx;
+            for (int z = zMin; z <= zMax; z++) {
+                long dz = z - cz;
+                if (dx * dx + dz * dz > r2 || !open(x, z) || water(x, z)) {
+                    continue;
+                }
+                heights[n++] = surface(x, z);
+            }
+        }
+        if (n == 0) {
+            return new Relief(64, 64, 64, 64, 64, 0);
+        }
+        Arrays.sort(heights, 0, n);
+        int minY = heights[0];
+        int maxY = heights[n - 1];
+        int medianY = heights[(n - 1) / 2];
+        int p10 = heights[n / 10];
+        int p90 = heights[n - 1 - n / 10];
+        return new Relief(minY, maxY, medianY, p10, p90, n);
+    }
+
     Fit fit(int minX, int minZ, int maxX, int maxZ) {
         int step = Math.max(1, Math.min(maxX - minX, maxZ - minZ) / 8);
         List<Integer> heights = new ArrayList<>();

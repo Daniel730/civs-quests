@@ -1976,8 +1976,8 @@ final class CivsTown {
                     if (poi.plaza() && poi.at() != null) {
                         int nx = poi.at().getBlockX();
                         int nz = poi.at().getBlockZ();
-                        for (int dx = -3; dx <= 3; dx++) {
-                            for (int dz = -3; dz <= 3; dz++) {
+                        for (int dx = -1; dx <= 1; dx++) {
+                            for (int dz = -1; dz <= 1; dz++) {
                                 protectedNpcCols.add(ObraTerraform.columnKey(nx + dx, nz + dz));
                             }
                         }
@@ -2159,7 +2159,8 @@ final class CivsTown {
                 int nz = spot.z();
                 int ny = spot.y();
                 Location now = new Location(world, nx + 0.5, ny + 1, nz + 0.5);
-                if (now.distanceSquared(poi.at()) > 2.5) {
+                Location snappedPoi = ObraPeople.snapToGround(poi.at());
+                if (now.distanceSquared(snappedPoi) > 0.25 || Math.abs(now.getY() - snappedPoi.getY()) > 0.25) {
                     if (poi.id().startsWith(ObraService.GUIDE)) {
                         plugin.getCivsHook().moveGuide(poi.id().substring(ObraService.GUIDE.length()), now);
                         tell(batch, "§e⚒ " + poi.name() + " §7(" + poi.roleLabel() + ")§e estava tapado e mudou para "
@@ -2316,7 +2317,7 @@ final class CivsTown {
         }
         if (!terrain.taken(x, z)) {
             int y = soon(terrain, levels, x, z);
-            return new Pos(x, Math.abs(y - feet) <= 1 ? feet : y, z);
+            return new Pos(x, y, z);
         }
         if (poi.id().startsWith(ObraService.ARRIVAL)) {
             return null;
@@ -3049,6 +3050,9 @@ final class CivsTown {
             refit.drop(batch);
         }
         designer.save();
+        if (obras != null) {
+            obras.ensureNpcs();
+        }
         tell(batch, message);
         Player player = Bukkit.getPlayer(batch.player);
         if (player != null) {

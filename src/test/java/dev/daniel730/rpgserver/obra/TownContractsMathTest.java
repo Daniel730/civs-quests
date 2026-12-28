@@ -80,4 +80,25 @@ public class TownContractsMathTest {
         assertEquals(0, TownContractsMath.remaining(128, 200));
         assertEquals(128, TownContractsMath.remaining(128, -5));
     }
+
+    @Test
+    public void prismarineMaterialsAppearInWeeklyAndCaravanPools() {
+        Set<String> weeklyMats = new HashSet<>();
+        Set<String> caravanMats = new HashSet<>();
+        List<String> towns = List.of("Alpha", "Beta");
+        for (int week = 1; week <= 52; week++) {
+            String weekKey = String.format("2026-W%02d", week);
+            for (ContractSpec spec : TownContractsMath.weeklyContracts("Alpha", weekKey)) {
+                weeklyMats.add(spec.materialKey());
+            }
+            ContractSpec caravan = TownContractsMath.caravanContract("Alpha", towns, weekKey);
+            if (caravan != null) {
+                caravanMats.add(caravan.materialKey());
+            }
+        }
+        assertTrue(weeklyMats.contains("PRISMARINE_SHARD"));
+        assertTrue(weeklyMats.contains("PRISMARINE_CRYSTALS"));
+        assertTrue(caravanMats.contains("PRISMARINE_SHARD"));
+        assertTrue(caravanMats.contains("PRISMARINE_CRYSTALS"));
+    }
 }

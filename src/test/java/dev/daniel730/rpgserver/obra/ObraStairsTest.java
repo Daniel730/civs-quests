@@ -278,4 +278,59 @@ public class ObraStairsTest {
             assertTrue(across.toString(), across.size() <= 3);
         }
     }
+
+    @Test
+    public void desertHandrailsUseSandstoneAndRailsCollectsThem() {
+        ObraTerrain land = new ObraTerrain(-20, -20, 41);
+        Map<Pos, String> road = new LinkedHashMap<>();
+        Map<Point, Integer> level = new LinkedHashMap<>();
+        Map<Point, ObraPather.Style> styles = new HashMap<>();
+        for (int x = -20; x <= 20; x++) {
+            for (int z = -20; z <= 20; z++) {
+                int y = 64 + Math.max(0, Math.min(5, x));
+                land.set(x, z, y - (z == 0 ? 0 : 3), y - (z == 0 ? 0 : 3), false);
+            }
+        }
+        for (int x = 0; x < 5; x++) {
+            Point p = new Point(x, 0);
+            level.put(p, 64 + x);
+            styles.put(p, ObraPather.Style.DESERT);
+            road.put(new Pos(x, 64 + x, 0), "sandstone");
+            road.put(new Pos(x, 65 + x, 0),
+                    "sandstone_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]");
+        }
+        ObraPather.handrails(road, level, styles, land, Set.of());
+        assertEquals("sandstone_wall", road.get(new Pos(2, 68, 1)));
+        assertEquals("sandstone", road.get(new Pos(2, 67, 1)));
+        Set<Pos> rails = new HashSet<>();
+        ObraPather.rails(road, rails::add);
+        assertTrue(rails.contains(new Pos(2, 68, 1)));
+        assertTrue(rails.contains(new Pos(2, 67, 1)));
+    }
+
+    @Test
+    public void cliffRailsProtectShortFlightsOverDrop() {
+        ObraTerrain land = new ObraTerrain(-20, -20, 41);
+        Map<Pos, String> road = new LinkedHashMap<>();
+        Map<Point, Integer> level = new LinkedHashMap<>();
+        Map<Point, ObraPather.Style> styles = new HashMap<>();
+        for (int x = -20; x <= 20; x++) {
+            for (int z = -20; z <= 20; z++) {
+                int y = 64 + Math.max(0, Math.min(2, x));
+                land.set(x, z, y - (z == 0 ? 0 : 4), y - (z == 0 ? 0 : 4), false);
+            }
+        }
+        for (int x = 0; x < 2; x++) {
+            Point p = new Point(x, 0);
+            level.put(p, 64 + x);
+            styles.put(p, ObraPather.Style.STONE);
+            road.put(new Pos(x, 64 + x, 0), "stone_bricks");
+            road.put(new Pos(x, 65 + x, 0),
+                    "stone_brick_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]");
+        }
+        ObraPather.cliffRails(road, level, styles, land, Set.of());
+        assertEquals("stone_brick_wall", road.get(new Pos(0, 66, 1)));
+        assertEquals("stone_bricks", road.get(new Pos(0, 65, 1)));
+        assertEquals("stone_brick_wall", road.get(new Pos(1, 67, -1)));
+    }
 }

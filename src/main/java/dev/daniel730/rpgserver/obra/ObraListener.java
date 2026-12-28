@@ -15,6 +15,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Enemy;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -224,6 +225,37 @@ public final class ObraListener implements Listener, TabExecutor {
     public void onFall(BlockDestroyEvent event) {
         if (gift(event.getBlock())) {
             event.setWillDrop(false);
+        }
+    }
+
+    private boolean npcSnapPending;
+
+    /** Re-snaps nearby NPCs onto the new floor after a block underneath or next to them is broken. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBlockBreakSnapNpc(BlockBreakEvent event) {
+        if (!service.enabled() || npcSnapPending) {
+            return;
+        }
+        Block block = event.getBlock();
+        int bx = block.getX();
+        int by = block.getY();
+        int bz = block.getZ();
+        for (LivingEntity npc : service.people().loadedBodies()) {
+            if (!npc.isValid() || !npc.getWorld().equals(block.getWorld())) {
+                continue;
+            }
+            Location loc = npc.getLocation();
+            double dy = loc.getY() - by;
+            if (dy >= 0 && dy <= 2.5
+                    && Math.abs(loc.getBlockX() - bx) <= 1
+                    && Math.abs(loc.getBlockZ() - bz) <= 1) {
+                npcSnapPending = true;
+                plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                    npcSnapPending = false;
+                    service.ensureNpcs();
+                }, 1L);
+                return;
+            }
         }
     }
 

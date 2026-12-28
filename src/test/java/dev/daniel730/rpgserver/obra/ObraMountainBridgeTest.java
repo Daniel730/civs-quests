@@ -163,8 +163,8 @@ public class ObraMountainBridgeTest {
         java.util.Set<String> deckMats = java.util.Set.of("oak_planks", "spruce_planks", "smooth_sandstone");
         java.util.Set<String> railMats = java.util.Set.of("oak_fence", "stone_brick_wall", "sandstone_wall");
         java.util.Set<String> roadMats = java.util.Set.of(
-                "dirt_path", "coarse_dirt", "gravel", "andesite", "tuff", "sandstone", "sand",
-                "oak_planks", "spruce_planks", "smooth_sandstone");
+                "dirt_path", "coarse_dirt", "gravel", "andesite", "tuff", "stone_bricks",
+                "sandstone", "cut_sandstone", "sand", "oak_planks", "spruce_planks", "smooth_sandstone");
 
         // Classify columns: walkable road/deck vs exterior rail curbs.
         java.util.Map<Point, Integer> walkable = new java.util.HashMap<>();
@@ -280,14 +280,20 @@ public class ObraMountainBridgeTest {
         // Verify adjacent walkable tiles never jump by >= 2 blocks vertically.
         java.util.Set<String> railMats = java.util.Set.of("oak_fence", "stone_brick_wall", "sandstone_wall");
         java.util.Set<String> roadMats = java.util.Set.of(
-                "dirt_path", "coarse_dirt", "gravel", "andesite", "tuff", "sandstone", "sand",
-                "oak_planks", "spruce_planks", "smooth_sandstone");
+                "dirt_path", "coarse_dirt", "gravel", "andesite", "tuff", "stone_bricks",
+                "sandstone", "cut_sandstone", "sand", "oak_planks", "spruce_planks", "smooth_sandstone");
+        java.util.Set<Point> railCols = new java.util.HashSet<>();
+        blocks.forEach((p, st) -> {
+            if (railMats.contains(ObraGrid.name(st))) {
+                railCols.add(new Point(p.x(), p.z()));
+            }
+        });
         java.util.Map<Point, Integer> top = new java.util.HashMap<>();
         blocks.forEach((p, st) -> {
             String n = ObraGrid.name(st);
-            if (!ObraGrid.AIR.equals(st) && roadMats.contains(n)
-                    && !railMats.contains(ObraGrid.name(blocks.getOrDefault(new Pos(p.x(), p.y() + 1, p.z()), ObraGrid.AIR)))) {
-                top.merge(new Point(p.x(), p.z()), p.y(), Math::max);
+            Point col = new Point(p.x(), p.z());
+            if (!ObraGrid.AIR.equals(st) && roadMats.contains(n) && !railCols.contains(col)) {
+                top.merge(col, p.y(), Math::max);
             }
         });
         top.forEach((pt, y) -> {
@@ -408,5 +414,24 @@ public class ObraMountainBridgeTest {
                         && e.getKey().y() >= 61 && e.getKey().y() < 64
                         && "stone_brick_wall[waterlogged=true]".equals(e.getValue()));
         assertTrue("Water bridge must drop support pillars down to riverbed when depth <= TALLEST_POST", hasWaterPillar);
+    }
+
+    @Test
+    public void stoneAndDesertEmbankmentsUseStyleFillWithoutDirt() {
+        ObraTerrain hill = flat(12, 64);
+        for (int x = -12; x <= -2; x++) {
+            for (int z = -12; z <= 12; z++) {
+                hill.set(x, z, 67, 67, false);
+            }
+        }
+        List<Point> path = new ArrayList<>();
+        for (int x = -5; x <= 5; x++) {
+            path.add(new Point(x, 0));
+        }
+        Map<Pos, String> stone = ObraPather.pave(path, hill, ObraPather.Style.STONE, 1).blocks();
+        assertFalse("STONE embankment must not use dirt fill", stone.containsValue("dirt"));
+        Map<Pos, String> desert = ObraPather.pave(path, hill, ObraPather.Style.DESERT, 1).blocks();
+        assertFalse("DESERT embankment must not use dirt fill", desert.containsValue("dirt"));
+        assertFalse("DESERT embankment must not use dirt_path", desert.containsValue("dirt_path"));
     }
 }

@@ -690,6 +690,7 @@ hunts:
   - {name: "Saqueadores", icon: CROSSBOW, mobs: [PILLAGER, VINDICATOR, EVOKER, RAVAGER, VEX], amount: 8, coins: 110, skill-xp: {sword: 40}}
   - {name: "Criaturas do Nether", icon: BLAZE_POWDER, mobs: [ZOMBIFIED_PIGLIN, PIGLIN, PIGLIN_BRUTE, HOGLIN, BLAZE, WITHER_SKELETON, GHAST], amount: 12, coins: 120, skill-xp: {sword: 40}}
   - {name: "Phantoms", icon: PHANTOM_MEMBRANE, mobs: [PHANTOM], amount: 4, coins: 100, skill-xp: {bow: 40}}
+  - {name: "Guardiões", icon: PRISMARINE_SHARD, mobs: [GUARDIAN, ELDER_GUARDIAN], amount: 12, coins: 120, skill-xp: {sword: 40}}
   - {name: "Patrulha da noite", icon: IRON_SWORD, mobs: [ZOMBIE, HUSK, DROWNED, ZOMBIE_VILLAGER, SKELETON, STRAY, BOGGED, PARCHED, CREEPER, SPIDER, CAVE_SPIDER, WITCH, SLIME, ENDERMAN], amount: 35, coins: 80, skill-xp: {sword: 35}}
 
 # Conquistas da vila, contadas por quem cuida do arquivo (até 18). metric: obras, niveis, aneis, pequenas, esferas,

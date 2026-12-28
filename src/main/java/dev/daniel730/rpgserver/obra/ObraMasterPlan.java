@@ -152,8 +152,12 @@ final class ObraMasterPlan {
                               Set<Long> protectedDoorCols) {
         // Phase 1: Analyze clean terrain on an isolated simulation copy.
         ObraTerrain sim = cleanTerrain.copy();
-        int baseY = sim.fit(cx - 8, cz - 8, cx + 8, cz + 8).level() + 1;
-        int townGroundY = baseY - 1;
+        ObraTerrain.Relief relief = sim.relief(cx, cz, radius);
+        int centerY = sim.fit(cx - 8, cz - 8, cx + 8, cz + 8).level();
+        int reliefSpan = relief.p90() - relief.p10();
+        int townGroundY = (relief.samples() >= 20 && reliefSpan >= 6)
+                ? (int) Math.round(centerY * 0.65 + relief.medianY() * 0.35)
+                : centerY;
 
         List<Terrace> terraces = new ArrayList<>();
         List<Rect> reservedTerraces = new ArrayList<>();
@@ -238,10 +242,10 @@ final class ObraMasterPlan {
             for (int tier = 0; tier < MAX_TIERS_PER_DISTRICT && remaining > 0; tier++) {
                 int want = tier == 0 ? targetSlots : remaining;
                 List<TerraceLayout> layouts = candidateLayouts(Math.min(remaining, tier == 0 ? 2 : 1), want, pitch);
-                TerraceChoice choice = findDistrictTerrace(sim, cx, cz, radius, townGroundY, kind, layouts,
+                TerraceChoice choice = findDistrictTerrace(sim, cx, cz, radius, townGroundY, relief, kind, layouts,
                         reservedTerraces, false, anchor, yielding);
                 if (choice == null) {
-                    choice = findDistrictTerrace(sim, cx, cz, radius, townGroundY, kind, layouts,
+                    choice = findDistrictTerrace(sim, cx, cz, radius, townGroundY, relief, kind, layouts,
                             reservedTerraces, true, anchor, yielding);
                 }
                 if (choice == null) {
@@ -499,12 +503,23 @@ final class ObraMasterPlan {
     }
 
     private static TerraceChoice findDistrictTerrace(ObraTerrain sim, int cx, int cz, int radius, int townGroundY,
-                                                       DistrictKind kind, List<TerraceLayout> layouts,
-                                                       List<Rect> reserved, boolean allowHeavyTerraform,
-                                                       Point anchor, Set<Long> yielding) {
+                                                       ObraTerrain.Relief relief, DistrictKind kind,
+                                                       List<TerraceLayout> layouts, List<Rect> reserved,
+                                                       boolean allowHeavyTerraform, Point anchor, Set<Long> yielding) {
         TerraceChoice best = null;
         int minAllowed = townGroundY - (kind == DistrictKind.RESIDENCIAL ? 4 : 6);
         int maxAllowed = townGroundY + (kind == DistrictKind.RESIDENCIAL ? 14 : 6);
+        if (relief != null && relief.samples() >= 20) {
+            int lowRange = Math.max(0, townGroundY - Math.min(relief.p10(), relief.minY() + (relief.p10() - relief.minY()) / 2));
+            int highRange = Math.max(0, Math.max(relief.p90(), relief.maxY() - (relief.maxY() - relief.p90()) / 2) - townGroundY);
+            int downLimit = kind == DistrictKind.AGRICOLA ? Math.min(12, Math.max(6, lowRange))
+                    : Math.min(16, Math.max(kind == DistrictKind.RESIDENCIAL ? 4 : 6, lowRange));
+            int upLimit = kind == DistrictKind.AGRICOLA ? Math.min(10, Math.max(6, highRange / 2 + 4))
+                    : kind == DistrictKind.RESIDENCIAL ? Math.min(28, Math.max(14, highRange))
+                    : Math.min(20, Math.max(6, highRange));
+            minAllowed = Math.min(minAllowed, townGroundY - downLimit);
+            maxAllowed = Math.max(maxAllowed, townGroundY + upLimit);
+        }
         int maxSpread = allowHeavyTerraform ? 10 : 5;
         int maxCarve = allowHeavyTerraform ? MAX_CARVE_DEPTH : 3;
         int maxFill = allowHeavyTerraform ? MAX_FILL_HEIGHT : 2;
@@ -734,7 +749,7 @@ final class ObraMasterPlan {
         for (int x = cx - radius + p.radius(); x <= cx + radius - p.radius(); x += 2) {
             for (int z = cz - radius + p.radius(); z <= cz + radius - p.radius(); z += 2) {
                 Rect r = p.rect(new Spot(x, 0, z, 0));
-                if (overlapsAny(occupied, r) || hasBlockingTaken(sim, r.grow(1), yielding)) {
+                if (overlapsAny(occupied, r) || overlapsRoads(r, roads) || hasBlockingTaken(sim, r.grow(1), yielding)) {
                     continue;
                 }
                 ObraTerrain.Fit fit = sim.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ());
@@ -913,7 +928,9 @@ final class ObraMasterPlan {
                     int dx = Math.max(0, Math.max(a.minX() - x, x - a.maxX()));
                     int dz = Math.max(0, Math.max(a.minZ() - z, z - a.maxZ()));
                     int d = Math.max(dx, dz);
-                    if (d > 0 && Math.hypot(dx, dz) > t.apron + 0.5) {
+                    double dist = Math.hypot(dx, dz);
+                    double edgeRadius = t.apron + 0.25 + (ObraNature.noise(x, z, 3, t.id * 17 + 5) - 0.5) * 1.6;
+                    if (d > 0 && dist > edgeRadius) {
                         continue;
                     }
                     int nat = clean.surface(x, z);
@@ -921,20 +938,27 @@ final class ObraMasterPlan {
                     if (d == 0) {
                         targetY = t.targetY;
                     } else {
-                        double frac = Math.min(1.0, Math.hypot(dx, dz) / (t.apron + 1.0));
+                        double nSlope = ObraNature.noise(x, z, 3, t.id * 31 + 11) - 0.5;
+                        double frac = Math.clamp((dist + nSlope * 0.9) / Math.max(1.0, edgeRadius + 0.4), 0.0, 1.0);
                         targetY = (int) Math.round(t.targetY * (1.0 - frac) + nat * frac);
                     }
                     if (nat < targetY && protectedDoorCols != null
                             && protectedDoorCols.contains(ObraTerraform.columnKey(x, z))) {
                         continue; // never raise apron dirt over a neighbor's doorway
                     }
+                    boolean outerBand = d > 0 && dist >= edgeRadius - 1.25;
+                    double wallNoise = ObraNature.noise(x, z, 2, t.id * 13 + 7);
                     if (nat > targetY) {
-                        for (int y = targetY + 1; y <= nat + 2; y++) {
+                        // Extend clearance upward so tree trunks/canopies inside the terrace aren't sliced at nat + 2
+                        // (ObraLoose still sweeps disconnected canopies taller than this).
+                        int cutTop = d == 0 ? nat + 6 : nat + 4;
+                        for (int y = targetY + 1; y <= cutTop; y++) {
                             blocks.put(new Pos(x, y, z), ObraGrid.AIR);
                         }
-                        boolean slopeCut = d == t.apron && nat - targetY >= 2;
+                        boolean slopeCut = outerBand && nat - targetY >= 2 && (d == t.apron || wallNoise > 0.35);
                         if (slopeCut) {
-                            int topCut = Math.min(nat, targetY + 3);
+                            int maxStep = 1 + (int) Math.round(wallNoise * 2.0);
+                            int topCut = Math.min(nat, targetY + Math.min(3, maxStep));
                             blocks.put(new Pos(x, targetY, z), "andesite");
                             for (int y = targetY + 1; y <= topCut; y++) {
                                 blocks.put(new Pos(x, y, z), retainingWallBlock(x, y, z, targetY + 1, topCut));
@@ -946,7 +970,7 @@ final class ObraMasterPlan {
                         }
                     } else if (nat < targetY) {
                         int bottom = Math.max(clean.floor(x, z) + 1, targetY - MAX_FILL_HEIGHT);
-                        boolean edgeWall = d == t.apron && targetY - nat >= 2;
+                        boolean edgeWall = outerBand && targetY - nat >= 2 && (d == t.apron || wallNoise > 0.35);
                         for (int y = bottom; y <= targetY; y++) {
                             blocks.put(new Pos(x, y, z), edgeWall
                                     ? retainingWallBlock(x, y, z, bottom, targetY)
@@ -1048,6 +1072,20 @@ final class ObraMasterPlan {
             }
         }
         return min;
+    }
+
+    private static boolean overlapsRoads(Rect r, Set<Long> roads) {
+        if (roads == null || roads.isEmpty()) {
+            return false;
+        }
+        for (int x = r.minX(); x <= r.maxX(); x++) {
+            for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                if (roads.contains(ObraTerraform.columnKey(x, z))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean overlapsAny(List<Rect> rects, Rect candidate) {

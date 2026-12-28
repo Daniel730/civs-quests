@@ -2406,7 +2406,7 @@ public final class ObraService {
                     if (feet.isPassable() && !feet.isLiquid() && feet.getRelative(0, 1, 0).isPassable()) {
                         Location at = feet.getLocation().add(0.5, 0, 0.5);
                         at.setDirection(town.center().toVector().subtract(at.toVector()).setY(0));
-                        return at;
+                        return ObraPeople.snapToGround(at);
                     }
                 }
             }
@@ -2576,7 +2576,7 @@ public final class ObraService {
                     if (!poi.plaza() || poi.at() == null || poi.id().startsWith(ARRIVAL)) {
                         continue;
                     }
-                    Location signLoc = poi.at().clone().add(0, 2.65, 0);
+                    Location signLoc = ObraPeople.snapToGround(poi.at()).add(0, 2.65, 0);
                     String text = "§6★ " + poi.name() + "\n§e" + poi.roleLabel();
                     signs.put("npc-poi|" + town.name() + "|" + poi.id(),
                             new ObraPeople.Sign(new ObraDefinition.Label(text, "", 0.85f), signLoc));
@@ -2595,8 +2595,9 @@ public final class ObraService {
     }
 
     void moveMaster(String town, Location to) {
-        state.masters.put(town, String.format(Locale.ROOT, "%.1f,%.1f,%.1f,%.0f", to.getX(), to.getY(), to.getZ(),
-                to.getYaw()));
+        Location snapped = ObraPeople.snapToGround(to);
+        state.masters.put(town, String.format(Locale.ROOT, "%.1f,%.1f,%.1f,%.0f", snapped.getX(), snapped.getY(),
+                snapped.getZ(), snapped.getYaw()));
         save();
         ensureNpcs();
     }

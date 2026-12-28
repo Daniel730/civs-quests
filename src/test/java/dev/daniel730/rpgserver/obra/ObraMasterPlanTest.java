@@ -582,4 +582,27 @@ public class ObraMasterPlanTest {
             }
         }
     }
+
+    @Test(timeout = 8000)
+    public void mountainReliefAllowsHigherWorkshopTerraceWithOrganicNaturalApron() {
+        int radius = 38;
+        ObraTerrain terrain = new ObraTerrain(-radius, -radius, radius * 2 + 1);
+        for (int x = -radius; x <= radius; x++) {
+            for (int z = -radius; z <= radius; z++) {
+                // Flat lower valley at y=64 on west, plateau at y=74 on east (10 blocks higher than old +6 cap).
+                int y = x <= 0 ? 64 : (x < 10 ? 64 + x : 74);
+                terrain.set(x, z, y, y, false);
+            }
+        }
+        // Occupy west side so workshops must place on the higher east plateau at y=74.
+        terrain.take(-radius, -radius, 0, radius);
+        List<Piece> pieces = List.of(
+                new Piece("work1", 3, "oficinas", new Spot(18, 75, -8, 0)),
+                new Piece("work2", 3, "oficinas", new Spot(18, 75, 8, 0))
+        );
+        ObraMasterPlan.Result res = ObraMasterPlan.build(terrain, 0, 0, radius, pieces, List.of(), List.of(),
+                Set.of(), Set.of(), Set.of());
+        assertTrue("Expected OFICINAS terrace on y=74 plateau using relief range, got " + res.terraces(),
+                res.terraces().stream().anyMatch(t -> t.kind() == DistrictKind.OFICINAS && t.targetY() >= 71));
+    }
 }

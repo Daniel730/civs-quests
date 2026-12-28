@@ -130,6 +130,23 @@ public class ObraDoorwayTest {
     }
 
     @Test
+    public void aCliffDoorMatchesStoneAndSandstoneStairsMaterials() {
+        Yard yard = new Yard((x, z) -> x < 5 && z < 6 ? 40 : 64, 5);
+
+        Map<Pos, String> stone = ObraDoorway.join(DOOR, 1, 0, "stone_brick_stairs", yard);
+        assertTrue(walks(yard, stone));
+        assertEquals("stone_bricks", stone.get(new Pos(2, 64, 0)));
+        assertTrue(stone.containsValue("stone_brick_wall"));
+        assertFalse(stone.containsValue("spruce_fence"));
+
+        Map<Pos, String> desert = ObraDoorway.join(DOOR, 1, 0, "sandstone_stairs", yard);
+        assertTrue(walks(yard, desert));
+        assertEquals("smooth_sandstone", desert.get(new Pos(2, 64, 0)));
+        assertTrue(desert.containsValue("sandstone_wall"));
+        assertFalse(desert.containsValue("spruce_fence"));
+    }
+
+    @Test
     public void stairsNeverStandAboveABareStep() {
         for (int rise = -8; rise <= 8; rise++) {
             for (int start = 2; start < 5; start++) {

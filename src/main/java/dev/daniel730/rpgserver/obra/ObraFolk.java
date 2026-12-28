@@ -309,6 +309,11 @@ final class ObraFolk {
                 refuse(player);
                 return;
             }
+            int coins = errand.getInt("coins");
+            if (coins > 0 && !plugin.getVaultHook().isEnabled()) {
+                player.sendMessage("§cA economia do servidor está indisponível agora.");
+                return;
+            }
             ObraItems.take(player, wanted, amount);
             daily.put(player, key, 1);
             service.count(person.town(), count, 1);

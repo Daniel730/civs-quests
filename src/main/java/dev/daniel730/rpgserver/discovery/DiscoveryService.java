@@ -2,6 +2,8 @@ package dev.daniel730.rpgserver.discovery;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import dev.daniel730.rpgserver.profile.PlayerProfile;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
@@ -53,6 +55,8 @@ public final class DiscoveryService {
             if (!profile.hasDiscoveredBiome(normalized)) {
                 profile.discoverBiome(normalized);
                 plugin.getQuestManager().handleDiscoverBiome(player, normalized);
+                player.sendActionBar(Component.text("✦ Bioma descoberto: ", NamedTextColor.AQUA)
+                        .append(Component.text(normalized.replace('_', ' '), NamedTextColor.WHITE)));
                 changed = true;
             }
         }

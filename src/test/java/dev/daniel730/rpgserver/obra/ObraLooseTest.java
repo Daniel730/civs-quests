@@ -131,4 +131,26 @@ public class ObraLooseTest {
         assertTrue("vertical 3x3 wall must stay", out.stream().noneMatch(p -> p.x() == 30));
         assertTrue("flat 3x3 platform must stay", out.stream().noneMatch(p -> p.x() >= 20 && p.x() <= 22 && p.z() >= 20 && p.z() <= 22));
     }
+
+    @Test
+    public void isolatedOreInSmallFloatingClusterGoesWhileLargeMassOrKeptStays() {
+        // Small floating dirt cluster (5 blocks) with 1 isolated ore -> swept
+        put(Kind.EARTH, 5, 12, 5, 6, 12, 6);
+        put(Kind.ORE, 5, 13, 5, 5, 13, 5);
+
+        // Large floating stone/earth cluster (16 solid blocks) with 1 ore -> kept
+        put(Kind.EARTH, 15, 12, 15, 18, 12, 18); // 4x4 = 16
+        put(Kind.ORE, 16, 12, 16, 16, 12, 16);
+
+        // Small floating cluster with 1 ore AND 1 KEPT block (e.g. chest) -> kept
+        put(Kind.EARTH, 25, 12, 25, 26, 12, 25);
+        put(Kind.ORE, 25, 13, 25, 25, 13, 25);
+        put(Kind.KEPT, 26, 13, 25, 26, 13, 25);
+
+        Set<Pos> out = swept();
+        assertTrue("isolated ore in 5-block floating cluster should be swept", out.contains(new Pos(5, 13, 5)));
+        assertEquals(5, out.size());
+        assertTrue("16-block mass with ore must stay", out.stream().noneMatch(p -> p.x() >= 15 && p.x() <= 18));
+        assertTrue("cluster with KEPT block must stay", out.stream().noneMatch(p -> p.x() >= 25 && p.x() <= 26));
+    }
 }
