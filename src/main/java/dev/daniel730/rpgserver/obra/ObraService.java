@@ -647,6 +647,19 @@ public final class ObraService {
         return entranceDetails(town).stream().map(ObraPather.Entrance::at).toList();
     }
 
+    /** What the stairs and pillars of the town are made of: the same as most of its great works. */
+    ObraWays.Trim trim(String town) {
+        Map<ObraWays.Trim, Integer> votes = new LinkedHashMap<>();
+        for (Work work : state.works(town)) {
+            ObraDefinition obra = obra(work.id);
+            if (obra != null && work.done > 0) {
+                votes.merge(ObraWays.Trim.like(paint(work.palette, "stone_bricks")), obra.wall() ? 2 : 1, Integer::sum);
+            }
+        }
+        return votes.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey)
+                .orElse(ObraWays.Trim.STONE);
+    }
+
     /** Real door position, doorstep ground height, and facing direction for each great building in {@code town}. */
     List<ObraPather.Entrance> entranceDetails(String town) {
         List<ObraPather.Entrance> out = new ArrayList<>();
@@ -1962,9 +1975,12 @@ public final class ObraService {
                 }
                 return;
             }
+            ObraWays.Trim trim = trim(town);
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-                List<ObraPather.Point> center = ObraPather.findPath(terrain, start, goals, radius);
-                ObraModel model = center.isEmpty() ? null : ObraPather.stepped(center, terrain, style, 1);
+                List<ObraPather.Point> unreached = new ArrayList<>();
+                ObraModel way = ObraWays.network(terrain, null, goals.stream().filter(g -> terrain.inside(g.x(), g.z()))
+                        .toList(), List.of(), Map.of(start, style), Map.of(), List.of(), trim, radius, false, unreached);
+                ObraModel model = unreached.isEmpty() ? way : null;
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (model == null || model.stages().get(0).isEmpty()) {
                         if (requester != null && requester.isOnline()) {

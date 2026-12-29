@@ -321,11 +321,11 @@ final class ObraPlots {
     }
 
     /** The street to the plot from the closest one, or null when there is no easy way. */
-    static ObraModel street(ObraTerrain land, Front front, int maxDistance) {
+    static ObraModel street(ObraTerrain land, Front front, ObraWays.Trim trim, int maxDistance) {
         List<Point> unreached = new ArrayList<>();
-        ObraModel out = ObraPather.network(land, List.of(front.street), List.of(), Map.of(front.at,
-                ObraPather.Style.VILLAGE), Map.of(front.at, land.surface(front.at.x(), front.at.z())), maxDistance, false,
-                unreached);
+        ObraModel out = ObraWays.network(land, null, List.of(front.street), List.of(), Map.of(front.at,
+                ObraPather.Style.VILLAGE), Map.of(front.at, land.surface(front.at.x(), front.at.z())), List.of(), trim,
+                maxDistance, false, unreached);
         return unreached.isEmpty() ? out : null;
     }
 

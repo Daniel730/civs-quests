@@ -58,6 +58,9 @@ final class ObraPlanner {
     private static final int PARK_SPREAD = 4;
     private static final int PARK_CLIMB = 8;
     private static final int SPAWN_KEEP = 4;
+    private static final int PLAIN = 220;      // columns of level ground that are worth a stair
+    private static final double APART = 0.35;  // for each block between a building and the middle of its district
+    private static final int DISTRICT = 45;    // further apart two districts need not be
     private static final Set<String> OUTDOORS = Set.of("campo", "luzes");
 
     /**
@@ -138,6 +141,7 @@ final class ObraPlanner {
     private final Map<String, List<Site>> sites = new HashMap<>();
     private final Set<Spot> inside = new HashSet<>();
     private int origin;
+    private boolean whole;
 
     /**
      * {@code land} has everything that must stay marked as taken; under the {@code pieces} it is the bare ground.
@@ -151,6 +155,51 @@ final class ObraPlanner {
         this.height = land.fit(cx - 8, cz - 8, cx + 8, cz + 8).level() + 1;
         this.walked = walk(false);
         this.closed = walk(true);
+    }
+
+    /**
+     * The whole land of the town counts, high or low: each trade gets a district of its own, on the openest ground that
+     * there is for it, and heights are no reason to stay away as long as there is room to walk up there.
+     */
+    ObraPlanner whole() {
+        whole = true;
+        for (Set<Long> plain : plains()) {
+            walked.addAll(plain);
+            closed.addAll(plain);
+        }
+        return this;
+    }
+
+    /** Free ground that one can walk around on without a climb, where it is wide enough for a part of the town. */
+    private List<Set<Long>> plains() {
+        List<Set<Long>> out = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        for (int x = cx - radius; x <= cx + radius; x++) {
+            for (int z = cz - radius; z <= cz + radius; z++) {
+                if (!land.open(x, z) || land.water(x, z) || !seen.add(ObraTerraform.columnKey(x, z))) {
+                    continue;
+                }
+                Set<Long> plain = new HashSet<>();
+                Deque<Long> queue = new ArrayDeque<>(List.of(ObraTerraform.columnKey(x, z)));
+                while (!queue.isEmpty()) {
+                    long c = queue.poll();
+                    plain.add(c);
+                    int y = land.surface(ObraTerraform.columnX(c), ObraTerraform.columnZ(c));
+                    for (int[] step : ObraGrid.STEP) {
+                        int nx = ObraTerraform.columnX(c) + step[0];
+                        int nz = ObraTerraform.columnZ(c) + step[1];
+                        if (land.open(nx, nz) && !land.water(nx, nz) && Math.abs(land.surface(nx, nz) - y) <= 1
+                                && seen.add(ObraTerraform.columnKey(nx, nz))) {
+                            queue.add(ObraTerraform.columnKey(nx, nz));
+                        }
+                    }
+                }
+                if (plain.size() >= PLAIN) {
+                    out.add(plain);
+                }
+            }
+        }
+        return out;
     }
 
     /** The great works have their places already; the rest still finds its own. */
@@ -255,11 +304,21 @@ final class ObraPlanner {
 
     /** It was cut into a slope that would be better off without it. */
     private boolean wound(Piece p) {
+        if (whole && p.radius > 1 && buried(p)) {
+            return true;
+        }
         return p.radius > 1 && earth(p.rect(p.at), p.at.y() - 1) > (hollow(p.at.y()) ? CARVED : WOUND);
     }
 
+    /** The hill was dug away for it, and it does not even have an opening to the side. */
+    private boolean buried(Piece p) {
+        Rect r = p.rect(p.at);
+        return land.fit(r.minX(), r.minZ(), r.maxX(), r.maxZ()).level() - p.at.y() >= COVER
+                && porch(r, Math.floorMod(p.at.turns(), 4)) == null;
+    }
+
     private boolean hollow(int y) {
-        return y < height - BELOW;
+        return !whole && y < height - BELOW;
     }
 
     /** A road gets to the front of the rectangle, at the height of its door. */
@@ -348,8 +407,10 @@ final class ObraPlanner {
         under = new HashSet<>();
         going.stream().filter(p -> before.stream().anyMatch(r -> touch(r.grow(1 - STREET), p.rect(p.at))))
                 .forEach(p -> under.add(p.id));
-        Map<Piece, Spot> to = tidy ? rows(going) : closest(going);
-        guests(going, to);
+        Map<Piece, Spot> to = tidy ? rows(going) : whole ? districts(going) : closest(going);
+        if (!whole) {
+            guests(going, to);
+        }
         List<String> without = new ArrayList<>();
         double total = cost;
         for (Piece p : going) {
@@ -485,6 +546,89 @@ final class ObraPlanner {
         return out;
     }
 
+    /** Each trade together, around what stays of it or else on the best open ground away from the other trades. */
+    private Map<Piece, Spot> districts(List<Piece> going) {
+        Map<Piece, Spot> out = new LinkedHashMap<>();
+        Map<String, List<Piece>> trades = new LinkedHashMap<>();
+        going.stream().filter(p -> p.radius > 1).sorted(Comparator.comparing((Piece p) -> !under.contains(p.id))
+                .thenComparingInt(p -> -p.radius)).forEach(p -> trades.computeIfAbsent(p.group, g -> new ArrayList<>())
+                .add(p));
+        Map<String, double[]> middle = new HashMap<>();
+        Map<String, List<Spot>> staying = new HashMap<>();
+        pieces.stream().filter(p -> p.radius > 1 && !going.contains(p)).forEach(p -> staying.computeIfAbsent(p.group,
+                g -> new ArrayList<>()).add(p.at));
+        List<String> order = trades.keySet().stream().sorted(Comparator.comparingInt(g -> -trades.get(g).stream()
+                .mapToInt(p -> (2 * p.radius + STREET) * (2 * p.radius + STREET)).sum())).toList();
+        for (String trade : order) {
+            List<Spot> there = staying.getOrDefault(trade, List.of());
+            Spot seed = there.size() > 1 ? null : seed(trades.get(trade).getFirst(), middle.values());
+            if (there.size() > 1 || seed != null) {
+                middle.put(trade, middle(there.size() > 1 ? there : List.of(seed)));
+            }
+        }
+        List<Piece> all = order.stream().flatMap(g -> trades.get(g).stream()).sorted(Comparator.comparing((Piece p) ->
+                !under.contains(p.id)).thenComparingInt(p -> -p.radius)).toList();
+        all.forEach(p -> out.put(p, around(p, middle.get(p.group))));
+        for (int round = 0; round < 3; round++) { // the middle is where they ended up
+            for (String trade : order) {
+                List<Spot> now = new ArrayList<>(staying.getOrDefault(trade, List.of()));
+                trades.get(trade).stream().map(out::get).filter(s -> s != null).forEach(now::add);
+                if (!now.isEmpty()) {
+                    middle.put(trade, middle(now));
+                }
+            }
+            for (Piece p : all) {
+                Spot now = out.get(p);
+                if (now != null) {
+                    kept.remove(p.rect(now).grow(1));
+                }
+                out.put(p, around(p, middle.get(p.group)));
+            }
+        }
+        going.stream().filter(p -> p.radius <= 1).forEach(p -> out.put(p, near(p)));
+        return out;
+    }
+
+    private static double[] middle(List<Spot> spots) {
+        return new double[]{spots.stream().mapToInt(Spot::x).average().orElse(0),
+                spots.stream().mapToInt(Spot::z).average().orElse(0)};
+    }
+
+    private Spot seed(Piece first, java.util.Collection<double[]> others) {
+        Site best = null;
+        for (Site site : sites(first, false)) {
+            Rect r = first.rect(site.spot);
+            double apart = others.stream().mapToDouble(m -> Math.hypot(m[0] - site.spot.x(), m[1] - site.spot.z()))
+                    .min().orElse(DISTRICT);
+            double score = site.score - Math.min(DISTRICT, apart) * APART;
+            if ((best == null || score < best.score) && kept.stream().noneMatch(k -> touch(k, r))) {
+                best = new Site(site.spot, score);
+            }
+        }
+        return best == null ? null : best.spot;
+    }
+
+    private Spot around(Piece p, double[] middle) {
+        Spot best = null;
+        double least = Double.MAX_VALUE;
+        for (Site site : sites(p, false)) {
+            if (site.score >= least) {
+                break;
+            }
+            Rect r = p.rect(site.spot);
+            double score = site.score + (middle == null ? 0 : Math.hypot(site.spot.x() - middle[0],
+                    site.spot.z() - middle[1]) * APART);
+            if (score < least && kept.stream().noneMatch(k -> touch(k, r))) {
+                least = score;
+                best = site.spot;
+            }
+        }
+        if (best != null) {
+            kept.add(p.rect(best).grow(1));
+        }
+        return best;
+    }
+
     /** The best free place anywhere, for one building. */
     private Spot near(Piece p) {
         if (p.radius <= 1 && !evicted.contains(p.id) && kept.stream().noneMatch(k -> touch(k.grow(-1), p.rect(p.at)))) {
@@ -545,6 +689,9 @@ final class ObraPlanner {
     }
 
     private double climb(int y) {
+        if (whole) {
+            return 0;
+        }
         int far = Math.abs(y - height);
         return (y < height ? -Math.min(far, HOLLOW) * SHELTER : far * UPHILL) + Math.max(0, far - FAR_UP);
     }

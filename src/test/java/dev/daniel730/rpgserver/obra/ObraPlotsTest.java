@@ -128,7 +128,7 @@ public class ObraPlotsTest {
         ObraPlots.Front front = ObraPlots.front(land, ObraPlots.walks(land, MIDDLE), t.area(), 64);
         assertNotNull(front);
         assertEquals("leads to the real street", 1, front.street().z());
-        assertNotNull(ObraPlots.street(land, front, 100));
+        assertNotNull(ObraPlots.street(land, front, ObraWays.Trim.STONE, 100));
     }
 
     @Test
