@@ -1087,7 +1087,7 @@ public final class CivsDesigner {
         }
         obras.smallChanged(job.town, true);
         planner.tidy(job, job.town, player, () -> {
-            if (job.autoPath && !"@poste".equalsIgnoreCase(job.type)) {
+            if (job.autoPath && CivsTown.main(job.type)) {
                 obras.connectPath(player, Bukkit.getWorld(job.world), job.town,
                         entranceOf(job, null).at(), pathStyle(job));
             }
@@ -1250,7 +1250,7 @@ public final class CivsDesigner {
             obras.smallChanged(town, true);
         }
         planner.tidy(job, town != null ? town : job.town, player, () -> {
-            if (job.autoPath && !"@poste".equalsIgnoreCase(job.type)) {
+            if (job.autoPath && CivsTown.main(job.type)) {
                 obras.connectPath(player, mark.getWorld(), town != null ? town : job.town,
                         entranceOf(job, null).at(), pathStyle(job));
             }

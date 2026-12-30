@@ -31,7 +31,10 @@ final class ObraShelf {
     private static final int HEAD = 5;
     private static final int ROUND = 4;
     private static final int APART = 13;
+    private static final int CLOSE = 8;
     private static final int DEEPEST = 60;
+    private static final int LAMPS = 6;
+    private static final int LEAN = 8;
     /** How far a thin wall of earth sticks out at least. */
     private static final int THIN = 4;
 
@@ -65,10 +68,59 @@ final class ObraShelf {
             List<Integer> layers = floor.values().stream().filter(s -> !s.loaded).map(s -> s.top - s.bottom + 1)
                     .sorted().toList();
             if (floor.size() >= LEAST && layers.get(layers.size() / 2) <= SHEET) {
-                shape(floor, open, ground, out);
+                shape(floor, open, ground, APART, out);
             }
         }
         return out;
+    }
+
+    /** Blocks of a new floor in these columns, which goes on from the mountain; {@code open} as above. */
+    static Map<Pos, String> grow(Set<Long> columns, int level, Surface open, Ground ground) {
+        Map<Pos, String> out = new LinkedHashMap<>();
+        Map<Long, Slab> floor = new LinkedHashMap<>();
+        for (long c : columns) {
+            int x = ObraTerraform.columnX(c);
+            int z = ObraTerraform.columnZ(c);
+            floor.put(c, new Slab(level, level, false));
+            out.put(new Pos(x, level, z), "grass_block");
+        }
+        shape(floor, open, ground, CLOSE, out);
+        out.keySet().removeIf(p -> p.y() == level && !floor.containsKey(ObraTerraform.columnKey(p.x(), p.z())));
+        floor.forEach((c, s) -> lean(ObraTerraform.columnX(c), ObraTerraform.columnZ(c), s.bottom, ground, out));
+        lights(floor, out);
+        return out;
+    }
+
+    /** Where the hill is right below there is no gap that nobody could walk in, only more hill. */
+    private static void lean(int x, int z, int bottom, Ground ground, Map<Pos, String> out) {
+        int y = bottom - 1;
+        while (bottom - y <= LEAN && ground.at(x, y, z) != Kind.EARTH) {
+            if (ground.at(x, y, z) == Kind.KEPT || ground.at(x, y, z) == Kind.WATER) {
+                return;
+            }
+            y--;
+        }
+        for (int k = y + 1; bottom - y <= LEAN && k < bottom; k++) {
+            out.putIfAbsent(new Pos(x, k, z), k >= bottom - 2 ? "dirt" : rock(x, k, z));
+        }
+    }
+
+    /** It is dark under there; lamps in the rock keep the monsters away. */
+    private static void lights(Map<Long, Slab> floor, Map<Pos, String> out) {
+        for (long c : floor.keySet()) {
+            int x = ObraTerraform.columnX(c);
+            int z = ObraTerraform.columnZ(c);
+            if (Math.floorMod(x, LAMPS) != 0 || Math.floorMod(z, LAMPS) != 0) {
+                continue;
+            }
+            int y = floor.get(c).bottom;
+            while (out.containsKey(new Pos(x, y - 1, z)) && floor.get(c).bottom - y < THICKEST) {
+                y--;
+            }
+            if (floor.get(c).bottom - y < THICKEST) { // else it is a column that goes down to the ground
+                out.put(new Pos(x, y, z), "shroomlight");
+            }
+        }
     }
 
     private static Slab slab(int x, int z, int top, boolean loaded, Ground ground) {
@@ -115,7 +167,8 @@ final class ObraShelf {
         return out;
     }
 
-    private static void shape(Map<Long, Slab> floor, Surface open, Ground ground, Map<Pos, String> out) {
+    private static void shape(Map<Long, Slab> floor, Surface open, Ground ground, int apart,
+                              Map<Pos, String> out) {
         List<Integer> tops = floor.values().stream().map(Slab::top).sorted().toList();
         int level = tops.get(tops.size() / 2);
         outline(floor, level, open, ground, out);
@@ -145,7 +198,7 @@ final class ObraShelf {
             }
             under.put(c, y);
         });
-        List<Long> pillars = pillars(floor, in, off, under, ground);
+        List<Long> pillars = pillars(floor, in, off, under, ground, apart);
         floor.forEach((c, s) -> {
             int x = ObraTerraform.columnX(c);
             int z = ObraTerraform.columnZ(c);
@@ -260,15 +313,15 @@ final class ObraShelf {
     }
 
     private static List<Long> pillars(Map<Long, Slab> floor, Map<Long, Integer> in, Map<Long, Integer> off,
-                                      Map<Long, Integer> under, Ground ground) {
+                                      Map<Long, Integer> under, Ground ground, int apart) {
         List<Long> out = new ArrayList<>();
         List<Long> places = floor.keySet().stream().filter(c -> in.getOrDefault(c, 99) >= 3
-                        && off.getOrDefault(c, 99) >= APART - 2 && stands(c, floor, under, ground))
+                        && off.getOrDefault(c, 99) >= apart - 2 && stands(c, floor, under, ground))
                 .sorted(java.util.Comparator.comparingInt((Long c) -> Math.abs(in.getOrDefault(c, 99) - 4))
                         .thenComparingLong(c -> c)).toList();
         for (long c : places) {
             if (out.stream().allMatch(p -> Math.hypot(ObraTerraform.columnX(p) - ObraTerraform.columnX(c),
-                    ObraTerraform.columnZ(p) - ObraTerraform.columnZ(c)) >= APART)) {
+                    ObraTerraform.columnZ(p) - ObraTerraform.columnZ(c)) >= apart)) {
                 out.add(c);
             }
         }

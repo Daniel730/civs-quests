@@ -1462,22 +1462,25 @@ final class ObraPather {
             "stone_brick_stairs", Style.DESERT, "sandstone_stairs");
 
     static boolean railing(String state) {
-        return RAIL_OR_PILLAR.contains(ObraGrid.name(state));
+        String name = ObraGrid.name(state);
+        return RAIL_OR_PILLAR.contains(name) || ObraWays.Trim.ALL.stream().anyMatch(t -> t.wall().equals(name));
     }
 
     static boolean step(String state) {
-        return STEPS.containsValue(ObraGrid.name(state)) || ObraGrid.name(state).equals("spruce_stairs"); // older roads
+        String name = ObraGrid.name(state);
+        return name.equals("spruce_stairs") // older roads
+                || ObraWays.Trim.ALL.stream().anyMatch(t -> t.stairs().equals(name));
     }
 
     static boolean step(org.bukkit.Material m) {
-        return m == org.bukkit.Material.SPRUCE_STAIRS || m == org.bukkit.Material.STONE_BRICK_STAIRS
-                || m == org.bukkit.Material.SANDSTONE_STAIRS;
+        return step(m.name().toLowerCase(Locale.ROOT));
     }
 
     /** Steps, or what may stand beside them. */
     static boolean flight(org.bukkit.Material m) {
-        return step(m) || m == org.bukkit.Material.STONE_BRICKS || m == org.bukkit.Material.STONE_BRICK_WALL
-                || m == org.bukkit.Material.SANDSTONE || m == org.bukkit.Material.SANDSTONE_WALL;
+        String name = m.name().toLowerCase(Locale.ROOT);
+        return step(name) || m == org.bukkit.Material.SANDSTONE
+                || ObraWays.Trim.ALL.stream().anyMatch(t -> t.block().equals(name) || t.wall().equals(name));
     }
 
     static void steps(Map<Pos, String> road, Map<Point, Integer> level, Map<Point, Style> styles,
@@ -1696,11 +1699,11 @@ final class ObraPather {
                 Pos top = new Pos(p.x() + d[0], p.y() + 1, p.z() + d[1]);
                 String railName = name(road, top);
                 String underName = name(road, new Pos(top.x(), p.y(), top.z()));
-                String expectedUnder = "stone_brick_wall".equals(railName) ? "stone_bricks"
-                        : "sandstone_wall".equals(railName) ? "sandstone" : null;
-                if (expectedUnder != null && expectedUnder.equals(underName)) {
+                if (railName != null && ("sandstone_wall".equals(railName) && "sandstone".equals(underName)
+                        || ObraWays.Trim.ALL.stream().anyMatch(t -> t.wall().equals(railName)
+                        && t.block().equals(underName)))) {
                     out.accept(top);
-                    for (int y = p.y(); expectedUnder.equals(name(road, new Pos(top.x(), y, top.z()))); y--) {
+                    for (int y = p.y(); underName.equals(name(road, new Pos(top.x(), y, top.z()))); y--) {
                         out.accept(new Pos(top.x(), y, top.z()));
                     }
                 }

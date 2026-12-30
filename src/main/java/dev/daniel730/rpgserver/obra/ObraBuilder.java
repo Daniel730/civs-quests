@@ -107,7 +107,7 @@ final class ObraBuilder {
                 try {
                     ObraModel model = instance(road);
                     model.blocks().forEach((p, s) -> {
-                        if (ObraPather.step(s)) {
+                        if (ObraPather.step(s) || ObraWays.made(s)) {
                             all.add(key(p.x(), p.y(), p.z()));
                         }
                     });

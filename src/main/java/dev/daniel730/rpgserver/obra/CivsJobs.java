@@ -243,6 +243,7 @@ final class CivsJobs {
         int looked = -1;
         /** The buildings stay; only the roads are drawn again. */
         boolean roadsOnly;
+        boolean whole; // the town was drawn anew, and the land of all of it comes back
         /** The buildings and the streets stay; only plots are made ready and joined to the streets. */
         boolean plotsOnly;
         /** Blocks dug away by the first inspection, to tell at the end; a restart forgets it. */
@@ -309,6 +310,7 @@ final class CivsJobs {
                 batch.inspections.addAll(s.getStringList("inspections"));
                 batch.looked = s.getInt("looked", -1);
                 batch.roadsOnly = s.getBoolean("roads-only");
+                batch.whole = s.getBoolean("whole");
                 batch.plotsOnly = s.getBoolean("plots-only");
                 batches.put(id, batch);
             }
@@ -422,6 +424,7 @@ final class CivsJobs {
             s.set("inspections", batch.inspections.isEmpty() ? null : List.copyOf(batch.inspections));
             s.set("looked", batch.looked < 0 ? null : batch.looked);
             s.set("roads-only", batch.roadsOnly ? true : null);
+            s.set("whole", batch.whole ? true : null);
             s.set("plots-only", batch.plotsOnly ? true : null);
         }
         List<Map<String, Object>> all = new ArrayList<>();

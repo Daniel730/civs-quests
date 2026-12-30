@@ -462,23 +462,12 @@ final class ObraMenu {
                 + p.plan().lots().get(kind).x() + ", " + p.plan().lots().get(kind).z()));
         p.kinds(false).forEach(k -> lore.add("§c✖ §7Não coube " + service.kind(k).one()));
         lore.addAll(growing(p.room()));
-        if (p.master() != null) {
-            lore.add("§3Terraços: §f" + p.master().terraces().size() + " platôs");
-            if (!p.master().terraformingModel().blocks().isEmpty()) {
-                lore.add("§7Terraplanagem: §f" + p.master().terraformingModel().blocks().size()
-                        + " blocos §8(use Ver no chão antes)");
-            }
-            p.master().districts().forEach(d -> lore.add(d.kind().color() + d.kind().label() + ": §f"
-                    + d.buildings() + " prédios (+" + d.freeSlots() + " vagas livres), Y=" + d.terrace().targetY()));
-        }
+        p.ledges().forEach(l -> lore.add("§a✔ §7Montanha nova sobre pilares em §f" + (l.area().minX() + l.area().maxX()) / 2
+                + ", " + (l.area().minZ() + l.area().maxZ()) / 2 + "§7, na altura §f" + l.level()));
         holder.inventory.setItem(4, item(Material.FILLED_MAP, "§ePlano do mestre", lore));
-        List<String> previewLore = p.master() != null
-                ? List.of("§eAmarelo§7: Agrícola/Farms", "§6Laranja§7: Oficinas", "§bAzul§7: Comércio",
-                        "§aVerde§7: Residencial", "§6Ouro§7: Obras grandes", "§3Ciano§7: Platôs",
-                        "§7Só você vê. Volte com §f/obra reorganizar plano")
-                : List.of("§aVerde§7: lugar novo das construções",
-                        "§6Ouro§7: lugar das obras grandes", "§bAzul§7: portões da muralha",
-                        "§7Só você vê. Volte com §f/obra reorganizar plano");
+        List<String> previewLore = List.of("§aVerde§7: lugar novo das construções",
+                "§6Ouro§7: lugar das obras grandes", "§bAzul§7: portões da muralha", "§3Ciano§7: montanha sobre pilares",
+                "§7Só você vê. Volte com §f/obra reorganizar plano");
         button(holder, 11, item(Material.SPYGLASS, "§bVer no chão", previewLore), shift -> {
                     player.closeInventory();
                     plans.put(player.getUniqueId(), p);

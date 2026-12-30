@@ -9,8 +9,10 @@ import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.World;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -530,6 +532,10 @@ final class ObraTerrain {
         }
     }
 
+    void setLid(int x, int z, int y) {
+        lids.put(ObraTerraform.columnKey(x, z), y);
+    }
+
     /** Height over which that column is a floor in the air, or null. */
     Integer lid(int x, int z) {
         return lids.get(ObraTerraform.columnKey(x, z));
@@ -601,6 +607,69 @@ final class ObraTerrain {
         out.takenSum = null;
         return out;
     }
+
+    /** Takes over what another reading of the same land says of these columns. */
+    void adopt(ObraTerrain from, java.util.function.BiPredicate<Integer, Integer> which) {
+        for (int x = x0; x < x0 + size; x++) {
+            for (int z = z0; z < z0 + size; z++) {
+                if (!which.test(x, z)) {
+                    continue;
+                }
+                int i = at(x, z);
+                int o = from.at(x, z);
+                surface[i] = from.surface[o];
+                floor[i] = from.floor[o];
+                baseline[i] = from.baseline[o];
+                taken[i] = from.taken[o];
+                road[i] = from.road[o];
+                paved[i] = from.paved[o];
+                rail[i] = from.rail[o];
+                overhead[i] = from.overhead[o];
+                playerEdited[i] = from.playerEdited[o];
+                crust[i] = from.crust[o];
+                long c = ObraTerraform.columnKey(x, z);
+                if (from.lids.containsKey(c)) {
+                    lids.put(c, from.lids.get(c));
+                } else {
+                    lids.remove(c);
+                }
+            }
+        }
+        takenSum = null;
+    }
+
+    /**
+     * Columns where people walk in from outside under what {@code under} took away; closed caves are none of them.
+     */
+    Set<Long> walkIns(ObraTerrain under) {
+        Set<Long> out = new HashSet<>();
+        Deque<Long> queue = new ArrayDeque<>();
+        for (int x = x0; x < x0 + size; x++) {
+            for (int z = z0; z < z0 + size; z++) {
+                if (lid(x, z) == null && under.lid(x, z) == null || lid(x, z) != null) {
+                    queue.add(ObraTerraform.columnKey(x, z));
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            long c = queue.poll();
+            int x = ObraTerraform.columnX(c);
+            int z = ObraTerraform.columnZ(c);
+            int y = out.contains(c) ? under.surface(x, z) : surface(x, z);
+            for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                int nx = x + d[0];
+                int nz = z + d[1];
+                long n = ObraTerraform.columnKey(nx, nz);
+                if (inside(nx, nz) && lid(nx, nz) == null && under.lid(nx, nz) != null
+                        && Math.abs(under.surface(nx, nz) - y) <= WALK_IN && out.add(n)) {
+                    queue.add(n);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static final int WALK_IN = 3;
 
     /** There is a gap as high as a house somewhere under the column. */
     boolean hollow(int x, int z) {

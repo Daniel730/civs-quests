@@ -65,6 +65,7 @@ final class ObraDoorway {
         Map<Pos, String> out = new LinkedHashMap<>();
         double first = cost(ground, start, false);
         if (first >= NEVER) {
+            cutOff.add(door);
             return out;
         }
         List<Step> front = new ArrayList<>(List.of(start)); // straight ahead first, not along the wall behind the heap
