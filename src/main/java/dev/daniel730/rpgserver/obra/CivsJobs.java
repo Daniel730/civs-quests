@@ -246,6 +246,8 @@ final class CivsJobs {
         boolean whole; // the town was drawn anew, and the land of all of it comes back
         /** The buildings and the streets stay; only plots are made ready and joined to the streets. */
         boolean plotsOnly;
+        /** Everything stays; only the last touch is done again, see {@link ObraFinish}. */
+        boolean finishOnly;
         /** Blocks dug away by the first inspection, to tell at the end; a restart forgets it. */
         int dug;
 
@@ -254,6 +256,11 @@ final class CivsJobs {
             this.town = town;
             this.player = player;
             this.when = when;
+        }
+
+        /** The whole town was drawn anew, and that is done. */
+        boolean drew() {
+            return whole && stage == null;
         }
 
         boolean undoing() {
@@ -271,8 +278,27 @@ final class CivsJobs {
     final List<Move> moves = new ArrayList<>();
     final Map<String, Batch> batches = new LinkedHashMap<>();
     final Map<String, Job> jobs = new LinkedHashMap<>();
+    /** When each town was last drawn anew by a batch that cannot be undone any more. */
+    final Map<String, Long> drawn = new LinkedHashMap<>();
     /** Things that did not fit in somebody's inventory. */
     final Map<UUID, List<ItemStack>> crates = new LinkedHashMap<>();
+
+    /** When this town was last drawn anew, or {@link Long#MIN_VALUE}. */
+    long drawn(String town) {
+        long known = drawn.getOrDefault(town, Long.MIN_VALUE);
+        return batches.values().stream().filter(b -> b.drew() && b.town.equalsIgnoreCase(town)).mapToLong(b -> b.when)
+                .reduce(known, Math::max);
+    }
+
+    /** Whether a building with this id, which tells when it was begun, was there at that time. */
+    static boolean before(String id, long when) {
+        String[] parts = id.isEmpty() ? new String[0] : id.substring(1).split("x");
+        try {
+            return parts.length > 0 && Long.parseLong(parts[0], 36) <= when;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
 
     CivsJobs(File file) {
         this.file = file;
@@ -291,6 +317,10 @@ final class CivsJobs {
         ConfigurationSection boxes = y.getConfigurationSection("crates");
         if (boxes != null) {
             boxes.getKeys(false).forEach(id -> crates.put(UUID.fromString(id), items(boxes, id)));
+        }
+        ConfigurationSection towns = y.getConfigurationSection("drawn");
+        if (towns != null) {
+            towns.getKeys(false).forEach(town -> drawn.put(town, towns.getLong(town)));
         }
         ConfigurationSection groups = y.getConfigurationSection("batches");
         if (groups != null) {
@@ -312,6 +342,7 @@ final class CivsJobs {
                 batch.roadsOnly = s.getBoolean("roads-only");
                 batch.whole = s.getBoolean("whole");
                 batch.plotsOnly = s.getBoolean("plots-only");
+                batch.finishOnly = s.getBoolean("finish-only");
                 batches.put(id, batch);
             }
         }
@@ -407,6 +438,7 @@ final class CivsJobs {
             s.set("contents", List.copyOf(job.contents));
         }
         crates.forEach((id, items) -> y.set("crates." + id, items.isEmpty() ? null : List.copyOf(items)));
+        drawn.forEach((town, when) -> y.set("drawn." + town, when));
         for (Batch batch : batches.values()) {
             ConfigurationSection s = y.createSection("batches." + batch.id);
             s.set("town", batch.town);
@@ -426,6 +458,7 @@ final class CivsJobs {
             s.set("roads-only", batch.roadsOnly ? true : null);
             s.set("whole", batch.whole ? true : null);
             s.set("plots-only", batch.plotsOnly ? true : null);
+            s.set("finish-only", batch.finishOnly ? true : null);
         }
         List<Map<String, Object>> all = new ArrayList<>();
         for (Move move : moves) {

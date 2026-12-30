@@ -365,13 +365,19 @@ final class ObraMenu {
                 "§7O mestre nivela terrenos livres,", "§7até embutidos no morro, e liga à rua.",
                 "§7Primeiro para o que a vila precisa para crescer.",
                 "§7Construções e ruas ficam onde estão.", "§8Clique para ver o plano")), shift -> lots(player, town));
+        button(holder, 4, item(Material.PINK_PETALS, "§dDar o acabamento", List.of(
+                "§7Bordas com parapeito, árvores, flores", "§7e postes; terra à mostra vira grama ou pedra.",
+                "§7Construções e ruas ficam onde estão.", "§8Clique para começar")), shift -> {
+                    player.closeInventory();
+                    planner.touch(player, town);
+                });
         CivsJobs.Batch last = planner.last(town);
         if (last != null) {
-            String tail = last.plotsOnly ? "§7era antes dos lotes." : last.roadsOnly ? "§7eram antes de refazer."
+            String tail = last.finishOnly ? "§7era antes do acabamento." : last.plotsOnly ? "§7era antes dos lotes." : last.roadsOnly ? "§7eram antes de refazer."
                     : last.terraceSite != null ? "§7estavam, com os platôs e caminhos antigos."
                     : "§7estavam, com os caminhos antigos.";
             button(holder, 15, item(Material.CLOCK, "§6Desfazer a última mudança", List.of(
-                    last.plotsOnly ? "§7O terreno volta a ser como" : last.roadsOnly ? "§7As ruas voltam a ser como" : "§7" + planner.moved(last)
+                    last.plotsOnly || last.finishOnly ? "§7O terreno volta a ser como" : last.roadsOnly ? "§7As ruas voltam a ser como" : "§7" + planner.moved(last)
                             + " construções voltam para onde", tail)),
                     shift -> {
                         player.closeInventory();
@@ -480,6 +486,14 @@ final class ObraMenu {
                         plans.remove(player.getUniqueId());
                         planner.accept(player, p);
                     });
+        } else {
+            button(holder, 13, item(Material.PINK_PETALS, "§dDar o acabamento", List.of(
+                    "§7Está tudo no lugar: ninguém precisa mudar.", "§7Só bordas, plantas, luzes e terra à mostra.",
+                    "§7Dá para desfazer tudo depois.")), shift -> {
+                        player.closeInventory();
+                        plans.remove(player.getUniqueId());
+                        planner.touch(player, town);
+                    });
         }
         button(holder, 15, item(Material.RED_CONCRETE, "§cDeixar como está", List.of()), shift -> {
             player.closeInventory();
@@ -489,13 +503,15 @@ final class ObraMenu {
         player.openInventory(holder.inventory);
     }
 
-    /** "/obra reorganizar [plano | caminhos | lotes | desfazer]". */
+    /** "/obra reorganizar [plano | caminhos | lotes | acabamento | desfazer]". */
     void tidy(Player player, String town, String word) {
         CivsTown.Proposal plan = plans.get(player.getUniqueId());
         if (word.equalsIgnoreCase("desfazer")) {
             designer.planner().undo(player, town);
         } else if (word.equalsIgnoreCase("caminhos")) {
             designer.planner().roads(player, town);
+        } else if (word.equalsIgnoreCase("acabamento")) {
+            designer.planner().touch(player, town);
         } else if (word.equalsIgnoreCase("lotes")) {
             lots(player, town);
         } else if (word.equalsIgnoreCase("esconder")) {

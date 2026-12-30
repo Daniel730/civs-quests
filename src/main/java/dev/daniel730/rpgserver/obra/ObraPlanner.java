@@ -142,6 +142,7 @@ final class ObraPlanner {
     private final Set<Spot> inside = new HashSet<>();
     private int origin;
     private boolean whole;
+    private Set<String> staying = Set.of();
 
     /**
      * {@code land} has everything that must stay marked as taken; under the {@code pieces} it is the bare ground.
@@ -214,6 +215,12 @@ final class ObraPlanner {
         return this;
     }
 
+    /** They got their place when the town was last drawn anew: only a great work moves them. */
+    ObraPlanner staying(Set<String> ids) {
+        staying = Set.copyOf(ids);
+        return this;
+    }
+
     /**
      * Taken columns that make way for a great work that needs another place, such as towers of a wall, and the walls,
      * which it does not lean on.
@@ -237,6 +244,7 @@ final class ObraPlanner {
                 }
             }
         }
+        away.removeAll(staying);
         evicted = Set.copyOf(away);
         streetColumns = Set.copyOf(columns);
         columns.forEach(c -> land.take(ObraTerraform.columnX(c), ObraTerraform.columnZ(c), ObraTerraform.columnX(c),
@@ -398,7 +406,8 @@ final class ObraPlanner {
         kept = new ArrayList<>(before);
         List<Piece> going = new ArrayList<>();
         for (Piece p : pieces) {
-            if (evicted.contains(p.id) || before.stream().anyMatch(r -> touch(r, p.rect(p.at))) || (tidy && !steep(p)) || wound(p)) {
+            if (evicted.contains(p.id) || before.stream().anyMatch(r -> touch(r, p.rect(p.at)))
+                    || !staying.contains(p.id) && (tidy && !steep(p) || wound(p))) {
                 going.add(p);
             } else {
                 kept.add(p.rect(p.at).grow(1));

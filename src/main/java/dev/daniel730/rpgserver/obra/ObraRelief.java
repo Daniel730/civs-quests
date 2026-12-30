@@ -85,8 +85,19 @@ final class ObraRelief {
         }
         pillars();
         Map<Long, Integer> size = sizes();
-        Map<Long, double[]> limits = new HashMap<>();
-        Map<Long, Double> rise = new HashMap<>();
+        int wide = x1 - x0 + 1;
+        int deep = z1 - z0 + 1;
+        double[] least = new double[wide * deep]; // of the ground in every column that changes, and the most
+        double[] most = new double[wide * deep];
+        double[] rise = new double[wide * deep]; // 0 where nothing changes
+        java.util.Arrays.fill(least, -1e9);
+        java.util.Arrays.fill(most, 1e9);
+        now.keySet().forEach(c -> rise[index(c)] = RISE + WILD * ObraNature.noise(ObraTerraform.columnX(c),
+                ObraTerraform.columnZ(c), 5, 51));
+        double[] far = new double[(REACH + 1) * (REACH + 1)];
+        for (int i = 0; i < far.length; i++) {
+            far[i] = Math.hypot(i / (REACH + 1), i % (REACH + 1));
+        }
         stays.forEach((c, s) -> {
             int x = ObraTerraform.columnX(c);
             int z = ObraTerraform.columnZ(c);
@@ -100,24 +111,26 @@ final class ObraRelief {
                 return; // it stands on the land as it was
             }
             boolean small = s.soft || size.get(c) < SMALL;
-            for (int dx = -REACH; dx <= REACH; dx++) {
-                for (int dz = -REACH; dz <= REACH; dz++) {
-                    long n = ObraTerraform.columnKey(x + dx, z + dz);
-                    if (now.containsKey(n)) {
-                        double far = Math.hypot(dx, dz);
-                        double by = small ? Math.max(0, far - 1) * SHARP : Math.max(0, far - FLAT - 0.5)
-                                * rise.computeIfAbsent(n, k -> RISE + WILD * ObraNature.noise(ObraTerraform.columnX(k),
-                                ObraTerraform.columnZ(k), 5, 51));
-                        double[] l = limits.computeIfAbsent(n, k -> new double[]{-1e9, 1e9});
-                        l[0] = !raised ? l[0] : Math.max(l[0], s.level - by);
-                        l[1] = !sunk ? l[1] : Math.min(l[1], (s.deck == null ? s.level : Math.min(s.deck, s.level + 2)) + by);
+            int under = s.deck == null ? s.level : Math.min(s.deck, s.level + 2);
+            for (int nx = Math.max(x0, x - REACH); nx <= Math.min(x1, x + REACH); nx++) {
+                for (int nz = Math.max(z0, z - REACH); nz <= Math.min(z1, z + REACH); nz++) {
+                    int n = (nx - x0) * deep + nz - z0;
+                    if (rise[n] > 0) {
+                        double d = far[Math.abs(nx - x) * (REACH + 1) + Math.abs(nz - z)];
+                        double by = small ? Math.max(0, d - 1) * SHARP : Math.max(0, d - FLAT - 0.5) * rise[n];
+                        least[n] = raised ? Math.max(least[n], s.level - by) : least[n];
+                        most[n] = sunk ? Math.min(most[n], under + by) : most[n];
                     }
                 }
             }
         });
-        now.forEach((c, y) -> shape(c, y, limits.getOrDefault(c, new double[]{-1e9, 1e9})));
+        now.forEach((c, y) -> shape(c, y, least[index(c)], most[index(c)]));
         trees();
         return new Result(out, heights);
+    }
+
+    private int index(long c) {
+        return (ObraTerraform.columnX(c) - x0) * (z1 - z0 + 1) + ObraTerraform.columnZ(c) - z0;
     }
 
     /** Columns of rock that carry a floor in the air belong to it. */
@@ -234,11 +247,11 @@ final class ObraRelief {
         return out;
     }
 
-    private void shape(long c, int is, double[] limit) {
+    private void shape(long c, int is, double least, double most) {
         int x = ObraTerraform.columnX(c);
         int z = ObraTerraform.columnZ(c);
         int was = original.ground(x, z);
-        int to = was >= is ? Math.max(is, (int) Math.min(was, limit[1])) : Math.max(was, (int) Math.min(is, limit[0]));
+        int to = was >= is ? Math.max(is, (int) Math.min(was, most)) : Math.max(was, (int) Math.min(is, least));
         if (to > is) {
             if (land.soil(x, is, z) || original.earth(x, is, z)) {
                 out.put(new Pos(x, is, z), rock(x, is, z));
