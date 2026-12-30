@@ -2413,8 +2413,9 @@ final class CivsTown {
                             });
                             Set<Pos> closed = doorways(world, ways, roads, blocks, doors);
                             List<String> cutOff = jobEntrances.entrySet().stream()
-                                    .filter(e -> closed.contains(e.getValue().door())
-                                            || unreached.contains(e.getValue().at()))
+                                    // a last bit of path from the door may do where no whole street fits
+                                    .filter(e -> e.getValue().door() != null ? closed.contains(e.getValue().door())
+                                            : unreached.contains(e.getValue().at()))
                                     .map(e -> state.jobs.get(e.getKey())).filter(j -> j != null)
                                     .map(j -> j.name + " §7(" + j.x + ", " + j.z + ")").toList();
                             if (!cutOff.isEmpty()) {
