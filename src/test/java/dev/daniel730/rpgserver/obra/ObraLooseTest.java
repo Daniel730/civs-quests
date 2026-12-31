@@ -153,4 +153,19 @@ public class ObraLooseTest {
         assertTrue("16-block mass with ore must stay", out.stream().noneMatch(p -> p.x() >= 15 && p.x() <= 18));
         assertTrue("cluster with KEPT block must stay", out.stream().noneMatch(p -> p.x() >= 25 && p.x() <= 26));
     }
+
+    @Test
+    public void aFlightOfStairsInTheAirGoes() {
+        for (int i = 0; i < 6; i++) { // planks, step and a railing beside them, all the way up
+            put(Kind.PAVING, 10 + i, 14 + i, 10, 10 + i, 16 + i, 10);
+            put(Kind.PAVING, 10 + i, 15 + i, 11, 10 + i, 16 + i, 11);
+        }
+        assertEquals(30, swept().size());
+    }
+
+    @Test
+    public void aLumpOfHillThatRestsOnNothingGoes() {
+        put(Kind.EARTH, 10, 15, 10, 14, 21, 14);
+        assertEquals(175, swept().size());
+    }
 }

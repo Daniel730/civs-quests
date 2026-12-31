@@ -586,6 +586,7 @@ final class ObraBuilder {
                                Consumer<Integer> whenDone) {
         List<Block> water = new ArrayList<>();
         List<Block> placedChests = new ArrayList<>();
+        List<Block> changed = new ArrayList<>();
         int[] next = {0};
         int[] totalPlaced = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, timer -> {
@@ -603,6 +604,7 @@ final class ObraBuilder {
                     evacuate(world, block, evacuation);
                 }
                 block.setBlockData(data, false);
+                changed.add(block);
                 if (evacuation == null && data.getMaterial().isSolid()) {
                     ObraFooting.lift(block);
                 }
@@ -622,9 +624,30 @@ final class ObraBuilder {
                 water.forEach(Block::fluidTick);
                 mendHalfChests(placedChests);
                 pairSingleChests(placedChests);
-                whenDone.accept(totalPlaced[0]);
+                join(changed, () -> whenDone.accept(totalPlaced[0]));
             }
         }, 1L, 1L);
+    }
+
+    private static final int JOINED = 2000;
+
+    void join(World world, List<Pos> places, Runnable then) {
+        withChunks(world, places.stream().map(p -> new ObraModel.Entry(p.x(), p.y(), p.z(), 0)).toList(), release ->
+                join(places.stream().map(p -> world.getBlockAt(p.x(), p.y(), p.z())).toList(), () -> {
+                    release.run();
+                    then.run();
+                }));
+    }
+
+    /** Walls, fences and panes at and beside {@code changed} get the shape that fits, a slice every tick. */
+    void join(List<Block> changed, Runnable then) {
+        ObraJoin.mend(changed.subList(0, Math.min(JOINED, changed.size())));
+        if (changed.size() <= JOINED) {
+            then.run();
+            return;
+        }
+        List<Block> rest = changed.subList(JOINED, changed.size());
+        Bukkit.getScheduler().runTask(plugin, () -> join(rest, then));
     }
 
     /**
