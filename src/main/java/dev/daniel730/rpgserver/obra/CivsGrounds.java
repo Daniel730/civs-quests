@@ -509,11 +509,12 @@ final class CivsGrounds {
             c.set(-half, 1, z, "iron_bars");
             c.set(half, 1, z, "iron_bars");
         }
-        if (spec.asks("oak_door")) {
-            c.set(0, 0, -half, "@wood_door[facing=south,half=lower,hinge=left,open=false]");
-            c.set(0, 1, -half, "@wood_door[facing=south,half=upper,hinge=left,open=false]");
-            c.keep(0, 0, -half + 1);
-            c.keep(0, 1, -half + 1);
+        // Every farm has a way in, whether Civs asks for a door or not: somebody has to empty the chests.
+        c.set(0, 0, -half, "@wood_door[facing=south,half=lower,hinge=left,open=false]");
+        c.set(0, 1, -half, "@wood_door[facing=south,half=upper,hinge=left,open=false]");
+        for (int z = 1 - half; z < 0; z++) {
+            c.keep(0, 0, z);
+            c.keep(0, 1, z);
         }
         // Paired with the icon chest at (0, 0, 0) into a double chest.
         c.set(1, 0, 0, "chest[facing=north]");
