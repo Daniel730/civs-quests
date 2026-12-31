@@ -137,4 +137,14 @@ public class ObraTownTest {
         service.openEnd(false);
         assertFalse(new ObraState(new File(folder.getRoot(), "obras-state.yml")).endOpen);
     }
+
+    @Test
+    public void theTownHasTheShapeOfItsWall() {
+        java.util.Set<Long> round = CivsTown.inside(0, 0, 80, ObraWalls.ROUND);
+        java.util.Set<Long> square = CivsTown.inside(0, 0, 80, ObraWalls.SQUARE);
+        assertTrue(round.contains(ObraTerraform.columnKey(80, 0)));
+        assertTrue(!round.contains(ObraTerraform.columnKey(70, 70)));
+        assertTrue(square.contains(ObraTerraform.columnKey(80, -80)));
+        assertTrue(!square.contains(ObraTerraform.columnKey(81, 0)));
+    }
 }

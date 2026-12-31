@@ -76,6 +76,29 @@ final class ObraStairs {
     private ObraStairs() {
     }
 
+    /** More than a piece of stairs, so it is part of something that somebody built. */
+    private static final int PIECE = 80;
+
+    /** Whether anything carries the flight: what was left of one in the air is nobody's stairs any more. */
+    static boolean stands(Set<Pos> flight, Blocks world) {
+        Deque<Pos> queue = new ArrayDeque<>(flight);
+        Set<Pos> all = new HashSet<>(flight);
+        while (!queue.isEmpty() && all.size() <= PIECE) {
+            Pos p = queue.poll();
+            for (int[] d : new int[][]{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}) {
+                Pos n = new Pos(p.x() + d[0], p.y() + d[1], p.z() + d[2]);
+                Kind kind = world.at(n.x(), n.y(), n.z());
+                if (kind == Kind.EARTH || kind == Kind.ROCK) {
+                    return true;
+                }
+                if (kind.solid() && all.add(n)) {
+                    queue.add(n);
+                }
+            }
+        }
+        return all.size() > PIECE;
+    }
+
     /** {@code steps}: every block of stairs there is in the area, of whoever. */
     static List<Stairs> find(Collection<Pos> steps, Blocks world) {
         Set<Pos> all = new HashSet<>();

@@ -20,8 +20,8 @@ import java.util.function.LongPredicate;
  */
 final class ObraFinish {
 
-    /** {@code RAIL}: of a street; {@code FARM}: needs the sky; {@code LIGHT}: shines, whoever put it there. */
-    enum Kind { AIR, PLANT, GRASS, DIRT, ROCK, WOOD, WATER, ROAD, RAIL, FARM, LIGHT, BUILT }
+    /** {@code SAND}: ground that stays as it is; {@code RAIL}: of a street; {@code FARM}: needs the sky; {@code LIGHT}: shines, whoever put it there. */
+    enum Kind { AIR, PLANT, GRASS, DIRT, ROCK, SAND, WOOD, WATER, ROAD, RAIL, FARM, LIGHT, BUILT }
 
     interface Land {
         Kind at(int x, int y, int z);
@@ -46,6 +46,19 @@ final class ObraFinish {
     /** Falling this deep hurts. */
     private static final int DROP = 4;
     private static final int PIT = 160;
+    private static final int WAVE = 10;
+    private static final int DENT = 8;
+    private static final int DENT_DEEP = 4;
+    private static final int NEEDLE = 3;
+    private static final int NEEDLE_HIGH = 10;
+    /** Flat rock of this size is a floor and no ledge. */
+    private static final int BARE = 12;
+    /** A bay in the edge of a terrace that is this wide at most both ways gets closed. */
+    private static final int BAY = 16;
+    /** Room over the ground below a bay or a cut. */
+    private static final int LOW = 5;
+    /** Shorter pieces of parapet are only posts that lead nowhere. */
+    private static final int SHORT = 3;
     private static final int POSTS = 7;
     private static final int LAMP = 9;
     private static final int TREES = 7;
@@ -85,15 +98,19 @@ final class ObraFinish {
         ObraFinish f = new ObraFinish(box, land, trim);
         f.daylight();
         f.pits();
+        f.bumps();
+        f.dents();
         f.terraces();
         f.widen();
         f.daylight();
+        f.crust();
         f.mounds();
         f.faces();
         f.parapets();
         f.lamps();
         f.trees();
         f.meadow();
+        f.hold();
         ObraGrid grid = new ObraGrid();
         grid.blocks.putAll(f.out);
         grid.connect();
@@ -127,8 +144,8 @@ final class ObraFinish {
     }
 
     private static boolean firm(Kind k) {
-        return k == Kind.GRASS || k == Kind.DIRT || k == Kind.ROCK || k == Kind.ROAD || k == Kind.BUILT
-                || k == Kind.FARM;
+        return k == Kind.GRASS || k == Kind.DIRT || k == Kind.ROCK || k == Kind.SAND || k == Kind.ROAD
+                || k == Kind.BUILT || k == Kind.FARM;
     }
 
     private static boolean soil(Kind k) {
@@ -268,6 +285,180 @@ final class ObraFinish {
         }
     }
 
+    /** A small hole, however deep, that is closed in all around: nobody can use it, and one trips over it. */
+    private void dents() {
+        for (int go = 0; go < DENT_DEEP; go++) {
+            Set<Pos> seen = new java.util.HashSet<>();
+            for (int x = box.x0 + 1; x < box.x1; x++) {
+                for (int z = box.z0 + 1; z < box.z1; z++) {
+                    int y = top(x, z);
+                    if (earth(at(x, y, z)) && !seen.contains(new Pos(x, y, z))) {
+                        dent(x, y, z, seen);
+                    }
+                }
+            }
+        }
+    }
+
+    private void dent(int x0, int y, int z0, Set<Pos> seen) {
+        List<Pos> all = new ArrayList<>(List.of(new Pos(x0, y, z0)));
+        seen.add(all.get(0));
+        int land = 0;
+        int built = 0;
+        for (int i = 0; i < all.size(); i++) {
+            Pos p = all.get(i);
+            if (all.size() > DENT || !clear(at(p.x(), y + 1, p.z())) || !clear(at(p.x(), y + 2, p.z()))
+                    || box.quiet.test(ObraTerraform.columnKey(p.x(), p.z()))) {
+                return;
+            }
+            for (int d = 0; d < 4; d++) {
+                Pos n = new Pos(p.x() + AROUND[d][0], y, p.z() + AROUND[d][1]);
+                Kind side = at(n.x(), y + 1, n.z());
+                if (firm(side) && side != Kind.FARM) {
+                    land += side == Kind.BUILT ? 0 : 1;
+                    built += side == Kind.BUILT ? 1 : 0;
+                } else if (!earth(at(n.x(), y, n.z())) || top(n.x(), n.z()) != y) {
+                    return;
+                } else if (seen.add(n)) {
+                    all.add(n);
+                }
+            }
+        }
+        if (land > built) { // else it is the light well or the yard of a building
+            all.forEach(p -> {
+                set(p.x(), y, p.z(), "dirt", Kind.DIRT);
+                set(p.x(), y + 1, p.z(), "grass_block", Kind.GRASS);
+            });
+        }
+    }
+
+    /** Lone cubes and thin needles of ground that stick out of the land go down to it. */
+    private void bumps() {
+        Set<Pos> seen = new java.util.HashSet<>();
+        for (int x = box.x0 + 1; x < box.x1; x++) {
+            for (int z = box.z0 + 1; z < box.z1; z++) {
+                int y = top(x, z);
+                if (!earth(at(x, y, z)) || !seen.add(new Pos(x, y, z))) {
+                    continue;
+                }
+                List<Pos> all = new ArrayList<>(List.of(new Pos(x, y, z)));
+                int beside = box.y0;
+                boolean alone = true;
+                for (int i = 0; i < all.size() && alone; i++) {
+                    Pos p = all.get(i);
+                    alone = all.size() <= NEEDLE && clear(at(p.x(), y + 1, p.z()))
+                            && !box.quiet.test(ObraTerraform.columnKey(p.x(), p.z()));
+                    for (int d = 0; d < 4 && alone; d++) {
+                        Pos n = new Pos(p.x() + AROUND[d][0], y, p.z() + AROUND[d][1]);
+                        Kind side = at(n.x(), y, n.z());
+                        int high = top(n.x(), n.z());
+                        if (high == y && earth(side)) {
+                            if (seen.add(n)) {
+                                all.add(n);
+                            }
+                        } else if (high >= y || !clear(side)) {
+                            alone = false;
+                        } else {
+                            beside = Math.max(beside, high);
+                        }
+                    }
+                }
+                if (!alone || y - beside > NEEDLE_HIGH || all.stream().anyMatch(p ->
+                        near(p.x(), p.y(), p.z(), 1, 2, Set.of(Kind.BUILT, Kind.RAIL, Kind.FARM)))) {
+                    continue;
+                }
+                for (Pos p : all) {
+                    for (int k = y + 1; k > beside; k--) {
+                        if (k <= y && !earth(at(p.x(), k, p.z()))) {
+                            break;
+                        }
+                        if (at(p.x(), k, p.z()) != Kind.AIR) {
+                            set(p.x(), k, p.z(), ObraGrid.AIR, Kind.AIR);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Bare rock that lies flat between the green gets the same earth as the rest, also below an upper floor. */
+    private void crust() {
+        Set<Pos> seen = new java.util.HashSet<>();
+        for (int x = box.x0 + 1; x < box.x1; x++) {
+            for (int z = box.z0 + 1; z < box.z1; z++) {
+                for (int y = box.y0 + 1; y < box.y1; y++) {
+                    if (stone(x, y, z) && seen.add(new Pos(x, y, z))) {
+                        crust(new Pos(x, y, z), seen);
+                    }
+                }
+            }
+        }
+    }
+
+    private boolean stone(int x, int y, int z) {
+        return at(x, y, z) == Kind.ROCK && floor(x, y, z) && clear(at(x, y + 1, z)) && !firm(at(x, y + 3, z));
+    }
+
+    private void crust(Pos start, Set<Pos> seen) {
+        List<Pos> all = new ArrayList<>(List.of(start));
+        boolean green = false;
+        for (int i = 0; i < all.size(); i++) {
+            for (int d = 0; d < 4; d++) {
+                Pos n = beside(all.get(i), d);
+                for (int dy = -1; dy <= 1; dy++) {
+                    green |= soil(at(n.x(), n.y() + dy, n.z())) && floor(n.x(), n.y() + dy, n.z());
+                }
+                if (stone(n.x(), n.y(), n.z()) && inside(n.x(), n.y(), n.z()) && seen.add(n)) {
+                    all.add(n);
+                }
+            }
+        }
+        if (green || all.size() >= BARE) {
+            all.forEach(p -> set(p.x(), p.y(), p.z(), "grass_block", Kind.GRASS));
+        }
+    }
+
+    /** What nothing holds any more after all that, such as the foot of a parapet, is left out. */
+    private void hold() {
+        Deque<Pos> queue = new ArrayDeque<>();
+        Set<Pos> held = new java.util.HashSet<>();
+        for (Pos p : out.keySet()) {
+            for (int d = 0; d < 6; d++) {
+                Pos n = beside(p, d);
+                if (!out.containsKey(n) && !clear(at(n.x(), n.y(), n.z())) && at(n.x(), n.y(), n.z()) != Kind.WATER) {
+                    held.add(p);
+                    queue.add(p);
+                    break;
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            Pos p = queue.poll();
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        Pos n = new Pos(p.x() + dx, p.y() + dy, p.z() + dz);
+                        // branches grow from corner to corner, ground does not
+                        if ((Math.abs(dx) + Math.abs(dy) + Math.abs(dz) == 1 || at(n.x(), n.y(), n.z()) == Kind.WOOD)
+                                && out.containsKey(n) && !ObraGrid.AIR.equals(out.get(p)) && held.add(n)) {
+                            queue.add(n);
+                        }
+                    }
+                }
+            }
+        }
+        out.entrySet().removeIf(e -> !ObraGrid.AIR.equals(e.getValue()) && !held.contains(e.getKey()));
+    }
+
+    private static Pos beside(Pos p, int d) {
+        return new Pos(p.x() + (d < 4 ? AROUND[d][0] : 0), p.y() + (d == 4 ? 1 : d == 5 ? -1 : 0),
+                p.z() + (d < 4 ? AROUND[d][1] : 0));
+    }
+
+    private static boolean earth(Kind k) {
+        return soil(k) || k == Kind.ROCK;
+    }
+
     private void terraces() {
         Set<Long> sheets = new LinkedHashSet<>();
         for (int x = box.x0 + 1; x < box.x1; x++) {
@@ -359,6 +550,7 @@ final class ObraFinish {
                 }
             }
         });
+        bays(more);
         // a new column needs a terrace or another new one beside it
         Deque<Long> queue = new ArrayDeque<>(terraces.keySet());
         Set<Long> held = new LinkedHashSet<>();
@@ -378,7 +570,7 @@ final class ObraFinish {
             int y = more.get(c);
             int thick = 2 + (int) (3 * ObraNature.noise(x, z, 3, 62)) + (far.getOrDefault(c, 0) <= 2 ? 1 : 0);
             set(x, y, z, "grass_block", Kind.GRASS);
-            for (int k = 1; k <= thick; k++) {
+            for (int k = 1; k <= thick && clear(at(x, y - k, z)); k++) {
                 boolean lamp = k == thick && Math.floorMod(x, 6) == 0 && Math.floorMod(z, 6) == 0;
                 set(x, y - k, z, lamp ? "shroomlight" : ObraShelf.rock(x, y - k, z), Kind.ROCK);
             }
@@ -399,6 +591,80 @@ final class ObraFinish {
                 }
             }
         }
+    }
+
+    /** Holes in the terraces and between them and the mountain, closed in from all four sides, however they came about. */
+    private void bays(Map<Long, Integer> more) {
+        Map<Long, Integer> wideX = new LinkedHashMap<>();
+        Map<Long, Integer> wideZ = new LinkedHashMap<>();
+        terraces.forEach((c, level) -> {
+            for (int d = 0; d < 4; d++) {
+                int x = ObraTerraform.columnX(c);
+                int z = ObraTerraform.columnZ(c);
+                int k = 1;
+                while (k <= BAY + 1 && inside(x + k * AROUND[d][0], level, z + k * AROUND[d][1])
+                        && clear(at(x + k * AROUND[d][0], level, z + k * AROUND[d][1]))
+                        && !beyond(x + k * AROUND[d][0], level, z + k * AROUND[d][1])) {
+                    k++;
+                }
+                if (k == 1 || k > BAY + 1 || !inside(x + k * AROUND[d][0], level, z + k * AROUND[d][1])) {
+                    continue;
+                }
+                for (int i = 1; i < k; i++) {
+                    (d % 2 == 0 ? wideZ : wideX).merge(ObraTerraform.columnKey(x + i * AROUND[d][0],
+                            z + i * AROUND[d][1]), level, Math::min);
+                }
+            }
+        });
+        Set<Long> both = new LinkedHashSet<>(wideX.keySet());
+        both.addAll(wideZ.keySet());
+        for (long c : both) {
+            int level = Math.min(wideX.getOrDefault(c, 999), wideZ.getOrDefault(c, 999));
+            int x = ObraTerraform.columnX(c);
+            int z = ObraTerraform.columnZ(c);
+            if (!terraces.containsKey(c) && bounded(x, level, z, 0) && bounded(x, level, z, 1) && over(x, level, z)) {
+                more.put(c, level);
+            }
+        }
+    }
+
+    /** A terrace at this height or higher, so that the hole ends there. */
+    private boolean beyond(int x, int level, int z) {
+        Integer other = terraces.get(ObraTerraform.columnKey(x, z));
+        return other != null && other >= level - 1;
+    }
+
+    private boolean bounded(int x, int level, int z, int d) {
+        int far = 0;
+        for (int way = d; way < 4; way += 2) {
+            int k = 1;
+            while (clear(at(x + k * AROUND[way][0], level, z + k * AROUND[way][1]))
+                    && !beyond(x + k * AROUND[way][0], level, z + k * AROUND[way][1])) {
+                if (++k > BAY || !inside(x + k * AROUND[way][0], level, z + k * AROUND[way][1])) {
+                    return false;
+                }
+            }
+            far += k;
+        }
+        return far <= BAY + 1;
+    }
+
+    /** Air for ground at this height, with room for whoever walks below. */
+    private boolean over(int x, int level, int z) {
+        if (!box.within.test(ObraTerraform.columnKey(x, z)) || !inside(x, level + 4, z)
+                || near(x, level, z, 1, 4, Set.of(Kind.FARM))) {
+            return false;
+        }
+        for (int y = level + 3; y > level - LOW; y--) {
+            if (!clear(at(x, y, z))) {
+                return y < level - 1 && earth(at(x, y, z)); // the ground is right there
+            }
+        }
+        int y = level - LOW;
+        while (y > box.y0 && clear(at(x, y, z))) {
+            y--;
+        }
+        return at(x, y, z) != Kind.FARM && (at(x, y, z) != Kind.ROAD || level - y >= HEAD);
     }
 
     private boolean level(int x, int y, int z) {
@@ -448,13 +714,33 @@ final class ObraFinish {
             }
             up.add(new Pos(x, y, z));
         });
-        up.forEach(p -> {
-            set(p.x(), p.y(), p.z(), "dirt", Kind.DIRT);
-            set(p.x(), p.y() + 1, p.z(), "grass_block", Kind.GRASS);
-            if (at(p.x(), p.y() + 2, p.z()) == Kind.PLANT) {
-                set(p.x(), p.y() + 2, p.z(), ObraGrid.AIR, Kind.AIR);
+        Set<Pos> left = new LinkedHashSet<>(up);
+        for (Pos start : up) { // a wave is wide, a lone cube of earth is not
+            if (!left.contains(start)) {
+                continue;
             }
-        });
+            List<Pos> wave = new ArrayList<>(List.of(start));
+            left.remove(start);
+            for (int i = 0; i < wave.size(); i++) {
+                for (int d = 0; d < 4; d++) {
+                    Pos n = beside(wave.get(i), d);
+                    if (left.remove(n)) {
+                        wave.add(n);
+                    }
+                }
+            }
+            if (wave.size() >= WAVE) {
+                wave.forEach(this::mound);
+            }
+        }
+    }
+
+    private void mound(Pos p) {
+        set(p.x(), p.y(), p.z(), "dirt", Kind.DIRT);
+        set(p.x(), p.y() + 1, p.z(), "grass_block", Kind.GRASS);
+        if (at(p.x(), p.y() + 2, p.z()) == Kind.PLANT) {
+            set(p.x(), p.y() + 2, p.z(), ObraGrid.AIR, Kind.AIR);
+        }
     }
 
     /** Earth in the open: grass where the sky is, moss in the shade, and rock on the side of a cliff. */
@@ -517,10 +803,19 @@ final class ObraFinish {
                                 bare.add(new Pos(nx, y, nz));
                             }
                         }
+                        for (int d = 4; d < 8; d++) { // round the corner
+                            int nx = x + AROUND[d][0];
+                            int nz = z + AROUND[d][1];
+                            if (drop(nx, y, nz) >= DROP && at(nx, y, nz) == Kind.AIR && at(nx, y + 1, nz) == Kind.AIR
+                                    && drop(nx, y, z) >= DROP && at(nx, y, z) == Kind.AIR
+                                    && drop(x, y, nz) >= DROP && at(x, y, nz) == Kind.AIR) {
+                                bare.add(new Pos(nx, y, nz));
+                            }
+                        }
                         continue;
                     }
                     Integer terrace = terraces.get(ObraTerraform.columnKey(x, z));
-                    if ((k == Kind.GRASS || k == Kind.DIRT || k == Kind.ROCK) && falls(x, y, z)
+                    if ((earth(k) || k == Kind.SAND) && falls(x, y, z)
                             && (terrace != null && Math.abs(terrace - y) <= 1 || near(x, y, z, 2, 1, STREET))) {
                         edge.add(new Pos(x, y, z));
                     }
@@ -531,6 +826,8 @@ final class ObraFinish {
             set(p.x(), p.y(), p.z(), trim.block(), Kind.ROCK);
             set(p.x(), p.y() + 1, p.z(), trim.wall(), Kind.RAIL);
         }
+        Set<Pos> walls = new LinkedHashSet<>();
+        Set<Pos> hedge = new LinkedHashSet<>();
         for (Pos p : edge) {
             if (at(p.x(), p.y(), p.z()) == Kind.GRASS && ObraNature.noise(p.x(), p.z(), 4, 74) > 0.25) {
                 set(p.x(), p.y(), p.z(), "moss_block", Kind.GRASS); // green on its side too
@@ -539,16 +836,70 @@ final class ObraFinish {
                 continue;
             }
             boolean seen = near(p.x(), p.y(), p.z(), 5, 3, STREET) || near(p.x(), p.y(), p.z(), 2, 3, WORK);
-            double n = ObraNature.noise(p.x(), p.z(), 5, 65);
-            if (seen || n < 0.42) {
+            if (seen || ObraNature.noise(p.x(), p.z(), 5, 65) < 0.42) {
+                walls.add(p);
+            } else {
+                hedge.add(p);
+            }
+        }
+        for (Pos p : List.copyOf(walls)) { // walls join side by side only, so a slanted edge needs a piece in the corner
+            for (int dx = -1; dx <= 1; dx += 2) {
+                Pos far = new Pos(p.x() + dx, p.y(), p.z() + 1);
+                Pos one = new Pos(p.x() + dx, p.y(), p.z());
+                Pos two = new Pos(p.x(), p.y(), p.z() + 1);
+                if (walls.contains(far) && !joined(walls, one) && !joined(walls, two)) {
+                    Pos corner = corner(one) ? one : corner(two) ? two : null;
+                    if (corner != null) {
+                        walls.add(corner);
+                        hedge.remove(corner);
+                    }
+                }
+            }
+        }
+        Set<Pos> seen = new java.util.HashSet<>();
+        for (Pos start : walls) {
+            if (!seen.add(start)) {
+                continue;
+            }
+            List<Pos> run = new ArrayList<>(List.of(start));
+            boolean meets = false;
+            for (int i = 0; i < run.size(); i++) {
+                for (int d = 0; d < 4; d++) {
+                    Pos n = beside(run.get(i), d);
+                    Kind next = at(n.x(), n.y() + 1, n.z());
+                    meets |= next == Kind.RAIL || next == Kind.BUILT;
+                    if (walls.contains(n) && seen.add(n)) {
+                        run.add(n);
+                    }
+                }
+            }
+            if (run.size() < SHORT && !meets) {
+                hedge.addAll(run);
+                continue;
+            }
+            for (Pos p : run) {
                 set(p.x(), p.y() + 1, p.z(), trim.wall(), Kind.RAIL);
                 if (Math.floorMod(p.x() + p.z(), POSTS) == 0 && at(p.x(), p.y() + 2, p.z()) == Kind.AIR) {
                     set(p.x(), p.y() + 2, p.z(), "lantern", Kind.LIGHT);
                 }
-            } else {
-                set(p.x(), p.y() + 1, p.z(), n > 0.66 ? "flowering_azalea_leaves" : "azalea_leaves", Kind.WOOD);
             }
         }
+        for (Pos p : hedge) {
+            set(p.x(), p.y() + 1, p.z(), ObraNature.noise(p.x(), p.z(), 5, 65) > 0.66 ? "flowering_azalea_leaves"
+                    : "azalea_leaves", Kind.WOOD);
+        }
+    }
+
+    private boolean joined(Set<Pos> walls, Pos p) {
+        Kind k = at(p.x(), p.y() + 1, p.z());
+        return walls.contains(p) || k == Kind.RAIL || k == Kind.BUILT;
+    }
+
+    /** Whether a piece of parapet can stand here to join two that touch by their corners. */
+    private boolean corner(Pos p) {
+        Kind k = at(p.x(), p.y(), p.z());
+        return (soil(k) || k == Kind.ROCK || k == Kind.SAND) && floor(p.x(), p.y(), p.z())
+                && clear(at(p.x(), p.y() + 1, p.z())) && !box.quiet.test(ObraTerraform.columnKey(p.x(), p.z()));
     }
 
     private boolean falls(int x, int y, int z) {
@@ -628,13 +979,14 @@ final class ObraFinish {
         boolean small = near(x, y, z, 4, 8, Set.of(Kind.BUILT, Kind.ROAD));
         String log = kind > 0.45 ? "cherry_log" : "oak_log";
         String leaves = kind > 0.45 ? "cherry_leaves" : small ? "flowering_azalea_leaves" : "oak_leaves";
-        int trunk = small ? 2 + (int) (2 * chance(x, z, 69)) : 4 + (int) (2 * chance(x, z, 69));
-        double wide = small ? 1.7 : 2.7;
+        int trunk = small ? 3 + (int) (2 * chance(x, z, 69)) : 4 + (int) (2 * chance(x, z, 69));
+        double wide = small ? 1.95 : 2.7;
+        double flat = small ? 1.2 : 1.9; // a small crown is round, or it looks like an umbrella
         int middle = y + trunk + 1;
         for (int dx = -3; dx <= 3; dx++) {
             for (int dz = -3; dz <= 3; dz++) {
                 for (int dy = -2; dy <= 2; dy++) {
-                    double r = Math.sqrt(dx * dx + dz * dz + 1.9 * dy * dy) + 0.7 * chance(x + dx + 31 * dy, z + dz, 70);
+                    double r = Math.sqrt(dx * dx + dz * dz + flat * dy * dy) + 0.7 * chance(x + dx + 31 * dy, z + dz, 70);
                     if (r <= wide + 0.25 && at(x + dx, middle + dy, z + dz) == Kind.AIR) {
                         set(x + dx, middle + dy, z + dz, leaves, Kind.WOOD);
                     }
@@ -658,8 +1010,8 @@ final class ObraFinish {
                 }
                 double roll = chance(x, z, 71);
                 boolean free = !near(x, y, z, 1, 3, USED);
-                if (free && roll < 0.012) {
-                    set(x, y + 1, z, roll < 0.004 ? "mossy_cobblestone" : roll < 0.008 ? "azalea" : "flowering_azalea",
+                if (free && roll < 0.008) {
+                    set(x, y + 1, z, roll < 0.004 ? "azalea" : "flowering_azalea",
                             Kind.PLANT);
                 } else if (ObraNature.noise(x, z, 6, 72) > 0.6 && roll < 0.42) {
                     int type = (int) (ObraNature.noise(x, z, 17, 73) * FLOWERS.size() * 0.999);

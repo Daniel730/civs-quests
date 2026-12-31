@@ -333,4 +333,27 @@ public class ObraStairsTest {
         assertEquals("stone_bricks", road.get(new Pos(0, 65, 1)));
         assertEquals("stone_brick_wall", road.get(new Pos(1, 67, -1)));
     }
+
+    @Test
+    public void aFlightThatHangsInTheAirIsNobodysStairs() {
+        Hill hill = new Hill();
+        assertTrue(ObraStairs.stands(new java.util.HashSet<>(hill.steps), hill));
+        ObraStairs.Blocks sky = new ObraStairs.Blocks() {
+            @Override
+            public ObraStairs.Kind at(int x, int y, int z) {
+                return hill.made.getOrDefault(new Pos(x, y, z), ObraStairs.Kind.OPEN);
+            }
+
+            @Override
+            public boolean ours(int x, int y, int z) {
+                return false;
+            }
+
+            @Override
+            public boolean closed(int x, int y, int z) {
+                return false;
+            }
+        };
+        assertTrue(!ObraStairs.stands(new java.util.HashSet<>(hill.steps), sky));
+    }
 }

@@ -170,4 +170,64 @@ public class ObraFinishTest {
         assertFalse(CivsTown.finish(road));
         assertEquals(road, CivsTown.laid(road + "-acabamento"));
     }
+
+    @Test
+    public void aLoneCubeGoesAndASmallHoleFills() {
+        world.put(new Pos(5, GROUND + 1, 5), Kind.GRASS);
+        world.put(new Pos(-5, GROUND, -5), Kind.AIR);
+        world.put(new Pos(-5, GROUND - 1, -5), Kind.AIR);
+        Map<Pos, String> out = plan(Set.of());
+        assertFalse("grass_block".equals(out.getOrDefault(new Pos(5, GROUND + 1, 5), "grass_block")));
+        assertTrue(solid(out.get(new Pos(-5, GROUND - 1, -5))));
+        assertTrue(solid(out.get(new Pos(-5, GROUND, -5))));
+    }
+
+    @Test
+    public void bareRockBetweenTheGreenGrowsOverAndSandStays() {
+        for (int x = 0; x < 5; x++) {
+            for (int z = 0; z < 5; z++) {
+                world.put(new Pos(x, GROUND, z), Kind.ROCK);
+                world.put(new Pos(x - 12, GROUND, z), Kind.SAND);
+            }
+        }
+        Map<Pos, String> out = plan(Set.of());
+        assertTrue(solid(out.get(new Pos(2, GROUND, 2))));
+        assertNull(out.get(new Pos(-10, GROUND, 2)));
+    }
+
+    @Test
+    public void aBayInATerraceCloses() {
+        deck(-20, -20, 20, 20);
+        for (int x = -5; x <= 5; x++) {
+            for (int z = -5; z <= 5; z++) {
+                for (int y = DECK - 2; y <= DECK; y++) {
+                    world.remove(new Pos(x, y, z));
+                }
+            }
+        }
+        assertTrue(ground(plan(Set.of()), 0, 0));
+    }
+
+    @Test
+    public void everyParapetIsJoinedOnASlantedEdge() {
+        for (int z = -20; z <= 20; z++) {
+            deck(-20, z, z / 2, z);
+        }
+        Map<Pos, String> out = plan(Set.of());
+        long alone = out.entrySet().stream().filter(e -> e.getValue().equals("stone_brick_wall")
+                && e.getKey().y() == DECK + 1).count();
+        assertEquals(0, alone);
+    }
+
+    @Test
+    public void nothingOfTheLastTouchHangsInTheAir() {
+        deck(-10, -10, 10, 10);
+        Map<Pos, String> out = plan(Set.of());
+        out.forEach((p, state) -> {
+            if (state.startsWith("lantern")) {
+                Pos below = new Pos(p.x(), p.y() - 1, p.z());
+                assertTrue("lanterna solta em " + p, solid(out.get(below)) || at(p.x(), p.y() - 1, p.z()) != Kind.AIR);
+            }
+        });
+    }
 }

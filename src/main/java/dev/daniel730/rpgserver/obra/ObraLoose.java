@@ -20,11 +20,13 @@ import java.util.Set;
  */
 final class ObraLoose {
 
-    static final int MOST_EARTH = 80;
+    static final int MOST_EARTH = 400;
     static final int MOST_TREE = 900;
     static final int MOST_PAVING = 4;
     /** Disconnected narrow catwalks/railings left floating in mid-air (never vertical walls or 3x3+ platforms). */
     static final int MOST_WALKWAY = 40;
+    /** Planks, step and railing of a flight of stairs in one column. */
+    private static final int STEEP = 4;
     /** Same, mixed with rock as in the roads of the master. */
     static final int MOST_MIXED = 24;
     /** A flat floor of earth this large with straight sides was laid by somebody. */
@@ -253,14 +255,14 @@ final class ObraLoose {
             }
             boolean mixed = streaks > 0 && streaks < earth; // nobody lays a floor like that
             if (!mixed && wood == 0 && paving == earth && paving > MOST_PAVING && paving <= MOST_WALKWAY
-                    && floatingWalkway(part, x1 - x0 + 1, z1 - z0 + 1)) {
+                    && floatingWalkway(part, x1 - x0 + 1, z1 - z0 + 1, highest - lowest + 1)) {
                 return true;
             }
             return earth <= MOST_EARTH && wood <= MOST_TREE && paving <= (mixed ? MOST_MIXED : MOST_PAVING)
                     && (mixed || earth < FLOOR || lowest < highest || earth * 5 < (x1 - x0 + 1) * (z1 - z0 + 1) * 4);
         }
 
-        private boolean floatingWalkway(List<Integer> part, int spanX, int spanZ) {
+        private boolean floatingWalkway(List<Integer> part, int spanX, int spanZ, int rise) {
             if (Math.max(spanX, spanZ) < 4) {
                 return false;
             }
@@ -276,8 +278,9 @@ final class ObraLoose {
                 int[] range = colY.computeIfAbsent(col, k -> new int[]{y, y});
                 range[0] = Math.min(range[0], y);
                 range[1] = Math.max(range[1], y);
-                if (range[1] - range[0] + 1 > 2) {
-                    return false; // vertical wall or thick structure
+                int tall = range[1] - range[0] + 1;
+                if (tall > 2 && (tall > STEEP || rise < tall + 2)) {
+                    return false; // vertical wall or thick structure, and no flight of stairs
                 }
             }
             for (long col : colY.keySet()) {
