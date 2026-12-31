@@ -186,9 +186,9 @@ final class ObraStairs {
         return new Stairs(blocks, low, high);
     }
 
-    /** Somebody put it there, and it belongs to no building. */
+    /** Somebody put it there, and it belongs to no building and no street, such as a railing beside their steps. */
     private static boolean made(Blocks world, int x, int y, int z) {
-        return world.at(x, y, z).made() && !world.closed(x, y, z);
+        return world.at(x, y, z).made() && !world.closed(x, y, z) && !world.ours(x, y, z);
     }
 
     /** Somebody can stand on it. */

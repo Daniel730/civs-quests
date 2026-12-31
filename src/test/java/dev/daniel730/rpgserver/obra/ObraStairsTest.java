@@ -22,7 +22,7 @@ public class ObraStairsTest {
     private static final int RISE = 8;
 
     /** A flight of stone stairs, 3 wide, from low ground at 64 (x < 0) to a plateau at 72 (x >= 8). */
-    private static final class Hill implements ObraStairs.Blocks {
+    private static class Hill implements ObraStairs.Blocks {
         final Map<Pos, ObraStairs.Kind> made = new HashMap<>();
         final List<Pos> steps = new ArrayList<>();
         boolean ours;
@@ -55,6 +55,20 @@ public class ObraStairsTest {
         public boolean closed(int x, int y, int z) {
             return false;
         }
+    }
+
+    @Test
+    public void aRailingOfTheMasterBesideThemIsNotTheirs() {
+        Pos rail = new Pos(3, 69, 2);
+        Hill hill = new Hill() {
+            @Override
+            public boolean ours(int x, int y, int z) {
+                return rail.equals(new Pos(x, y, z));
+            }
+        };
+        Set<Pos> blocks = ObraStairs.find(hill.steps, hill).getFirst().blocks();
+        assertFalse(blocks.contains(rail));
+        assertTrue(blocks.contains(new Pos(4, 70, 2)));
     }
 
     @Test

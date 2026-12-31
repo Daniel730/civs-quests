@@ -2798,6 +2798,15 @@ final class CivsTown {
             then.run();
             return;
         }
+        ObraTerrain.scan(plugin, world, town.center().getBlockX(), town.center().getBlockZ(), town.radius() + AROUND,
+                terrain -> touch(batch, world, town, terrain, then));
+    }
+
+    private void touch(Batch batch, World world, TownSnapshot town, ObraTerrain terrain, Runnable then) {
+        ObraTerrain upper = terrain == null ? null : terrain.copy();
+        if (terrain != null) {
+            terrain.lowerDecks();
+        }
         int cx = town.center().getBlockX();
         int cz = town.center().getBlockZ();
         Zone zone = area(town);
@@ -2808,7 +2817,11 @@ final class CivsTown {
         obras.districts(batch.town, ObraMasterPlan.DistrictKind.LOTE).forEach(t ->
                 quiet.addAll(columns(t.area().grow(1))));
         obras.lots(batch.town).forEach(l -> quiet.addAll(columns(l.rect().grow(1))));
-        obras.entranceDetails(batch.town).forEach(e -> quiet.addAll(around(e.at())));
+        List<Pos> doors = new ArrayList<>();
+        obras.entranceDetails(batch.town).forEach(e -> {
+            quiet.addAll(around(e.at()));
+            doors.add(new Pos(e.at().x(), e.groundY(), e.at().z()));
+        });
         obras.townNpcPois(batch.town, world, cx, cz, r).stream().filter(p -> p.at() != null).forEach(p ->
                 quiet.addAll(columns(around(new Point(p.at().getBlockX(), p.at().getBlockZ()), 2))));
         Set<Pos> built = new HashSet<>();
@@ -2822,6 +2835,7 @@ final class CivsTown {
                 ObraPather.Entrance e = designer.model(job) == null ? null : designer.entranceOf(job, null);
                 if (e != null) {
                     quiet.addAll(around(e.at()));
+                    doors.add(new Pos(e.at().x(), e.groundY(), e.at().z()));
                 }
             }
         }
@@ -2858,20 +2872,46 @@ final class CivsTown {
             high = Math.min(world.getMaxHeight() - 1, high + 8);
             Map<Material, ObraFinish.Kind> kinds = new EnumMap<>(Material.class);
             return ObraFinish.plan(new ObraFinish.Box(cx - r, low, cz - r, cx + r, high, cz + r, zone::has,
-                    quiet::contains), (x, y, z) -> {
-                Material m = read.get(ObraTerraform.columnKey(x >> 4, z >> 4)).getBlockType(x & 15, y, z & 15);
-                ObraFinish.Kind kind = kinds.computeIfAbsent(m, CivsTown::finishKind);
-                Pos p = new Pos(x, y, z);
-                if (m == Material.COARSE_DIRT && quiet.contains(ObraTerraform.columnKey(x, z))) {
-                    return ObraFinish.Kind.SAND; // it marks a plot
+                    quiet::contains, doors), new ObraFinish.Land() {
+                @Override
+                public boolean roof(int x, int y, int z) {
+                    Material m = read.get(ObraTerraform.columnKey(x >> 4, z >> 4)).getBlockType(x & 15, y, z & 15);
+                    return Tag.SLABS.isTagged(m) || Tag.STAIRS.isTagged(m);
                 }
-                // the rock under a street is no street
-                if (roads.contains(p) && (kind == ObraFinish.Kind.BUILT || kind == ObraFinish.Kind.ROAD)) {
-                    return ObraTerrain.rail(m) || m.name().endsWith("_WALL") ? ObraFinish.Kind.RAIL : ObraFinish.Kind.ROAD;
+
+                @Override
+                public Map<Pos, String> streets(List<Pos> cut, List<Pos> met) {
+                    if (terrain == null) {
+                        return Map.of();
+                    }
+                    Map<Point, Integer> heights = new LinkedHashMap<>();
+                    met.forEach(p -> heights.put(new Point(p.x(), p.z()), p.y()));
+                    List<Point> roots = List.copyOf(heights.keySet());
+                    Map<Point, ObraPather.Style> to = new LinkedHashMap<>();
+                    cut.forEach(p -> {
+                        heights.put(new Point(p.x(), p.z()), p.y());
+                        to.put(new Point(p.x(), p.z()), ObraPather.Style.VILLAGE);
+                    });
+                    return ObraWays.network(terrain, upper, roots, List.of(), to, heights, List.of(), trim,
+                            town.radius() * 3, false, new ArrayList<>()).blocks();
                 }
-                return kind == ObraFinish.Kind.AIR || kind == ObraFinish.Kind.LIGHT ? kind
-                        : built.contains(p) || y <= others.getOrDefault(ObraTerraform.columnKey(x, z), Integer.MIN_VALUE)
-                        ? ObraFinish.Kind.BUILT : kind;
+
+                @Override
+                public ObraFinish.Kind at(int x, int y, int z) {
+                    Material m = read.get(ObraTerraform.columnKey(x >> 4, z >> 4)).getBlockType(x & 15, y, z & 15);
+                    ObraFinish.Kind kind = kinds.computeIfAbsent(m, CivsTown::finishKind);
+                    Pos p = new Pos(x, y, z);
+                    if (m == Material.COARSE_DIRT && quiet.contains(ObraTerraform.columnKey(x, z))) {
+                        return ObraFinish.Kind.SAND; // it marks a plot
+                    }
+                    // the rock under a street is no street
+                    if (roads.contains(p) && (kind == ObraFinish.Kind.BUILT || kind == ObraFinish.Kind.ROAD)) {
+                        return ObraTerrain.rail(m) || m.name().endsWith("_WALL") ? ObraFinish.Kind.RAIL : ObraFinish.Kind.ROAD;
+                    }
+                    return kind == ObraFinish.Kind.AIR || kind == ObraFinish.Kind.LIGHT ? kind
+                            : built.contains(p) || y <= others.getOrDefault(ObraTerraform.columnKey(x, z), Integer.MIN_VALUE)
+                            ? ObraFinish.Kind.BUILT : kind;
+                }
             }, trim);
         }).whenComplete((blocks, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (error != null || blocks.isEmpty()) {
@@ -3695,7 +3735,10 @@ final class CivsTown {
                 return;
             }
             builder.buildPath(roads.get(0), road, world, perTick(), null, b -> gives(b)
-                    || ObraItems.worked(b.getType()) && obras.free(b), n -> rest.run());
+                    || ObraItems.worked(b.getType()) && obras.free(b)
+                    || obras.free(b) && !plugin.getCivsHook().isInRegion(b.getLocation())
+                    && (ObraWays.made(b.getType().getKey().getKey()) // a railing that the finish took away
+                    || b.getType().name().endsWith("COBBLESTONE")), n -> rest.run());
         } catch (IOException e) {
             plugin.getLogger().warning("Caminho " + roads.get(0) + ": " + e.getMessage());
             rest.run();

@@ -25,10 +25,21 @@ final class ObraFinish {
 
     interface Land {
         Kind at(int x, int y, int z);
+
+        /** Something built that is no floor, such as the edge of a roof. */
+        default boolean roof(int x, int y, int z) {
+            return false;
+        }
+
+        /** Streets that join doors that are cut off with the others. */
+        default Map<Pos, String> streets(List<Pos> cut, List<Pos> met) {
+            return Map.of();
+        }
     }
 
-    /** {@code quiet}: columns where nothing gets put on the ground, such as plots, doors and the plaza. */
-    record Box(int x0, int y0, int z0, int x1, int y1, int z1, LongPredicate within, LongPredicate quiet) {
+    /** {@code quiet}: columns where nothing gets put on the ground, such as plots, doors and the plaza; {@code doors}: the ground in front of them. */
+    record Box(int x0, int y0, int z0, int x1, int y1, int z1, LongPredicate within, LongPredicate quiet,
+               List<Pos> doors) {
     }
 
     private static final int[][] AROUND = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}, {-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
@@ -53,6 +64,8 @@ final class ObraFinish {
     private static final int NEEDLE_HIGH = 10;
     /** Flat rock of this size is a floor and no ledge. */
     private static final int BARE = 12;
+    /** A rail may send people round this many blocks, no more. */
+    private static final int DETOUR = 8;
     /** A bay in the edge of a terrace that is this wide at most both ways gets closed. */
     private static final int BAY = 16;
     /** Room over the ground below a bay or a cut. */
@@ -66,6 +79,7 @@ final class ObraFinish {
             "cornflower", "allium", "pink_petals[flower_amount=3]");
 
     private final Box box;
+    private final Land land;
     private final ObraWays.Trim trim;
     private final int wide;
     private final int deep;
@@ -74,11 +88,14 @@ final class ObraFinish {
     /** Steps from the sky plus one; 0 where no daylight comes. */
     private final byte[] open;
     private final Map<Pos, String> out = new LinkedHashMap<>();
+    /** Where people walk from door to door; nothing may stand there. */
+    private Set<Pos> ways = Set.of();
     /** Columns of the terraces with how high they are. */
     private final Map<Long, Integer> terraces = new LinkedHashMap<>();
 
     private ObraFinish(Box box, Land land, ObraWays.Trim trim) {
         this.box = box;
+        this.land = land;
         this.trim = trim;
         wide = box.x1 - box.x0 + 1;
         deep = box.z1 - box.z0 + 1;
@@ -94,11 +111,18 @@ final class ObraFinish {
         }
     }
 
+    Land land() {
+        return land;
+    }
+
     static Map<Pos, String> plan(Box box, Land land, ObraWays.Trim trim) {
         ObraFinish f = new ObraFinish(box, land, trim);
         f.daylight();
         f.pits();
         f.bumps();
+        f.dents();
+        f.ways = new ObraTrails(f, box).run();
+        f.daylight();
         f.dents();
         f.terraces();
         f.widen();
@@ -106,7 +130,9 @@ final class ObraFinish {
         f.crust();
         f.mounds();
         f.faces();
-        f.parapets();
+        Set<Pos> walked = f.walked();
+        f.parapets(walked);
+        f.rails(walked);
         f.lamps();
         f.trees();
         f.meadow();
@@ -123,16 +149,16 @@ final class ObraFinish {
         return ((x - box.x0) * deep + z - box.z0) * tall + y - box.y0;
     }
 
-    private boolean inside(int x, int y, int z) {
+    boolean inside(int x, int y, int z) {
         return x >= box.x0 && x <= box.x1 && z >= box.z0 && z <= box.z1 && y >= box.y0 && y <= box.y1;
     }
 
     /** Beyond the box there is rock, so that nothing happens at its border. */
-    private Kind at(int x, int y, int z) {
+    Kind at(int x, int y, int z) {
         return inside(x, y, z) ? kinds[index(x, y, z)] : y > box.y1 ? Kind.AIR : Kind.ROCK;
     }
 
-    private void set(int x, int y, int z, String state, Kind kind) {
+    void set(int x, int y, int z, String state, Kind kind) {
         if (inside(x, y, z) && box.within.test(ObraTerraform.columnKey(x, z)) && !theirs(at(x, y, z))) {
             kinds[index(x, y, z)] = kind;
             out.put(new Pos(x, y, z), state);
@@ -143,7 +169,7 @@ final class ObraFinish {
         return k == Kind.BUILT || k == Kind.ROAD || k == Kind.FARM || k == Kind.LIGHT;
     }
 
-    private static boolean firm(Kind k) {
+    static boolean firm(Kind k) {
         return k == Kind.GRASS || k == Kind.DIRT || k == Kind.ROCK || k == Kind.SAND || k == Kind.ROAD
                 || k == Kind.BUILT || k == Kind.FARM;
     }
@@ -152,7 +178,7 @@ final class ObraFinish {
         return k == Kind.GRASS || k == Kind.DIRT;
     }
 
-    private static boolean clear(Kind k) {
+    static boolean clear(Kind k) {
         return k == Kind.AIR || k == Kind.PLANT;
     }
 
@@ -165,12 +191,12 @@ final class ObraFinish {
     }
 
     /** One stands on it, outside. */
-    private boolean floor(int x, int y, int z) {
+    boolean floor(int x, int y, int z) {
         return firm(at(x, y, z)) && !firm(at(x, y + 1, z)) && !firm(at(x, y + 2, z)) && lit(x, y + 1, z);
     }
 
     /** Highest ground of the column under the sky, trees aside. */
-    private int top(int x, int z) {
+    int top(int x, int z) {
         for (int y = box.y1; y >= box.y0; y--) {
             if (firm(at(x, y, z)) || at(x, y, z) == Kind.WATER || at(x, y, z) == Kind.RAIL) {
                 return y;
@@ -191,7 +217,7 @@ final class ObraFinish {
         return d;
     }
 
-    private void daylight() {
+    void daylight() {
         Arrays.fill(open, (byte) 0);
         Deque<int[]> queue = new ArrayDeque<>();
         for (int x = box.x0; x <= box.x1; x++) {
@@ -218,7 +244,7 @@ final class ObraFinish {
     }
 
     /** Whether something of these kinds is this close, up to {@code up} blocks over the ground and two below. */
-    private boolean near(int x, int y, int z, int reach, int up, Set<Kind> what) {
+    boolean near(int x, int y, int z, int reach, int up, Set<Kind> what) {
         for (int dx = -reach; dx <= reach; dx++) {
             for (int dz = -reach; dz <= reach; dz++) {
                 for (int dy = -2; dy <= up; dy++) {
@@ -236,7 +262,7 @@ final class ObraFinish {
     private static final Set<Kind> WORK = Set.of(Kind.BUILT, Kind.FARM);
 
     /** A number between 0 and 1 that is always the same for the same column. */
-    private static double chance(int x, int z, int salt) {
+    static double chance(int x, int z, int salt) {
         long h = x * 341873128712L + z * 132897987541L + salt * 42317861L;
         h = (h ^ (h >>> 31)) * 0x9E3779B97F4A7C15L;
         h = (h ^ (h >>> 29)) * 0xBF58476D1CE4E5B9L;
@@ -455,7 +481,7 @@ final class ObraFinish {
                 p.z() + (d < 4 ? AROUND[d][1] : 0));
     }
 
-    private static boolean earth(Kind k) {
+    static boolean earth(Kind k) {
         return soil(k) || k == Kind.ROCK;
     }
 
@@ -773,7 +799,9 @@ final class ObraFinish {
                             cliff = Math.max(cliff, h + over - 1);
                         }
                     }
-                    if (cliff >= DROP && (over > 2 || ObraNature.noise(x + y, z, 3, 64) > 0.3)
+                    if (cliff > 0 && steep(x, z)) { // one kind of rock all over a slope, not patches of earth
+                        set(x, y, z, ObraShelf.rock(x, y, z), Kind.ROCK);
+                    } else if (cliff >= DROP && (over > 2 || ObraNature.noise(x + y, z, 3, 64) > 0.3)
                             || cliff == DROP - 1 && over > 2) {
                         set(x, y, z, ObraShelf.rock(x, y, z), Kind.ROCK);
                     }
@@ -782,10 +810,54 @@ final class ObraFinish {
         }
     }
 
+    /** The land around falls more than one can walk up. */
+    private boolean steep(int x, int z) {
+        for (int d = 0; d < 2; d++) {
+            int dx = 2 * AROUND[d][0];
+            int dz = 2 * AROUND[d][1];
+            int fall = Math.abs(top(x + dx, z + dz) - top(x - dx, z - dz));
+            if (fall >= 2 * DROP - 2 && fall <= 4 * DROP) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ---- what stands on it --------------------------------------------------
 
+    /** Whether a rail on this block would close the only way between the ground on its two sides. */
+    private static boolean shuts(Pos p, Set<Pos> walked, Set<Pos> taken) {
+        List<Pos> sides = steps(p, walked, taken);
+        if (sides.size() < 2) {
+            return false;
+        }
+        Set<Pos> seen = new java.util.HashSet<>(List.of(p, sides.get(0)));
+        Deque<Pos> queue = new ArrayDeque<>(List.of(sides.get(0)));
+        while (!queue.isEmpty()) {
+            for (Pos n : steps(queue.poll(), walked, taken)) {
+                if (Math.abs(n.x() - p.x()) <= DETOUR && Math.abs(n.z() - p.z()) <= DETOUR && seen.add(n)) {
+                    queue.add(n);
+                }
+            }
+        }
+        return !seen.containsAll(sides);
+    }
+
+    private static List<Pos> steps(Pos p, Set<Pos> walked, Set<Pos> taken) {
+        List<Pos> out = new ArrayList<>();
+        for (int d = 0; d < 4; d++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                Pos n = new Pos(p.x() + AROUND[d][0], p.y() + dy, p.z() + AROUND[d][1]);
+                if (walked.contains(n) && !taken.contains(n)) {
+                    out.add(n);
+                }
+            }
+        }
+        return out;
+    }
+
     /** Where one could fall off a terrace or beside a street: a wall like the streets have, or a hedge further away. */
-    private void parapets() {
+    private void parapets(Set<Pos> walked) {
         List<Pos> edge = new ArrayList<>();
         List<Pos> bare = new ArrayList<>();
         for (int x = box.x0 + 1; x < box.x1; x++) {
@@ -816,7 +888,8 @@ final class ObraFinish {
                     }
                     Integer terrace = terraces.get(ObraTerraform.columnKey(x, z));
                     if ((earth(k) || k == Kind.SAND) && falls(x, y, z)
-                            && (terrace != null && Math.abs(terrace - y) <= 1 || near(x, y, z, 2, 1, STREET))) {
+                            && (terrace != null && Math.abs(terrace - y) <= 1 || near(x, y, z, 2, 1, STREET)
+                            || walked.contains(new Pos(x, y, z)))) {
                         edge.add(new Pos(x, y, z));
                     }
                 }
@@ -832,7 +905,7 @@ final class ObraFinish {
             if (at(p.x(), p.y(), p.z()) == Kind.GRASS && ObraNature.noise(p.x(), p.z(), 4, 74) > 0.25) {
                 set(p.x(), p.y(), p.z(), "moss_block", Kind.GRASS); // green on its side too
             }
-            if (!clear(at(p.x(), p.y() + 1, p.z())) || box.quiet.test(ObraTerraform.columnKey(p.x(), p.z()))) {
+            if (!clear(at(p.x(), p.y() + 1, p.z())) || ways.contains(p) || box.quiet.test(ObraTerraform.columnKey(p.x(), p.z()))) {
                 continue;
             }
             boolean seen = near(p.x(), p.y(), p.z(), 5, 3, STREET) || near(p.x(), p.y(), p.z(), 2, 3, WORK);
@@ -856,6 +929,7 @@ final class ObraFinish {
                 }
             }
         }
+        Set<Pos> taken = new java.util.HashSet<>();
         Set<Pos> seen = new java.util.HashSet<>();
         for (Pos start : walls) {
             if (!seen.add(start)) {
@@ -878,6 +952,10 @@ final class ObraFinish {
                 continue;
             }
             for (Pos p : run) {
+                if (shuts(p, walked, taken)) {
+                    continue;
+                }
+                taken.add(p);
                 set(p.x(), p.y() + 1, p.z(), trim.wall(), Kind.RAIL);
                 if (Math.floorMod(p.x() + p.z(), POSTS) == 0 && at(p.x(), p.y() + 2, p.z()) == Kind.AIR) {
                     set(p.x(), p.y() + 2, p.z(), "lantern", Kind.LIGHT);
@@ -885,9 +963,81 @@ final class ObraFinish {
             }
         }
         for (Pos p : hedge) {
+            if (shuts(p, walked, taken)) {
+                continue;
+            }
+            taken.add(p);
             set(p.x(), p.y() + 1, p.z(), ObraNature.noise(p.x(), p.z(), 5, 65) > 0.66 ? "flowering_azalea_leaves"
                     : "azalea_leaves", Kind.WOOD);
         }
+    }
+
+    /** Every floor that one gets to on foot from the streets and the doors. */
+    private Set<Pos> walked() {
+        Set<Pos> seen = new LinkedHashSet<>();
+        Deque<Pos> queue = new ArrayDeque<>();
+        for (int x = box.x0; x <= box.x1; x++) {
+            for (int z = box.z0; z <= box.z1; z++) {
+                for (int y = box.y0; y < box.y1; y++) {
+                    if (at(x, y, z) == Kind.ROAD && floor(x, y, z) && seen.add(new Pos(x, y, z))) {
+                        queue.add(new Pos(x, y, z));
+                    }
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            Pos p = queue.poll();
+            for (int d = 0; d < 4; d++) {
+                for (int y = p.y() + 1; y > p.y() - DROP; y--) {
+                    Pos n = new Pos(p.x() + AROUND[d][0], y, p.z() + AROUND[d][1]);
+                    if (firm(at(n.x(), y, n.z()))) {
+                        if (inside(n.x(), y, n.z()) && floor(n.x(), y, n.z()) && at(n.x(), y + 1, n.z()) != Kind.RAIL
+                                && !firm(at(n.x(), p.y() + 2, n.z())) && (y <= p.y() || !firm(at(p.x(), p.y() + 3, p.z())))
+                                && seen.add(n)) {
+                            queue.add(n);
+                        }
+                        break;
+                    }
+                    if (at(n.x(), y, n.z()) == Kind.RAIL || at(n.x(), y, n.z()) == Kind.WATER) {
+                        break;
+                    }
+                }
+            }
+        }
+        return seen;
+    }
+
+    /** High floors that people built, such as the walk on a wall, where somebody could step off. */
+    private void rails(Set<Pos> walked) {
+        Map<Pos, Boolean> found = new LinkedHashMap<>();
+        for (Pos p : walked) {
+            if (at(p.x(), p.y(), p.z()) != Kind.BUILT || land.roof(p.x(), p.y(), p.z())
+                    || !clear(at(p.x(), p.y() + 1, p.z())) || box.quiet.test(ObraTerraform.columnKey(p.x(), p.z()))) {
+                continue;
+            }
+            for (int d = 0; d < 4; d++) {
+                int nx = p.x() + AROUND[d][0];
+                int nz = p.z() + AROUND[d][1];
+                if (drop(nx, p.y(), nz) < DROP || at(nx, p.y(), nz) != Kind.AIR || at(nx, p.y() + 1, nz) != Kind.AIR) {
+                    continue;
+                }
+                boolean wide = true;
+                for (int k = 1; k <= 2; k++) {
+                    wide &= walked.contains(new Pos(p.x() - k * AROUND[d][0], p.y(), p.z() - k * AROUND[d][1]));
+                }
+                if (wide && !ways.contains(p)) {
+                    found.put(p, true);
+                } else {
+                    found.putIfAbsent(new Pos(nx, p.y(), nz), false);
+                }
+            }
+        }
+        found.forEach((p, on) -> {
+            if (!on) {
+                set(p.x(), p.y(), p.z(), trim.block(), Kind.ROCK);
+            }
+            set(p.x(), p.y() + 1, p.z(), trim.wall(), Kind.RAIL);
+        });
     }
 
     private boolean joined(Set<Pos> walls, Pos p) {
@@ -899,10 +1049,11 @@ final class ObraFinish {
     private boolean corner(Pos p) {
         Kind k = at(p.x(), p.y(), p.z());
         return (soil(k) || k == Kind.ROCK || k == Kind.SAND) && floor(p.x(), p.y(), p.z())
-                && clear(at(p.x(), p.y() + 1, p.z())) && !box.quiet.test(ObraTerraform.columnKey(p.x(), p.z()));
+                && clear(at(p.x(), p.y() + 1, p.z())) && !ways.contains(p)
+                && !box.quiet.test(ObraTerraform.columnKey(p.x(), p.z()));
     }
 
-    private boolean falls(int x, int y, int z) {
+    boolean falls(int x, int y, int z) {
         for (int[] step : AROUND) {
             if (drop(x + step[0], y, z + step[1]) >= DROP) {
                 return true;
