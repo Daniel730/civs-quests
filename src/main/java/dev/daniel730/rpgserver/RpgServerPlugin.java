@@ -24,6 +24,7 @@ import dev.daniel730.rpgserver.hud.HideHeartsPackService;
 import dev.daniel730.rpgserver.light.LightModeService;
 import dev.daniel730.rpgserver.music.MusicCommand;
 import dev.daniel730.rpgserver.music.TavernMusicService;
+import dev.daniel730.rpgserver.pack.JoinPackService;
 import dev.daniel730.rpgserver.listener.AuctionQuestListener;
 import dev.daniel730.rpgserver.listener.BukkitQuestListener;
 import dev.daniel730.rpgserver.listener.CivsInternalSkillListener;
@@ -264,6 +265,8 @@ public final class RpgServerPlugin extends JavaPlugin {
         seatAnimationService.start();
         tavernMusicService = new TavernMusicService(this);
         getServer().getPluginManager().registerEvents(tavernMusicService, this);
+        getServer().getPluginManager().registerEvents(
+                new JoinPackService(this, heartStackService, tavernMusicService), this);
         if (getCommand("musica") != null) {
             MusicCommand musicCommand = new MusicCommand(this, tavernMusicService);
             getCommand("musica").setExecutor(musicCommand);

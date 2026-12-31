@@ -2,6 +2,7 @@ package dev.daniel730.rpgserver.hud;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.resource.ResourcePackInfo;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.ShadowColor;
@@ -13,7 +14,6 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.bukkit.plugin.Plugin;
@@ -21,11 +21,14 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -48,8 +51,9 @@ public final class HeartStackService implements Listener {
     private final Set<UUID> packLoaded = new HashSet<>();
     private final Map<UUID, Shown> shown = new HashMap<>();
     private final Map<UUID, Notice> notices = new HashMap<>();
-    private BukkitTask task;
-    private byte[] packHash;
+    /** Also read while players connect, off the main thread. */
+    private volatile BukkitTask task;
+    private volatile byte[] packHash;
 
     private record Shown(String text, int layers, boolean pack, int tick) { }
 
@@ -106,13 +110,17 @@ public final class HeartStackService implements Listener {
                 "Mostra os corações extra em cores. É opcional e muito pequeno.", false);
     }
 
-    @EventHandler
-    public void onJoin(PlayerJoinEvent event) {
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (event.getPlayer().isOnline()) {
-                sendPack(event.getPlayer());
-            }
-        }, 40L);
+    /** The pack to offer while a player connects, if there is one. */
+    public Optional<ResourcePackInfo> joinPack() {
+        return task == null || packHash == null || packUrl().isEmpty() ? Optional.empty()
+                : Optional.of(ResourcePackInfo.resourcePackInfo(PACK_ID, URI.create(packUrl()),
+                        HexFormat.of().formatHex(packHash)));
+    }
+
+    public void packsLoaded(UUID player, Set<UUID> packs) {
+        if (packs.contains(PACK_ID)) {
+            packLoaded.add(player);
+        }
     }
 
     @EventHandler
