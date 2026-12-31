@@ -2,7 +2,9 @@ package dev.daniel730.rpgserver.obra;
 
 import dev.daniel730.rpgserver.obra.ObraGrid.Pos;
 import dev.daniel730.rpgserver.obra.ObraShape.Rect;
+import dev.daniel730.rpgserver.testutil.BukkitTestSupport;
 import org.bukkit.Material;
+import org.junit.BeforeClass;
 import org.junit.Test;
 
 import java.util.LinkedHashMap;
@@ -15,6 +17,12 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class ObraTerraformTest {
+
+    /** Block tags ask the server for their contents, so the test must not rely on another one having set it. */
+    @BeforeClass
+    public static void server() {
+        BukkitTestSupport.install();
+    }
 
     @Test
     public void flatGroundProducesEmptyPlan() {
