@@ -67,6 +67,25 @@ public class ObraPlannerTest {
     }
 
     @Test
+    public void whatGotItsPlaceStaysUnlessAGreatWorkNeedsIt() {
+        List<Piece> pieces = scattered();
+        Set<String> all = new HashSet<>();
+        pieces.forEach(p -> all.add(p.id()));
+        Set<Long> street = new HashSet<>();
+        for (int z = -30; z <= 30; z++) {
+            street.add(ObraTerraform.columnKey(10, z));
+        }
+        assertFalse(new ObraPlanner(flat(), 0, 0, RADIUS, pieces).streets(street).plan(List.of(), false).steps()
+                .isEmpty());
+        assertTrue(new ObraPlanner(flat(), 0, 0, RADIUS, pieces).staying(all).streets(street).plan(List.of(), false)
+                .steps().isEmpty());
+        Lot castle = new Lot("castelo", 31, 31, 0);
+        Plan plan = new ObraPlanner(flat(), 0, 0, RADIUS, pieces).staying(all).plan(List.of(castle), false);
+        assertFalse(plan.steps().isEmpty());
+        assertFree(follow(pieces, plan), castle, plan);
+    }
+
+    @Test
     public void makesRoomForTheBigWorksAndMovesLittle() {
         List<Piece> pieces = scattered();
         Lot castle = new Lot("castelo", 31, 25, 0);

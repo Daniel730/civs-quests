@@ -478,7 +478,7 @@ final class ObraPlots {
                 for (int z = a.minZ(); z <= a.maxZ(); z++) {
                     int now = land.surface(x, z);
                     boolean edge = x == a.minX() || x == a.maxX() || z == a.minZ() || z == a.maxZ();
-                    String top = edge ? "coarse_dirt" : land.lid(x, z) != null ? "podzol"
+                    String top = edge ? "coarse_dirt" : land.lid(x, z) != null ? "moss_block"
                             : "grass_block";
                     int y = t.targetY();
                     if (now - y > CUT) {
@@ -486,7 +486,7 @@ final class ObraPlots {
                         for (int over = y + 1; over <= roof; over++) {
                             blocks.put(new Pos(x, over, z), ObraGrid.AIR);
                         }
-                        blocks.put(new Pos(x, y, z), edge ? top : "podzol");
+                        blocks.put(new Pos(x, y, z), edge ? top : "moss_block");
                         blocks.put(new Pos(x, y - 1, z), "dirt");
                         continue;
                     }

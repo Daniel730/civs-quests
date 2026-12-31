@@ -334,7 +334,8 @@ final class ObraBuilder {
                 name.startsWith(prefix) && name.endsWith("-0.gz"));
         return files == null ? List.of() : Arrays.stream(files).map(n -> n.substring(0, n.length() - 5))
                 .filter(id -> instanceFile(id).isFile())
-                .sorted(Comparator.comparingInt(String::length).thenComparing(Comparator.naturalOrder())).toList();
+                .sorted(Comparator.comparing(CivsTown::laid, Comparator.comparingInt(String::length)
+                        .thenComparing(Comparator.naturalOrder()))).toList();
     }
 
     /**

@@ -617,7 +617,7 @@ public final class ObraListener implements Listener, TabExecutor {
             case 2 -> args[0].equalsIgnoreCase("caminhos") ? List.of("conectar", "desfazer", "auto")
                     : args[0].equalsIgnoreCase("cerco") ? List.of("iniciar", "status")
                     : args[0].equalsIgnoreCase("pincel") ? List.of("modo", "raio", "desfazer", "cancelar")
-                    : args[0].equalsIgnoreCase("reorganizar") ? List.of("plano", "caminhos", "lotes", "esconder", "desfazer")
+                    : args[0].equalsIgnoreCase("reorganizar") ? List.of("plano", "caminhos", "lotes", "acabamento", "esconder", "desfazer")
                     : args[0].equalsIgnoreCase("pos") ? List.of("confirmar", "girar", "planta", "sugestao")
                     : admin ? List.of("por", "concluir", "desfazer", "end", "atualizar") : List.<String>of();
             case 3 -> args[0].equalsIgnoreCase("pincel") && args[1].equalsIgnoreCase("modo")

@@ -31,6 +31,29 @@ public class CivsJobsTest {
     private static final Place NEW = new Place("casa~2", 50, 70, 5, 2, null);
 
     @Test
+    public void knowsWhichBuildingsATownWasDrawnWith() throws IOException {
+        File file = new File(folder.getRoot(), "desenhada.yml");
+        CivsJobs jobs = new CivsJobs(file);
+        assertEquals(Long.MIN_VALUE, jobs.drawn("Vila"));
+        jobs.drawn.put("Vila", 500L);
+        Batch batch = new Batch("b1", "Vila", UUID.randomUUID(), 1000);
+        batch.whole = true;
+        batch.stage = Batch.MOVING;
+        jobs.batches.put(batch.id, batch);
+        assertEquals(500, jobs.drawn("Vila")); // it is not done yet
+        batch.stage = null;
+        jobs.save();
+        CivsJobs again = new CivsJobs(file);
+        assertEquals(1000, again.drawn("Vila"));
+        again.batches.clear();
+        assertEquals(500, again.drawn("Vila"));
+        assertTrue(CivsJobs.before("c" + Long.toString(900, 36), 1000));
+        assertTrue(CivsJobs.before("m" + Long.toString(900, 36) + "x10z-4", 1000));
+        assertTrue(!CivsJobs.before("c" + Long.toString(1100, 36), 1000));
+        assertTrue(!CivsJobs.before("casa*", 1000));
+    }
+
+    @Test
     public void remembersMovesAndPlans() throws IOException {
         File file = new File(folder.getRoot(), "construcoes-state.yml");
         CivsJobs jobs = new CivsJobs(file);
