@@ -1,6 +1,7 @@
 package dev.daniel730.rpgserver.music;
 
 import dev.daniel730.rpgserver.RpgServerPlugin;
+import net.kyori.adventure.resource.ResourcePackInfo;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.SoundCategory;
@@ -9,16 +10,17 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,10 +28,11 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Plays zone-scoped positional music (tavern folk & rock) via an optional resource pack.
- * Uses addResourcePack with its own UUID so it coexists with HeartStackService's hearts pack.
+ * The pack has its own UUID, so it coexists with HeartStackService's; JoinPackService offers both.
  */
 public final class TavernMusicService implements Listener {
 
@@ -38,11 +41,12 @@ public final class TavernMusicService implements Listener {
 
     private final RpgServerPlugin plugin;
     private final PlaylistPicker picker = new PlaylistPicker(new Random());
-    private final Set<UUID> muted = new HashSet<>();
+    /** Like the config, also read while players connect, off the main thread. */
+    private final Set<UUID> muted = ConcurrentHashMap.newKeySet();
     private final Set<UUID> packLoaded = new HashSet<>();
     private final Map<UUID, PlaybackState> playing = new HashMap<>();
 
-    private MusicConfig config;
+    private volatile MusicConfig config;
     private BukkitTask task;
     private boolean hushed;
 
@@ -200,15 +204,19 @@ public final class TavernMusicService implements Listener {
         }
     }
 
-    @EventHandler
-    public void onJoin(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
-        if (config != null && config.isEnabled() && config.isSendOnJoin() && !isMuted(player.getUniqueId())) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (player.isOnline() && !isMuted(player.getUniqueId())) {
-                    sendPack(player);
-                }
-            }, 60L); // offset after HeartStackService's 40-tick prompt
+    /** The pack to offer while a player connects, if they want the music. */
+    public Optional<ResourcePackInfo> joinPack(UUID player) {
+        MusicConfig cfg = config;
+        if (cfg == null || !cfg.isEnabled() || !cfg.isSendOnJoin() || !cfg.hasValidPack() || isMuted(player)) {
+            return Optional.empty();
+        }
+        return Optional.of(ResourcePackInfo.resourcePackInfo(PACK_ID, URI.create(cfg.getPackUrl()),
+                HexFormat.of().formatHex(cfg.getPackSha1())));
+    }
+
+    public void packsLoaded(UUID player, Set<UUID> packs) {
+        if (packs.contains(PACK_ID)) {
+            packLoaded.add(player);
         }
     }
 

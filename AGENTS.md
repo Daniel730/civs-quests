@@ -27,7 +27,8 @@ Paper plugin powering the **Taverna dos Amigos** RPG layer: quests, progression,
 - `qa/`: records what players try and what the server answers (`docs/QA-ANALYST.md`). It must only watch, and never write passwords or private messages.
 - `light/`: per-player `/leve` mode for weak PCs.
 - `seat/`: moves of players seated with GSit (`/sentar`, jump cycles). Only drawn on the clients: pretend items and head turns are packets (`SeatPackets`, by reflection), never real inventory or rotation. The own client cannot hold a use pose, so it gets a loaded crossbow (`SeatProps.own`).
-- `music/`: positional zone music (`TavernMusicService`, `/musica`) using `addResourcePack` with a dedicated UUID so it coexists with `coracoes.zip`. Audio packs live in GitHub Releases (`taverna-sounds-v2`), **not** as `.ogg` binaries in git.
+- `music/`: positional zone music (`TavernMusicService`, `/musica`) with a dedicated pack UUID so it coexists with `coracoes.zip`. Audio packs live in GitHub Releases (`taverna-sounds-v2`), **not** as `.ogg` binaries in git.
+- `pack/JoinPackService`: offers all resource packs in one request while the player is still connecting. Never send a pack from a join handler: each one reloads every texture inside the world, which closes the game of some players with shaders.
 - `hook/CivsHook.java`: single boundary to `Civs`. Use safe reflection for new `Civs` methods until the companion PR is merged so CI stays green.
 - `gui/`: `PlayerHubGui` (Central), `QuestJournalGui`, `GuideConversationGui`, `GuiMotion`.
 
