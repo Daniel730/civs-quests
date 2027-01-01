@@ -1,0 +1,12 @@
+# Fogos de Ano Novo nas vilas. Vem no jar; uma cópia em plugins/RPGServer/anonovo.yml vale no lugar desta
+# (depois de mudar: /fogos recarregar). Horas de Lisboa.
+enabled: true
+from: "2027-01-01T00:00"
+until: "2027-01-06T03:00"     # o dia 5 inteiro, também no Brasil
+every-minutes: 5              # cada vila com alguém por perto solta alguns fogos; na hora certa, muitos
+rockets:
+  small: 6
+  hour: 40
+  midnight: 120
+midnights:                    # viradas: o maior de todos, com aviso na tela
+  - "2027-01-01T03:00"        # meia-noite em Brasília

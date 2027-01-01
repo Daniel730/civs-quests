@@ -946,6 +946,11 @@ public final class WildVillageService implements Listener {
         return "§a" + v.name + ": " + summary(v);
     }
 
+    /** Where the villages are, while their world is loaded. */
+    public List<Location> centers() {
+        return villages.values().stream().map(WildVillage::center).filter(java.util.Objects::nonNull).toList();
+    }
+
     public List<String> names() {
         return villages.values().stream().map(v -> v.name).toList();
     }
