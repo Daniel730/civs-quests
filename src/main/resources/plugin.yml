@@ -76,6 +76,9 @@ commands:
     description: Festa de Natal na taverna, horários e ida até lá
     usage: /natal [ir]
     aliases: [festa]
+  fogos:
+    description: Fogos de Ano Novo nas vilas
+    usage: /fogos
   trabalho:
     description: O que os moradores fazem pela vila
     usage: /trabalho [ligar|desligar|fora]

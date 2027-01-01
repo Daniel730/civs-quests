@@ -4,6 +4,7 @@ import dev.daniel730.rpgserver.command.BlueprintsCommand;
 import dev.daniel730.rpgserver.command.RpgCommand;
 import dev.daniel730.rpgserver.config.PluginConfig;
 import dev.daniel730.rpgserver.festa.FestaService;
+import dev.daniel730.rpgserver.festa.NewYearService;
 import dev.daniel730.rpgserver.food.FoodService;
 import dev.daniel730.rpgserver.food.KitchenMenu;
 import dev.daniel730.rpgserver.food.MonsterZones;
@@ -144,6 +145,7 @@ public final class RpgServerPlugin extends JavaPlugin {
     private AbandonmentService abandonmentService;
     private WildVillageService wildVillageService;
     private FestaService festaService;
+    private NewYearService newYearService;
     private FoodService foodService;
     private MonsterZones monsterZones;
     private QaRecorder qaRecorder;
@@ -397,6 +399,13 @@ public final class RpgServerPlugin extends JavaPlugin {
             getCommand("natal").setTabCompleter(festaService);
         }
         festaService.start();
+        newYearService = new NewYearService(this);
+        getServer().getPluginManager().registerEvents(newYearService, this);
+        if (getCommand("fogos") != null) {
+            getCommand("fogos").setExecutor(newYearService);
+            getCommand("fogos").setTabCompleter(newYearService);
+        }
+        newYearService.start();
         if (getCommand("mundo") != null) {
             WorldLifeCommand mundo = new WorldLifeCommand(seasonService, worldEventService, abandonmentService,
                     wildVillageService);
@@ -448,6 +457,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         }
         if (festaService != null) {
             festaService.stop();
+        }
+        if (newYearService != null) {
+            newYearService.stop();
         }
         if (weaponSheathService != null) {
             weaponSheathService.stop();
@@ -611,6 +623,9 @@ public final class RpgServerPlugin extends JavaPlugin {
         }
         if (festaService != null) {
             festaService.start();
+        }
+        if (newYearService != null) {
+            newYearService.start();
         }
         if (errorReportingManager != null) {
             errorReportingManager.reload(new ErrorReportingConfig(getConfig()));
